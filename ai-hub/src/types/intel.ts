@@ -1,0 +1,29 @@
+// src/types/intel.ts
+// 情报核心类型 (PRD v1.4 §12.1 + §12.2)
+
+export type IntelCategory = 'L0' | 'L1' | 'L2' | 'L3' | 'L4'
+
+/** 原始情报 (数据源输出,未经 LLM 处理) */
+export interface RawItem {
+  source: 'hn' | 'github' | 'arxiv' | 'blog' | 'pricing' | 'llm-search'
+  external_id: string
+  title: string
+  url: string
+  snippet?: string
+  published_at: string // ISO 8601
+  meta?: Record<string, unknown>
+}
+
+/** 已处理情报 (LLM 解析输出,含分类+评分) */
+export interface IntelItem extends RawItem {
+  id: string // UUID, 本地生成
+  category: IntelCategory
+  summary: string // 80-150 字
+  why_it_matters: string // 100-200 字
+  impact_area: Array<'model' | 'tool' | 'cost' | 'ecosystem'>
+  time_sensitivity: 'short' | 'medium' | 'long'
+  score: number // 1-10, 1 位小数
+  user_score_override?: number
+  fetched_at: string
+  ai_processed_at: string
+}
