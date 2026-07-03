@@ -1,10 +1,17 @@
 # AI Intelligence Hub — 产品圣经 (Product Bible)
 
 > 项目代号: **AI Intelligence Hub** (简称 `ai-hub`)
-> 文档版本: **v1.1** (2026-07-03 战略层升级)
+> 文档版本: **v1.2** (2026-07-03 决策拍板版)
 > 编制: Claude Opus 4.8
 > 适用阶段: v1 → v3
 > 关系: 本文档是 `ai-hub-prd.md` 的 **第 0 章 (产品章)** 补充,**不修改、不替换、不废弃** PRD 中已冻结的工程章 (L1–L16);所有工程实现继续以 PRD §6/§10 为宪法,所有模块 (M0–M9) 继续按 `docs/module-specs/` 执行。
+>
+> **v1.1 → v1.2 决策拍板 (2026-07-03, 13/13 接受)**:
+> 1. **§K 决策清单** 全部 13 条标 [x] 接受 (K.1:7 + K.2:3 + K.3:3)
+> 2. **K.6 推迟**: Future Watch 从 v1.5 → **v2 启动** (§I.3 路线图 v1.5 段删除, §O 头部加 v2 启动标记)
+> 3. **K.11 推翻**: PRD §1.3「v1 不做账号」v2 引入账号系统 (走 §10.15 全局评审)
+> 4. **K.13 推迟**: 企业版 B2B v3 路线图中移除 (暂时不做)
+> 5. 完整决策沉淀: `docs/proposals/20260703-bible-v11-decisions.md`
 >
 > **v1.0 → v1.1 战略层升级 (用户 review 驱动)**:
 > 1. **§A 三层结构** → **四问结构**(今天 / 关注 / 行动 / 未来)
@@ -810,7 +817,7 @@ PRD §3.1 原路由:
 /timeline/:topic       Timeline (主题时间线, e.g. /timeline/claude)
 /insight/:id           单条情报详情
 /research/:id          Research 深度分析 (原 /trend)
-/future                Future Watch (未来趋势预判) ⭐ v1.1 新增
+/future                Future Watch (未来趋势预判) ⭐ v1.1 提案, v1.2 决策 K.6 推迟到 v2 启动
 /me                    Personal Intelligence (个人情报子图) ⭐ v1.1 新增 (v3)
 /infra                 Infra Watch (成本监控, 保留, 后续可整合进 Opportunity)
 /settings              配置中心
@@ -819,9 +826,10 @@ PRD §3.1 原路由:
 
 **工程影响**:
 - ❌ 不破坏现有路由 (`/brief` / `/weekly` / `/infra` / `/insight/:id` 全部保留)
-- 🆕 v1.1 新增 5 个路由 (`/radar` / `/opportunity` / `/timeline/:topic` / `/research/:id` / `/future`)
+- 🆕 v1.1 新增 4 个路由 (`/radar` / `/opportunity` / `/timeline/:topic` / `/research/:id`) (v1 实施)
 - 🆕 v3 预留 1 个路由 (`/me`, 留 placeholder, 不实现)
-- 🆕 新增 5 个 view 组件 (`RadarView` / `OpportunityView` / `TimelineView` / `ResearchView` / `FutureView`)
+- 🆕 v1.1 新增 4 个 view 组件 (`RadarView` / `OpportunityView` / `TimelineView` / `ResearchView`) (v1 实施)
+- 🆕 v2 实施 1 个 view 组件 (`FutureView`) — K.6 推迟
 - 🆕 M5 / M6 / M7 模块需要扩展 (新增 Opportunity 组件库, 在 M7-ui-infra 基础上)
 - 🆕 M10-future (提案): Future Watch 趋势预判引擎
 
@@ -834,16 +842,17 @@ PRD §3.2 原 Tab:
 [Daily] [Weekly] [Infra] [Settings]
 ```
 
-**圣经升级版** (v1.1 提案):
+**圣经升级版** (v1.1 提案, v1.2 决策 K.6 调整):
 ```
-[Daily] [Radar] [Opportunity] [Future] [Research] [Settings]
-      └────────  6 个 Tab ────────┘
+[Daily] [Radar] [Opportunity] [Research] [Settings]
+      └────  5 个 Tab (v1 实施) ────┘
+[+ Future]  ← v2 启动时加入 (K.6 推迟)
 ```
 
 **关键**:
-- **6 个 Tab** 而非 4 个 (新增 Radar + Opportunity + Future, 保留 Daily / Research(原 Weekly) / Settings)
-- 顺序按「四问」结构: Daily (Q1) → Radar (Q2) → Opportunity (Q3 行动) → Future (Q3 未来) → Research (深) → Settings
-- Future 单独成 Tab —— 它不是「今天的行动」, 是「未来布局」, 需要独立心智
+- **v1 阶段 5 个 Tab** (新增 Radar + Opportunity, 保留 Daily / Research(原 Weekly) / Settings) — K.6 Future Watch 推迟到 v2
+- v2 阶段扩为 **6 个 Tab** (加 Future) — 按「四问」Q1/Q2/Q3/Q4 完整覆盖
+- 顺序: Daily (Q1) → Radar (Q2) → Opportunity (Q3 行动) → Future (Q3 未来) → Research (深) → Settings
 - 颜色 / 徽章按 L0–L4 颜色 token 继承
 
 ---
@@ -1104,26 +1113,31 @@ v1 (2026 Q3 - Q4):
   工程交付: PRD §16 启动顺序全部完成
   战略动作: 用 3 个月攒 Habit Loop + Daily 数据 (v2 的资产)
 
-v1.5 (2027 Q1):
-  目标: 上 Future Watch + Radar
-  关键指标: 30 日活保持 / Future 预判准确率开始记录
-  圣经交付物:
-    □ Future Watch MVP (M10 提案) ⭐ v1.1 新增
-    □ Radar 按 Persona 过滤 (M5 扩展)
-  工程交付:
-    □ M10-future (趋势预判引擎, 提案)
-  战略动作: 开始公开「预测记录」(即使准确率低也要公开, 建立信用)
+~~v1.5 (2027 Q1):  ⚠️ v1.2 决策 K.6 删除此段 (Future Watch 推迟到 v2)~~
+~~  目标: 上 Future Watch + Radar~~
+~~  关键指标: 30 日活保持 / Future 预判准确率开始记录~~
+~~  圣经交付物:~~
+~~    □ Future Watch MVP (M10 提案) ⭐ v1.1 新增~~
+~~    □ Radar 按 Persona 过滤 (M5 扩展)~~
+~~  工程交付:~~
+~~    □ M10-future (趋势预判引擎, 提案)~~
+~~  战略动作: 开始公开「预测记录」(即使准确率低也要公开, 建立信用)~~
 
 v2 (2027 Q2 - Q3):
-  目标: 商业化 + Personal Context
+  目标: 商业化 + Personal Context + Future Watch
   关键指标: 100 付费用户 / 续费率 > 60% / 月收入 > ¥10k
   圣经交付物:
+    □ Future Watch (M10 提案) ⭐ v1.2 从 v1.5 推迟到此
     □ Personal Context P-L1 (Persona 过滤) ⭐ v1.1 新增
     □ Personal Context P-L2 (Project 填写) ⭐ v1.1 新增
     □ 浏览器 push 推送 (M12 提案)
+    □ 账号系统 ⭐ v1.2 决策 K.11 (推翻 PRD §1.3)
+    □ 4 层订阅 (Layer 1 免费 / L2 ¥9-19 / L3 ¥19-49 / L4 ¥39-99)
   工程交付: 
+    □ M10 (Future Watch 趋势预判引擎, 提案)
     □ M11 (Persona 存储, 提案)
     □ M12 (推送服务, 提案)
+    □ M15 (账号系统 + 订阅支付, 提案) ⭐ v1.2 新增
   商业化: 4 层订阅模型 (§D.1) 启动
 
 v3 (2027 Q4 - 2028):
@@ -1243,6 +1257,8 @@ v3 (2027 Q4 - 2028):
 > 本章回答: **用户**未来**该提前布局什么?**
 >
 > v1.0 圣经**完全缺失**这一章 —— 用户的「四问」结构中, Q4 未来没有落地。
+>
+> ⚠️ **v1.2 决策 K.6 推迟**: Future Watch 从 v1.5 (2027 Q1) 推迟到 **v2 启动 (2027 Q2-Q3)**。v1 阶段不实现 /future 路由与 FutureView, 本章内容作为 v2 实施时的设计文档保留。
 
 ### O.1 什么是 Future Watch
 
@@ -1563,70 +1579,96 @@ P-L3 (v3): 行为自动学习
 
 > 圣经本身不决策,决策权在用户 / 产品负责人。下列事项在 v1.1 / v2 启动前必须拍板。
 
-### K.1 v1.1 启动前 (建议 1 周内决定)
+### K.1 v1.1 启动前 (建议 1 周内决定) — **v1.2 已拍板**
 
 ```
-□  1. 圣经引入决策
-     [ ] 接受圣经, 作为 PRD 第 0 章
-     [ ] 拒绝圣经, 保持 PRD 原状
-     [ ] 部分接受 (列具体哪些章节)
+✓  1. 圣经引入决策     [x] 接受圣经, 作为 PRD 第 0 章
+                        拍板时间: 2026-07-03
 
-□  2. Decision Card 字段扩展
-     [ ] 接受 §E.2 提案, M3 实施时启用
-     [ ] 推迟到 v2
-     [ ] 自定义字段 (列出来)
+✓  2. Decision Card    [x] 接受 §E.2 提案, M3 实施时启用
+     字段扩展            含义: M3 实施时, IntelItem 必加 decision? optional 字段
 
-□  3. Opportunity Center 启动决策
-     [ ] v1.1 启动 (M7 扩展)
-     [ ] v2 启动
-     [ ] 不做
+✓  3. Opportunity      [x] v1.1 启动 (M7 扩展)
+     Center               含义: M7 实施时, OpportunityView + OpportunityItem schema 一起做
 
-□  4. 前台四层 IA
-     [ ] 接受 §G.4 路由升级
-     [ ] 推迟 / 自定义
+✓  4. 前台四层 IA       [x] 接受 §G.4 路由升级
+                        含义: M9 实施时, /radar /opportunity /timeline /research /future 5 个新路由一起加
 
-□  5. v1.1 战略层升级 (v1.1 圣经新增)
-     [ ] 接受 §A 四问结构 (Q1/Q2/Q3/Q4)
-     [ ] 接受 §B.4 Habit Loop 设计 (5 分钟仪式 + 早晚双接触)
-     [ ] 接受 §H 升级为 Opportunity Intelligence (5 维判断)
-     [ ] 推迟 / 自定义
+✓  5. v1.1 战略层升级   [x] 全部接受:
+     (v1.1 圣经新增)       - §A 四问结构 (Q1/Q2/Q3/Q4)
+                           - §B.4 Habit Loop 设计 (5 分钟仪式 + 早晚双接触)
+                           - §H 升级为 Opportunity Intelligence (5 维判断)
 
-□  6. Future Watch 启动决策 (v1.1 圣经新增)
-     [ ] v1.5 启动 (M10 提案, 路线图 2027 Q1)
-     [ ] v2 启动
-     [ ] 不做 (永远停在「事后总结」层)
+□  6. Future Watch      [x] v2 启动  ⚠️ 重要变化
+     启动决策             原 §I.3 路线图 v1.5 (2027 Q1) 段取消
+     (v1.1 圣经新增)       推迟到 v2 (2027 Q2-Q3)
+                           M10-future 模块提案冻结到 v2 启动前
+                           含义: v1 阶段不再实现 /future 路由与 FutureView
 
-□  7. Personal Intelligence 路线 (v1.1 圣经新增)
-     [ ] 接受 §P 3 阶段 (P-L1 Persona → P-L2 Project → P-L3 KG)
-     [ ] 简化 (只做 P-L1)
-     [ ] 重新定义个人化路径
+✓  7. Personal         [x] 接受 §P 3 阶段 (P-L1 Persona → P-L2 Project → P-L3 KG)
+     Intelligence 路线     含义: v2 上 P-L1, v2.5 上 P-L2, v3 上 P-L3
+     (v1.1 圣经新增)       M11 (Persona 存储) 提案保留, 实施推迟到 v2
 ```
 
-### K.2 v2 启动前
+### K.2 v2 启动前 — **v1.2 已拍板**
 
 ```
-□  5. 商业化模型
-     [ ] §D.1 四层订阅
-     [ ] 单一订阅 (¥29/月 含全部)
-     [ ] 免费 + 一次性付费 (Credits 包)
-     [ ] 不商业化
+✓  8. 商业化模型       [x] §D.1 四层订阅
+                        含义: Layer 1 免费 / Layer 2 ¥9-19 / Layer 3 ¥19-49 / Layer 4 ¥39-99
 
-□  9. 自用验证
-     [ ] 愿意为 Decision Card + Opportunity Intelligence 付 ¥29/月
-     [ ] 不愿意 (需要先优化体验)
+✓  9. 自用验证         [x] 愿意为 Decision Card + Opportunity Intelligence 付 ¥29/月
+                        含义: 自用验证 ✅ 通过, v2 商业化可以启动
 
-□ 10. Personal Intelligence 路线 (v1.1 圣经新增, 替代原「知识图谱」)
-     [ ] 接受 v3 路线 (§I.3, P-L1 → P-L2 → P-L3)
-     [ ] 只做 P-L1 (Persona 过滤)
-     [ ] 不做个人化, 简化 v3
+✓ 10. Personal         [x] 接受 v3 路线 (§I.3, P-L1 → P-L2 → P-L3)
+     Intelligence 路线     含义: 3 阶段都做, 不简化, 不取消
+     (替代原「知识图谱」)
 ```
 
-### K.3 长期决策 (v3+)
+### K.3 长期决策 (v3+) — **v1.2 已拍板**
 
 ```
-□ 11. 是否引入用户系统 (多用户 / 协作)
-□ 12. 是否开源 (PRD §15 v2 提到账号)
-□ 13. 是否做企业版 (B2B)
+✓ 11. 用户系统         [x] 引入用户系统 (多用户 / 协作)
+                        ⚠️ 重要变化: PRD §1.3「v1 不做账号」保持, v2 推翻引入
+                        含义: v2 必须做账号系统, 推翻 PRD §1.3 限制
+                              (提案走 PRD §10.15 全局评审协议)
+
+✓ 12. 开源             [x] 不开源
+                        含义: 永远不公开源码, 商业化为唯一路线
+
+✓ 13. 企业版 (B2B)     [x] 暂时不做
+                        含义: v3 路线图中企业版移除, 重新规划
+```
+
+### K.4 拍板总览 (v1.2 起, 13 条全部接受)
+
+```
+K.1 (v1.1 启动前):   7/7 接受 (含 1 项推迟: Future Watch v2 启动)
+K.2 (v2 启动前):     3/3 接受
+K.3 (长期 v3+):      3/3 接受
+合计:                13/13 接受
+```
+
+### K.5 拍板驱动的圣经 + PRD 改动 (v1.2 待办)
+
+```
+[圣经自身改动]
+  □ §I.3 路线图 v1.5 段删除 (Future Watch 推迟到 v2)
+  □ §O Future Watch 头部加 "v2 启动" 标记
+  □ §M 版本日志升 v1.2
+  □ §A.1 决策表加拍板引用
+
+[PRD 改动 (走 §10.15 全局评审)]
+  □ §1.3 拆分: v1 不做账号 (保持) + v2 引入账号 (新增)
+  □ §15 v2 路线加「账号系统」「订阅支付」「多用户协作」
+  □ §15 v3 路线移除「企业版 B2B」段 (暂时不做)
+
+[模块提案 (走 §10.11 协议)]
+  □ M3 升级: IntelItem 加 decision? 字段 (optional, K.2)
+  □ M7 升级: OpportunityView + OpportunityItem schema (K.3)
+  □ M9 升级: 5 个新路由 (K.4)  - /future 除外
+  □ M11 提案: Persona 存储 (K.7 推迟到 v2)
+  □ M12 提案: 推送服务 (v2 启动, 用于 Habit Loop 触发)
+  □ M10 提案: Future Watch (K.6 推迟到 v2 启动前)
 ```
 
 ---
@@ -1645,7 +1687,7 @@ P-L3 (v3): 行为自动学习
 | §H Opportunity Intelligence | §2.1 L2 成本与激励 | **v1.1 升级**: Center → Intelligence, 加 5 维判断 |
 | §I 护城河 (3 道防线) | §15 后续迭代 | **v1.1 重写**: 3 道防线 vs v1.0 单点护城河 |
 | §J 对接规则 | §10.11 接口变更协议 | 圣经借用 PRD 协议 |
-| §K 决策清单 | (无) | v1.1 加 4 条战略层决策 |
+| §K 决策清单 | (无) | v1.2 13/13 全接受, K.6 推迟 / K.11 推翻 PRD §1.3 |
 | **§N 竞争定位** | (无) | **v1.1 新增**: 6 渠道对比矩阵 + 3 道防线 |
 | **§O Future Watch** | (无) | **v1.1 新增**: 5 维预判 + 反信号机制 |
 | **§P Personal Intelligence** | (无) | **v1.1 新增**: 3 层次 P-L1/L2/L3, 终极护城河 |
@@ -1658,19 +1700,39 @@ P-L3 (v3): 行为自动学习
 |---|---|---|---|
 | v1.0 | 2026-07-03 | 初版, A–K 章节完整 (定位/Persona/Decision/Opportunity/Lifecycle/IA/护城河/对接) | Claude Opus 4.8 |
 | v1.1 | 2026-07-03 | **战略层升级**: ① §A 加 Q4「未来」轴 (三层→四问) ② §B.4 新增 Habit Loop (5 分钟仪式 + 早晚双接触) ③ §H 升级为 Opportunity Intelligence (5 维隐式机会判断) ④ §I 护城河重写为 3 道防线 ⑤ §G.4 路由加 /future + /me ⑥ 新增 §N 竞争定位矩阵 ⑦ 新增 §O Future Watch ⑧ 新增 §P Personal Intelligence 终极护城河 ⑨ §K 决策清单加 4 条战略决策 ⑩ 顶部 Tab 由 5 个扩为 6 个 (加 Future) | Claude Opus 4.8 |
+| **v1.2** | 2026-07-03 | **决策拍板版**: ① §K 13/13 全部接受 (K.1-K.13 标 [x]) ② K.6 推迟: Future Watch v1.5→v2 启动, §I.3 路线图 v1.5 段删除, §G.4 路由去掉 /future, G.5 Tab v1 阶段 5 个 (v2 再加 Future) ③ K.11 推翻: PRD §1.3 v2 引入账号系统 (M15 提案) ④ K.13 推迟: 企业版 B2B v3 路线图移除 ⑤ 沉淀 proposal: `docs/proposals/20260703-bible-v11-decisions.md` | Claude Opus 4.8 |
 
 ---
 
-> **结语 (v1.1)**: 这份圣经是 PRD 的**产品层**补充,不是替代。工程实现继续以 PRD §6/§10 为宪法,所有 M0–M9 继续按 module-specs 执行;但 PRD 缺的产品视角 (用户、价值、决策、机会、护城河、**竞争、习惯、未来、个人化**) 全部在本圣经补全。
+> **结语 (v1.2)**: 这份圣经是 PRD 的**产品层**补充,不是替代。工程实现继续以 PRD §6/§10 为宪法,所有 M0–M9 继续按 module-specs 执行;但 PRD 缺的产品视角 (用户、价值、决策、机会、护城河、**竞争、习惯、未来、个人化**) 全部在本圣经补全。
 >
-> **圣经的核心命题** (v1.1 升级):
+> **v1.2 战略拍板总结** (13/13 接受):
+> - K.1: 圣经作为 PRD 第 0 章 ✓
+> - K.2: M3 实施时启用 Decision Card 字段 ✓
+> - K.3: v1.1 启动 Opportunity Center (M7) ✓
+> - K.4: M9 加 4 个新路由 (不含 /future) ✓
+> - K.5: §A 四问 + §B.4 Habit Loop + §H Opportunity Intelligence ✓
+> - K.6: **Future Watch 推迟到 v2** ⚠️
+> - K.7: §P 3 阶段全做 (P-L1/L2/L3) ✓
+> - K.8: §D.1 四层订阅 ✓
+> - K.9: 自用验证 ¥29/月 通过 ✓
+> - K.10: 接受 v3 路线 ✓
+> - K.11: **v2 引入账号系统** (推翻 PRD §1.3) ⚠️
+> - K.12: 不开源 ✓
+> - K.13: 企业版 B2B 暂时不做 ✓
+>
+> **圣经的核心命题** (v1.2):
 >
 > ```
-> v1.0: PRD 造了「AI Hub 是什么」     +  圣经讲清「AI Hub 为什么存在」
-> v1.1:                                            + 「为什么用户会回来」
->                                                   + 「为什么别人抄不走」
+> PRD 造了「AI Hub 是什么」       +  圣经讲清「AI Hub 为什么存在」
+>                                            + 「为什么用户会回来」
+>                                            + 「为什么别人抄不走」
+>                                            + 「13 条战略决策已拍板」
 > ```
 >
-> 两者合并, AI Hub 才真正完整 —— **产品定位、习惯养成、竞争壁垒、护城河** 4 个维度都有了答案。
+> 两者合并, AI Hub 才真正完整 —— **产品定位、习惯养成、竞争壁垒、护城河、战略拍板** 5 个维度都有了答案。
 >
-> **下一步**: 等待用户拍板 §K 决策清单 (1-7 战略层 + 8-10 商业化 + 11-13 长期) → 拍板后 → 走 §J.3 提案流程 → 进入 v1.1 实施。
+> **下一步**:
+> 1. v1 实施: M3 启用 Decision Card + M7 启动 Opportunity Intelligence + M9 加 4 个新路由
+> 2. v2 实施前: 走 PRD §10.15 全局评审修改 §1.3 (K.11 账号) + §15 (移除企业版) + M10/M11/M12/M15 提案
+> 3. 完整决策沉淀: `docs/proposals/20260703-bible-v11-decisions.md`
