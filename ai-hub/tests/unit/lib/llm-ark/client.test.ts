@@ -1,0 +1,175 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { createArkProvider } from '@/lib/llm-ark'
+import { ArkError } from '@/lib/llm-ark/adapters/types'
+
+/**
+ * 为 fetch 构造 Response + Body
+ */
+function jsonResponse(body: unknown, init: { status?: number; headers?: Record<string, string> } = {}): Response {
+  return new Response(JSON.stringify(body), {
+    status: init.status ?? 200,
+    headers: init.headers
+  })
+}
+
+/**
+ * 构造带自定义 fetch 的 provider
+ */
+function makeProvider(impl: typeof fetch, overrides?: Record<string, unknown>) {
+  return createArkProvider({
+    apiKey: 'test-key',
+    baseUrl: 'https://test.ark.local/v3',
+    defaultModel: 'test-model',
+    fetchImpl: impl,
+    timeoutMs: 200,
+    ...overrides
+  })
+}
+
+describe('llm-ark/client 集成', () => {
+  beforeEach(() => {
+    // safeCall / logger 会落地日志到 localStorage; setup.ts 全局 afterEach 已清
+    localStorage.clear()
+  })
+
+  it('正常 fetch → 返回 ChatResponse (含 usage)', async () => {
+    const fetchImpl = vi.fn(async () =>
+      jsonResponse({
+        choices: [{ message: { content: 'ok' } }],
+        usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 }
+      }, { status: 200 })
+    )
+    const provider = makeProvider(fetchImpl)
+    const res = await provider.chat({
+      model: 'doubao-seed-2-0-pro',
+      system: 'sys',
+      messages: [{ role: 'user', content: 'hi' }]
+    })
+    expect(res.content).toBe('ok')
+    expect(res.usage).toEqual({ input: 10, output: 5 })
+
+    const call = fetchImpl.mock.calls[0]
+    expect(call[0]).toContain('/chat/completions')
+    const init = call[1] as RequestInit
+    expect(init.method).toBe('POST')
+    expect((init.headers as Record<string, string>)['Authorization']).toBe('Bearer test-key')
+    const body = JSON.parse(init.body as string)
+    expect(body['model']).toBe('doubao-seed-2-0-pro')
+  })
+
+  it('缺省 model 时用 defaultModel', async () => {
+    const fetchImpl = vi.fn(async () =>
+      jsonResponse({ choices: [{ message: { content: 'ok' } }] }, { status: 200 })
+    )
+    const provider = makeProvider(fetchImpl)
+    await provider.chat({
+      model: '',
+      system: 's',
+      messages: [{ role: 'user', content: 'u' }]
+    })
+    const body = JSON.parse((fetchImpl.mock.calls[0][1] as RequestInit).body as string)
+    expect(body['model']).toBe('test-model')
+  })
+
+  it('401 → 抛 ArkError(AUTH, status=401)', async () => {
+    const fetchImpl = vi.fn(async () =>
+      jsonResponse({ error: { code: 'invalid_api_key', message: 'bad key' } }, { status: 401 })
+    )
+    const provider = makeProvider(fetchImpl)
+    await expect(
+      provider.chat({ model: 'm', system: 's', messages: [{ role: 'user', content: 'u' }] })
+    ).rejects.toMatchObject({
+      name: 'ArkError',
+      code: 'AUTH',
+      status: 401
+    })
+  })
+
+  it('429 → 抛 ArkError(RATE_LIMIT, retryAfter=秒)', async () => {
+    const fetchImpl = vi.fn(async () =>
+      jsonResponse({ error: { message: 'tpm' } }, { status: 429, headers: { 'Retry-After': '12' } })
+    )
+    const provider = makeProvider(fetchImpl)
+    try {
+      await provider.chat({ model: 'm', system: 's', messages: [{ role: 'user', content: 'u' }] })
+      throw new Error('should throw')
+    } catch (e) {
+      expect(e).toBeInstanceOf(ArkError)
+      expect((e as ArkError).code).toBe('RATE_LIMIT')
+      expect((e as ArkError).status).toBe(429)
+      expect((e as ArkError).retryAfter).toBe(12)
+    }
+  })
+
+  it('500 → 抛 ArkError(SERVER)', async () => {
+    const fetchImpl = vi.fn(async () => jsonResponse({ error: { message: 'oops' } }, { status: 500 }))
+    const provider = makeProvider(fetchImpl)
+    await expect(
+      provider.chat({ model: 'm', system: 's', messages: [{ role: 'user', content: 'u' }] })
+    ).rejects.toMatchObject({ code: 'SERVER', status: 500 })
+  })
+
+  it('200 但 JSON 异常 → PARSE', async () => {
+    const fetchImpl = vi.fn(async () =>
+      new Response('not json', { status: 200, headers: { 'Content-Type': 'application/json' } })
+    )
+    const provider = makeProvider(fetchImpl)
+    await expect(
+      provider.chat({ model: 'm', system: 's', messages: [{ role: 'user', content: 'u' }] })
+    ).rejects.toMatchObject({ code: 'PARSE' })
+  })
+
+  it('200 但无 choices → PARSE', async () => {
+    const fetchImpl = vi.fn(async () => jsonResponse({ choices: [] }, { status: 200 }))
+    const provider = makeProvider(fetchImpl)
+    await expect(
+      provider.chat({ model: 'm', system: 's', messages: [{ role: 'user', content: 'u' }] })
+    ).rejects.toMatchObject({ code: 'PARSE' })
+  })
+
+  it('fetch reject (网络挂) → ArkError(NETWORK)', async () => {
+    const fetchImpl = vi.fn(async () => {
+      throw new Error('network down')
+    })
+    const provider = makeProvider(fetchImpl)
+    await expect(
+      provider.chat({ model: 'm', system: 's', messages: [{ role: 'user', content: 'u' }] })
+    ).rejects.toMatchObject({ code: 'NETWORK' })
+  })
+
+  it('超时 (AbortError) → ArkError(NETWORK, 含 timeoutMs)', async () => {
+    const fetchImpl = vi.fn(async (_url: string, init: RequestInit) => {
+      return new Promise<Response>((_, reject) => {
+        init.signal?.addEventListener('abort', () => {
+          const err = new Error('aborted')
+          err.name = 'AbortError'
+          reject(err)
+        })
+      })
+    })
+    const provider = makeProvider(fetchImpl, { timeoutMs: 50 })
+    try {
+      await provider.chat({ model: 'm', system: 's', messages: [{ role: 'user', content: 'u' }] })
+      throw new Error('should throw')
+    } catch (e) {
+      expect(e).toBeInstanceOf(ArkError)
+      expect((e as ArkError).code).toBe('NETWORK')
+      expect((e as ArkError).message).toContain('50ms')
+    }
+  })
+
+  it('错误通过 logger 落地为 warn/error 日志 (关键路径, 不被 safeCall 吞)', async () => {
+    const fetchImpl = vi.fn(async () =>
+      jsonResponse({ error: { message: 'bad' } }, { status: 401 })
+    )
+    const provider = makeProvider(fetchImpl)
+    await expect(
+      provider.chat({ model: 'm', system: 's', messages: [{ role: 'user', content: 'u' }] })
+    ).rejects.toBeInstanceOf(ArkError)
+    // 401 触发 doChat 内的 log.warn, 应落地到 localStorage['ai-hub:logs:M1a']
+    const raw = localStorage.getItem('ai-hub:logs:M1a')
+    expect(raw).toBeTruthy()
+    const logs = JSON.parse(raw as string) as Array<{ level: string; message: string }>
+    expect(logs.some((l) => l.level === 'warn')).toBe(true)
+  })
+})

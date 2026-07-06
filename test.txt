@@ -1,0 +1,133 @@
+G:\ai-hub-project\ai-hub>  npm run typecheck
+
+> ai-hub@0.1.0 typecheck
+> vue-tsc --noEmit
+
+
+G:\ai-hub-project\ai-hub>'\
+''\' 不是内部或外部命令，也不是可运行的程序
+或批处理文件。
+
+G:\ai-hub-project\ai-hub>
+G:\ai-hub-project\ai-hub> npm test
+
+> ai-hub@0.1.0 test
+> vitest run
+
+
+ RUN  v2.1.9 G:/ai-hub-project/ai-hub
+      Coverage enabled with v8
+
+stderr | tests/unit/lib/llm-ark/client.test.ts > llm-ark/client 集成 > 401 → 抛 ArkError(AUTH, status=401)
+[2026-07-06T01:20:11.423Z] [WARN] [M1a] [tr-1783300811423-f8h1i3] Ark HTTP error (doChat) {"status":401,"hasBody":true}
+
+stderr | tests/unit/lib/llm-ark/client.test.ts > llm-ark/client 集成 > 429 → 抛 ArkError(RATE_LIMIT, retryAfter=秒)
+[2026-07-06T01:20:11.426Z] [WARN] [M1a] [tr-1783300811425-t8rs5k] Ark HTTP error (doChat) {"status":429,"hasBody":true}
+
+stderr | tests/unit/lib/llm-ark/client.test.ts > llm-ark/client 集成 > 500 → 抛 ArkError(SERVER)
+[2026-07-06T01:20:11.427Z] [WARN] [M1a] [tr-1783300811426-wo6v4p] Ark HTTP error (doChat) {"status":500,"hasBody":true}
+
+stderr | tests/unit/lib/llm-ark/client.test.ts > llm-ark/client 集成 > 超时 (AbortError) → ArkError(NETWORK, 含 timeoutMs)
+[2026-07-06T01:20:11.494Z] [WARN] [M1a] [tr-1783300811428-1s9o6r] Ark request aborted (timeout) (doChat) {"timeoutMs":50}
+
+stderr | tests/unit/lib/llm-ark/client.test.ts > llm-ark/client 集成 > 错误通过 logger 落地为 warn/error 日志 (关键路径, 不被 safeCall 吞)
+[2026-07-06T01:20:11.495Z] [WARN] [M1a] [tr-1783300811494-mvw9on] Ark HTTP error (doChat) {"status":401,"hasBody":true}
+
+stderr | tests/unit/lib/debug-error-boundary.test.ts > debug-error-boundary > 失败路径返回 fallback
+[2026-07-06T01:20:13.392Z] [ERROR] [M0] test failed (test) {"error":"boom","stack":"Error: boom\n    at G:\\ai-hub-project\\ai-hub\\tests\\unit\\lib\\debug-error-boundary.test.ts:26:15\n    at Module.safeCall (G:\\ai-hub-project\\ai-hub\\src\\lib\\debug-error-boundary.ts:26:18)\n    at G:\\ai-hub-project\\ai-hub\\tests\\unit\\lib\\debug-error-boundary.test.ts:22:26\n    at file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:146:14\n    at file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:533:11\n    at runWithTimeout (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:39:7)\n    at runTest (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:1056:17)\n    at processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at runSuite (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:1205:15)\n    at runSuite (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:1205:15)"}
+
+stderr | tests/unit/lib/debug-error-boundary.test.ts > debug-error-boundary > 失败时记录 error 日志
+[2026-07-06T01:20:13.395Z] [ERROR] [M0] test failed (test) {"error":"boom","stack":"Error: boom\n    at G:\\ai-hub-project\\ai-hub\\tests\\unit\\lib\\debug-error-boundary.test.ts:38:15\n    at Module.safeCall (G:\\ai-hub-project\\ai-hub\\src\\lib\\debug-error-boundary.ts:26:18)\n    at G:\\ai-hub-project\\ai-hub\\tests\\unit\\lib\\debug-error-boundary.test.ts:34:11\n    at file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:146:14\n    at file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:533:11\n    at runWithTimeout (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:39:7)\n    at runTest (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:1056:17)\n    at processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at runSuite (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:1205:15)\n    at runSuite (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:1205:15)"}
+
+stderr | tests/unit/lib/debug-error-boundary.test.ts > debug-error-boundary > 非 Error 对象也能处理
+[2026-07-06T01:20:13.399Z] [ERROR] [M0] test failed (test) {"error":"string error"}
+
+stderr | tests/unit/lib/debug-error-boundary.test.ts > debug-error-boundary > 保留 stack 信息 (Error 对象)
+[2026-07-06T01:20:13.399Z] [ERROR] [M0] test failed (test) {"error":"with stack","stack":"Error: with stack\n    at G:\\ai-hub-project\\ai-hub\\tests\\unit\\lib\\debug-error-boundary.test.ts:84:15\n    at Module.safeCall (G:\\ai-hub-project\\ai-hub\\src\\lib\\debug-error-boundary.ts:26:18)\n    at G:\\ai-hub-project\\ai-hub\\tests\\unit\\lib\\debug-error-boundary.test.ts:80:11\n    at file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:146:14\n    at file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:533:11\n    at runWithTimeout (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:39:7)\n    at runTest (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:1056:17)\n    at processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at runSuite (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:1205:15)\n    at runSuite (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:1205:15)"}
+
+ ✓ tests/unit/lib/debug-error-boundary.test.ts (6)
+ ✓ tests/unit/lib/debug-logger.test.ts (11)
+ ✓ tests/unit/lib/debug-trace.test.ts (9)
+ ✓ tests/unit/lib/debug-url.test.ts (15)
+ ✓ tests/unit/lib/llm-ark/client.test.ts (10)
+ ✓ tests/unit/lib/llm-ark/index.test.ts (5)
+ ✓ tests/unit/lib/llm-ark/adapters/errors.test.ts (25)
+ ✓ tests/unit/lib/llm-ark/adapters/request.test.ts (7)
+ ✓ tests/unit/lib/llm-ark/adapters/response.test.ts (8)
+
+ Test Files  9 passed (9)
+      Tests  96 passed (96)
+   Start at  09:19:58
+   Duration  9.12s (transform 429ms, setup 641ms, collect 962ms, tests 175ms, environment 18.92s, prepare 4.27s)
+
+ % Coverage report from v8
+--------------------------|---------|----------|---------|---------|-------------------
+File                      | % Stmts | % Branch | % Funcs | % Lines | Uncovered Line #s
+--------------------------|---------|----------|---------|---------|-------------------
+All files                 |   96.16 |    89.88 |   95.12 |   96.16 |
+ lib                      |   94.93 |    96.87 |   91.66 |   94.93 |
+  debug-error-boundary.ts |     100 |      100 |     100 |     100 |
+  debug-flags.ts          |   85.71 |       80 |   66.66 |   85.71 | 18-19
+  debug-logger.ts         |      92 |    97.05 |   92.85 |      92 | 46,111-116
+  debug-trace.ts          |     100 |      100 |     100 |     100 |
+  debug-url.ts            |     100 |      100 |     100 |     100 |
+ lib/llm-ark              |   95.65 |    87.09 |     100 |   95.65 |
+  client.ts               |      95 |    85.71 |     100 |      95 | 41-42,57-58
+  index.ts                |     100 |      100 |     100 |     100 |
+ lib/llm-ark/adapters     |   97.87 |    85.54 |     100 |   97.87 |
+  errors.ts               |   95.31 |    81.81 |     100 |   95.31 | 47,53-54
+  request.ts              |     100 |      100 |     100 |     100 |
+  response.ts             |     100 |       90 |     100 |     100 | 67-68
+  types.ts                |     100 |      100 |     100 |     100 |
+--------------------------|---------|----------|---------|---------|-------------------
+
+
+ RUN  v2.1.9 G:/ai-hub-project/ai-hub
+      Coverage enabled with v8
+
+stderr | tests/unit/lib/llm-ark/client.test.ts > llm-ark/client 集成 > 401 → 抛 ArkError(AUTH, status=401)
+[2026-07-06T01:21:07.527Z] [WARN] [M1a] [tr-1783300867527-33mwlv] Ark HTTP error (doChat) {"status":401,"hasBody":true}
+
+stderr | tests/unit/lib/llm-ark/client.test.ts > llm-ark/client 集成 > 429 → 抛 ArkError(RATE_LIMIT, retryAfter=秒)
+[2026-07-06T01:21:07.530Z] [WARN] [M1a] [tr-1783300867530-00mswa] Ark HTTP error (doChat) {"status":429,"hasBody":true}
+
+stderr | tests/unit/lib/llm-ark/client.test.ts > llm-ark/client 集成 > 500 → 抛 ArkError(SERVER)
+[2026-07-06T01:21:07.531Z] [WARN] [M1a] [tr-1783300867531-qlo76u] Ark HTTP error (doChat) {"status":500,"hasBody":true}
+
+stderr | tests/unit/lib/llm-ark/client.test.ts > llm-ark/client 集成 > 超时 (AbortError) → ArkError(NETWORK, 含 timeoutMs)
+[2026-07-06T01:21:07.587Z] [WARN] [M1a] [tr-1783300867534-it96v4] Ark request aborted (timeout) (doChat) {"timeoutMs":50}
+
+stderr | tests/unit/lib/llm-ark/client.test.ts > llm-ark/client 集成 > 错误通过 logger 落地为 warn/error 日志 (关键路径, 不被 safeCall 吞)
+[2026-07-06T01:21:07.588Z] [WARN] [M1a] [tr-1783300867588-imccuo] Ark HTTP error (doChat) {"status":401,"hasBody":true}
+
+ ✓ tests/unit/lib/llm-ark/client.test.ts (10)
+ ✓ tests/unit/lib/llm-ark/index.test.ts (5)
+ ✓ tests/unit/lib/llm-ark/adapters/errors.test.ts (25)
+ ✓ tests/unit/lib/llm-ark/adapters/request.test.ts (7)
+ ✓ tests/unit/lib/llm-ark/adapters/response.test.ts (8)
+
+ Test Files  5 passed (5)
+      Tests  55 passed (55)
+   Start at  09:21:03
+   Duration  4.28s (transform 228ms, setup 992ms, collect 442ms, tests 101ms, environment 3.36s, prepare 832ms)
+
+ % Coverage report from v8
+--------------------------|---------|----------|---------|---------|-------------------------------------
+File                      | % Stmts | % Branch | % Funcs | % Lines | Uncovered Line #s
+--------------------------|---------|----------|---------|---------|-------------------------------------
+All files                 |   84.65 |    78.91 |    75.6 |   84.65 |
+ lib                      |   66.45 |    54.54 |   58.33 |   66.45 |
+  debug-error-boundary.ts |       0 |        0 |       0 |       0 | 1-38
+  debug-flags.ts          |   71.42 |    33.33 |   33.33 |   71.42 | 13-14,18-19
+  debug-logger.ts         |      76 |    59.09 |   64.28 |      76 | 37-38,46,92,106-107,111-116,120-126
+  debug-trace.ts          |   90.47 |      100 |      75 |   90.47 | 10-11
+  debug-url.ts            |   70.37 |       25 |      50 |   70.37 | 23,26-29,48-50
+ lib/llm-ark              |   95.65 |    87.09 |     100 |   95.65 |
+  client.ts               |      95 |    85.71 |     100 |      95 | 41-42,57-58
+  index.ts                |     100 |      100 |     100 |     100 |
+ lib/llm-ark/adapters     |   97.87 |    85.54 |     100 |   97.87 |
+  errors.ts               |   95.31 |    81.81 |     100 |   95.31 | 47,53-54
+  request.ts              |     100 |      100 |     100 |     100 |
+  response.ts             |     100 |       90 |     100 |     100 | 67-68
+  types.ts                |     100 |      100 |     100 |     100 |
+--------------------------|---------|----------|---------|---------|-------------------------------------
