@@ -255,12 +255,12 @@ describe('M3b parser-weekly', () => {
     })
   })
 
-  describe('cache stub 直接调用', () => {
-    it('getCachedWeeklyInsight stub → 返 null (cache miss)', async () => {
+  describe('cache helper (M4 接入后调真 IndexedDB)', () => {
+    it('getCachedWeeklyInsight → 空 store → 返 null (cache miss)', async () => {
       expect(await getCachedWeeklyInsight('2026-06-29', '2026-07-05')).toBeNull()
     })
 
-    it('cacheWeeklyInsight stub → 返 undefined (no-op)', async () => {
+    it('cacheWeeklyInsight → 写 meta store, 不抛, 返 undefined', async () => {
       const fakeInsight = {} as Awaited<ReturnType<typeof generateWeeklyInsight>>
       expect(await cacheWeeklyInsight(fakeInsight)).toBeUndefined()
     })

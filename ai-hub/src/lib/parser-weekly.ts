@@ -8,6 +8,9 @@ import { generateWeekly } from '@/lib/llm-client'
 import { createLogger } from '@/lib/debug-logger'
 import { newTraceId, withTrace } from '@/lib/debug-trace'
 import { safeCall } from '@/lib/debug-error-boundary'
+// M4 接入 (2026-07-06): 走 IndexedDB meta store (cache) + storage-cache (loadItemsForWeek)
+import { getMeta, setMeta } from '@/lib/storage-queue'
+import { getIntelItemsInRange } from '@/lib/storage-cache'
 
 const log = createLogger('M3b')
 
@@ -143,25 +146,33 @@ export async function getOrGenerateWeeklyInsight(
  * 当前 v1 stub 返 null (cache miss), 写明 TODO 等 M4 实施时替换
  * @internal
  */
+/**
+ * 查缓存 (M4 接入 2026-07-06: 走 IndexedDB meta store)
+ * @internal
+ */
 export async function getCachedWeeklyInsight(
   weekStart: string,
   weekEnd: string
 ): Promise<WeeklyInsight | null> {
-  void weekStart; void weekEnd  // TODO(M4) 参数签名已锁, 等 M4 接入 IndexedDB 查 `weekly_insights` store
-  // TODO(M4): IndexedDB 查 `weekly_insights` store, key = weekCacheKey
-  return null
+  return safeCall('M3b', 'getCachedWeeklyInsight', async () => {
+    const stored = await getMeta<WeeklyInsight>(
+      `weekly:${weeklyCacheKey(weekStart, weekEnd)}`
+    )
+    return stored ?? null
+  }, null)
 }
 
 /**
- * TODO: M4 storage 接入后实装 (走 PRD §10.11 接口变更协议)
- * 当前 v1 stub 是 no-op
+ * 写缓存 (M4 接入 2026-07-06: 走 IndexedDB meta store)
  * @internal
  */
 export async function cacheWeeklyInsight(insight: WeeklyInsight): Promise<void> {
-  void insight  // TODO(M4) 参数签名已锁, 等 M4 接入 IndexedDB 写
-  // TODO(M4): IndexedDB 写入 `weekly_insights` store, key = weekCacheKey
-  // 故意不抛 — 缓存失败不挡主流程 (等 M4 实装时再加错误处理)
-  return Promise.resolve()
+  await safeCall('M3b', 'cacheWeeklyInsight', async () => {
+    await setMeta(
+      `weekly:${weeklyCacheKey(insight.weekStart, insight.weekEnd)}`,
+      insight
+    )
+  }, undefined)
 }
 
 /** 缓存键: (weekStart, weekEnd) 唯一 — spec §6 锁定 */
@@ -202,17 +213,15 @@ function countByCategory(items: IntelItem[]): Record<IntelCategory, number> {
 
 /**
  * 拉取指定周的所有 IntelItem
- * TODO: M4 storage 接入后, 改调 M4 `getIntelItemsInRange(weekStart, weekEnd)`
- * v1 stub: safeCall 兜底返 [], 失败不会让主流程炸
+ * M4 接入 (2026-07-06): 调 M4 getIntelItemsInRange(weekStart, weekEnd)
+ * safeCall 兜底返 [], 失败不会让主流程炸
  */
 async function loadItemsForWeek(weekStart: string, weekEnd: string): Promise<IntelItem[]> {
   return safeCall(
     'M3b',
     'loadItemsForWeek',
     async () => {
-      void weekStart; void weekEnd  // TODO(M4) 参数签名已锁, 等 M4 接入 getIntelItemsInRange
-      // TODO(M4): return await getIntelItemsInRange(weekStart, weekEnd)
-      return []
+      return await getIntelItemsInRange(weekStart, weekEnd)
     },
     []
   )

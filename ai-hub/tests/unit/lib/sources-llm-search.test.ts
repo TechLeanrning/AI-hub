@@ -49,14 +49,14 @@ const setScript = (s: Array<{ results?: unknown[]; throw?: Error }>) => {
 }
 const searchMock = searchIntel as unknown as { mockReset: () => void; mockClear: () => void; mock: { calls: Array<[unknown]> } }
 
-beforeEach(() => {
+beforeEach(async () => {
   setScript([])
   searchMock.mockClear?.()
   mockSourcesEnabled = false
-  __resetWeeklyCount()
+  await __resetWeeklyCount()
 })
-afterEach(() => {
-  __resetWeeklyCount()
+afterEach(async () => {
+  await __resetWeeklyCount()
 })
 
 // === searchByTemplate ===
@@ -120,26 +120,26 @@ describe('searchByTemplate', () => {
 // === weekly quota 控制 ===
 
 describe('weekly quota', () => {
-  it('初始 count = 0, shouldTriggerSearch = true', () => {
-    expect(getWeeklySearchCount()).toBe(0)
-    expect(shouldTriggerSearch()).toBe(true)
+  it('初始 count = 0, shouldTriggerSearch = true', async () => {
+    expect(await getWeeklySearchCount()).toBe(0)
+    expect(await shouldTriggerSearch()).toBe(true)
   })
 
-  it('bumpWeeklySearchCount: count 累加', () => {
-    bumpWeeklySearchCount()
-    expect(getWeeklySearchCount()).toBe(1)
-    bumpWeeklySearchCount()
-    expect(getWeeklySearchCount()).toBe(2)
+  it('bumpWeeklySearchCount: count 累加', async () => {
+    await bumpWeeklySearchCount()
+    expect(await getWeeklySearchCount()).toBe(1)
+    await bumpWeeklySearchCount()
+    expect(await getWeeklySearchCount()).toBe(2)
   })
 
-  it('count 达到上限 → shouldTriggerSearch = false', () => {
-    for (let i = 0; i < __WEEKLY_LIMIT; i++) bumpWeeklySearchCount()
-    expect(getWeeklySearchCount()).toBe(__WEEKLY_LIMIT)
-    expect(shouldTriggerSearch()).toBe(false)
+  it('count 达到上限 → shouldTriggerSearch = false', async () => {
+    for (let i = 0; i < __WEEKLY_LIMIT; i++) await bumpWeeklySearchCount()
+    expect(await getWeeklySearchCount()).toBe(__WEEKLY_LIMIT)
+    expect(await shouldTriggerSearch()).toBe(false)
   })
 
   it('M2b Source.fetch 用完配额直接返 [], 不调 searchIntel', async () => {
-    for (let i = 0; i < __WEEKLY_LIMIT; i++) bumpWeeklySearchCount()
+    for (let i = 0; i < __WEEKLY_LIMIT; i++) await bumpWeeklySearchCount()
     searchMock.mockClear?.()
     const items = await llmSearchSource.fetch(new Date())
     expect(items).toEqual([])
@@ -173,7 +173,7 @@ describe('llmSearchSource', () => {
   it('默认 fetch: 配额未满时调 WEEKLY_PRODUCT_TEMPLATE, +1 计数', async () => {
     setScript([{ results: [{ title: 't1', url: 'u1', snippet: 's1' }] }])
     await llmSearchSource.fetch(new Date())
-    expect(getWeeklySearchCount()).toBe(1)
+    expect(await getWeeklySearchCount()).toBe(1)
     expect((searchIntel as unknown as { mock: { calls: unknown[] } }).mock.calls[0]![0]).toEqual({
       query: 'this week new AI product launches models APIs announcements',
       maxResults: 5 // 15 / 3
@@ -185,7 +185,7 @@ describe('llmSearchSource', () => {
     const items = await llmSearchSource.fetch(new Date())
     expect(items).toEqual([])
     // 配额也照样 +1 (本次请求用掉了一次)
-    expect(getWeeklySearchCount()).toBe(1)
+    expect(await getWeeklySearchCount()).toBe(1)
   })
 
   it('?mock=sources=true 走 mock loader, 不调 searchIntel', async () => {
@@ -203,6 +203,6 @@ describe('llmSearchSource', () => {
     const calledUrl = mock.mock.calls[0]![0] as string
     expect(calledUrl).toContain('/tests/mocks/sources/llm-search-mock.json')
     // 配额不动 (mock 路径不计入联网配额)
-    expect(getWeeklySearchCount()).toBe(0)
+    expect(await getWeeklySearchCount()).toBe(0)
   })
 })

@@ -63,45 +63,41 @@ export const llmSearchSourceConfig: SourceConfig = {
 }
 
 // === 配额控制 (spec §4.4) ===
+//
+// M4 接入 (2026-07-06): 同步→异步 + 走 IndexedDB meta store (多 tab 共享)
+// 旧版走 localStorage + 周滚动 JSON 包装, 新版走 M4 `getMeta` / `incrementWeeklySearchCount`
+// 周滚动语义保留: `resetWeeklyCountersIfNeeded` 在读/写前调一次, 跨周自动清零
+
+import {
+  getWeeklySearchCount as m4GetCount,
+  incrementWeeklySearchCount,
+  resetWeeklyCountersIfNeeded
+} from './storage-queue'
 
 const WEEKLY_LIMIT = 20
-const QUOTA_KEY = 'ai-hub:llm-search:weekly-count'
 
-/** 读本周已触发次数 (v1 走 localStorage; M4 storage 实施后换 IndexedDB) */
-export function getWeeklySearchCount(): number {
-  try {
-    const raw = localStorage.getItem(QUOTA_KEY)
-    if (!raw) return 0
-    const parsed = JSON.parse(raw) as { weekStart: string; count: number }
-    // 周滚动: 不是同一周就清零
-    const weekStart = new Date(parsed.weekStart)
-    const now = new Date()
-    const sameWeek = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000) < weekStart
-    return sameWeek ? parsed.count : 0
-  } catch {
-    return 0
-  }
+/** 读本周已触发次数 (M4 storage 接入后, 走 IndexedDB meta store) */
+export async function getWeeklySearchCount(): Promise<number> {
+  await resetWeeklyCountersIfNeeded()
+  return await m4GetCount()
 }
 
 /** 增加本周计数 (搜之前 +1, 实际搜失败也 +1 — 本周配额就算用掉了) */
-export function bumpWeeklySearchCount(): void {
-  try {
-    const count = getWeeklySearchCount()
-    const next = { weekStart: new Date().toISOString(), count: count + 1 }
-    localStorage.setItem(QUOTA_KEY, JSON.stringify(next))
-  } catch {
-    // quota 满静默
-  }
+export async function bumpWeeklySearchCount(): Promise<void> {
+  await resetWeeklyCountersIfNeeded()
+  await incrementWeeklySearchCount()
 }
 
-/** 触发守门: 配额未用完就允许 */
-export function shouldTriggerSearch(): boolean {
-  return getWeeklySearchCount() < WEEKLY_LIMIT
+/** 触发守门: 配额未用完就允许 (≤19 还允许, ==20 不允许) */
+export async function shouldTriggerSearch(): Promise<boolean> {
+  return (await getWeeklySearchCount()) < WEEKLY_LIMIT
 }
 
-/** 测试用 — 重置配额计数 */
-export function __resetWeeklyCount(): void {
-  try { localStorage.removeItem(QUOTA_KEY) } catch { /* ignore */ }
+/** 测试用 — 重置配额计数 (M4 走 resetWeeklyCountersIfNeeded 强制重置) */
+export async function __resetWeeklyCount(): Promise<void> {
+  const { setMeta } = await import('./storage-queue')
+  await setMeta('weeklySearchCount', 0)
+  await setMeta('lastWeeklyReset', new Date().toISOString())
 }
 
 /** 测试用 — 读配额上限 */
@@ -165,12 +161,12 @@ export const llmSearchSource: Source = {
     }
 
     // 配额守门: 本周已 ≥20 直接返空
-    if (!shouldTriggerSearch()) {
+    if (!(await shouldTriggerSearch())) {
       log.warn('weekly quota exceeded, skip', { fn: 'fetch' })
       return []
     }
 
-    bumpWeeklySearchCount()
+    await bumpWeeklySearchCount()
 
     // 默认跑 weekly product
     // since 暂未用 (Minimax search 拿热结果, 不像 RSS 有时间戳过滤)
