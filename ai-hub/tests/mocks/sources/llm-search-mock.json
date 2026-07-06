@@ -1,0 +1,22 @@
+{
+  "items": [
+    {
+      "source": "llm-search",
+      "external_id": "weekly-20260704001",
+      "title": "OpenAI announces GPT-5 with enhanced reasoning",
+      "url": "https://example.com/gpt5-search",
+      "snippet": "Industry coverage of GPT-5 release.",
+      "published_at": "2026-07-04T10:00:00Z",
+      "meta": { "query": "this week new AI product launches", "source_template": "weekly-product" }
+    },
+    {
+      "source": "llm-search",
+      "external_id": "weekly-20260705002",
+      "title": "Anthropic rolls out Claude 5 Opus tier",
+      "url": "https://example.com/claude5",
+      "snippet": "Latest Claude tier with tool-use improvements.",
+      "published_at": "2026-07-05T08:30:00Z",
+      "meta": { "query": "this week new AI product launches", "source_template": "weekly-product" }
+    }
+  ]
+}
