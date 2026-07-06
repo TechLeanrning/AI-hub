@@ -1,0 +1,22 @@
+{
+  "items": [
+    {
+      "vendor": "minimax",
+      "model": "MiniMax-M2.7",
+      "inputPrice": 1.0,
+      "outputPrice": 8.0,
+      "contextWindow": 128000,
+      "changedAt": "2026-07-03T00:00:00.000Z",
+      "meta": { "source": "manual-mock", "note": "用户改写 mock 后, M2c-minimax 会优先走这里" }
+    },
+    {
+      "vendor": "minimax",
+      "model": "MiniMax-M2.7-highspeed",
+      "inputPrice": 0.5,
+      "outputPrice": 4.0,
+      "contextWindow": 128000,
+      "changedAt": "2026-07-03T00:00:00.000Z",
+      "meta": { "source": "manual-mock" }
+    }
+  ]
+}

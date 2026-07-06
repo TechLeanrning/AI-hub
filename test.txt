@@ -1,66 +1,52 @@
-G:\ai-hub-project\ai-hub>npx vitest run tests/unit/lib/sources-hn.test.ts tests/unit/lib/sources-github.test.ts tests/unit/lib/sources-arxiv.test.ts tests/unit/lib/sources-blogs.test.ts
+G:\ai-hub-project\ai-hub>npx vitest run tests/unit/lib/parser-classify.test.ts tests/unit/lib/parser-summarize.test.ts tests/unit/lib/parser-classify.dedupe.test.ts
 
  RUN  v2.1.9 G:/ai-hub-project/ai-hub
       Coverage enabled with v8
 
-stderr | tests/unit/lib/sources-hn.test.ts > hackerNewsSource.fetch > API 失败 → safeCall 兜底返回 [] (不抛)
-[2026-07-06T06:46:27.699Z] [ERROR] [M2a-hn] fetchHackerNews failed (fetchHackerNews) {"error":"HN API 500","stack":"Error: HN API 500\n    at fetchHackerNews (G:\\ai-hub-project\\ai-hub\\src\\lib\\sources-hn.ts:67:22)\n    at processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at Module.safeCall (G:\\ai-hub-project\\ai-hub\\src\\lib\\debug-error-boundary.ts:26:12)"}
+stderr | tests/unit/lib/parser-summarize.test.ts > M3 parser-summarize > generateWeekly 抛错 → 返空字符串, log error ( 不抛)
+[2026-07-06T08:26:36.648Z] [ERROR] [M3] [tr-1783326396644-vcz732] summarize failed (summarize) {"error":"mock LLM 500","stack":"Error: mock LLM 500\n    at G:\\ai-hub-project\\ai-hub\\tests\\unit\\lib\\parser-summarize.test.ts:109:63\n    at file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:146:14\n    at file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:533:11\n    at runWithTimeout (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:39:7)\n    at runTest (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:1056:17)\n    at processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at runSuite (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:1205:15)\n    at runSuite (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:1205:15)\n    at runFiles (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:1262:5)\n    at startTests (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:1271:3)","count":1}
 
-stderr | tests/unit/lib/sources-github.test.ts > githubTrendingSource.fetch > API 失败 → safeCall 返回 []
-[2026-07-06T06:46:27.699Z] [ERROR] [M2a-github] fetchGitHubTrending failed (fetchGitHubTrending) {"error":"GitHub API 500","stack":"Error: GitHub API 500\n    at fetchGitHubTrending (G:\\ai-hub-project\\ai-hub\\src\\lib\\sources-github.ts:72:11)\n    at processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at Module.safeCall (G:\\ai-hub-project\\ai-hub\\src\\lib\\debug-error-boundary.ts:26:12)"}
+stderr | tests/unit/lib/parser-classify.test.ts > M3 parser-classify > 失败兜底 (不抛) > M1d 抛错 → 返空 + log error ( 不抛)
+[2026-07-06T08:26:36.650Z] [ERROR] [M3] [tr-1783326396645-nv3b57] classify failed (classify) {"error":"mock LLM 500","stack":"Error: mock LLM 500\n    at G:\\ai-hub-project\\ai-hub\\tests\\unit\\lib\\parser-classify.test.ts:137:64\n    at file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:146:14\n    at file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:533:11\n    at runWithTimeout (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:39:7)\n    at runTest (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:1056:17)\n    at processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at runSuite (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:1205:15)\n    at runSuite (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:1205:15)\n    at runSuite (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:1205:15)\n    at runFiles (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:1262:5)","count":2}
 
-stderr | tests/unit/lib/sources-blogs.test.ts > fetchOfficialBlogs (5 源 parallel) > 单源失败不影响其他 (Promise.allSettled)
-[2026-07-06T06:46:27.709Z] [WARN] [M2a-blogs] blog openai fetch failed (fetchOfficialBlogs) {"error":"Blog openai RSS 500"}
-[2026-07-06T06:46:27.710Z] [WARN] [M2a-blogs] blog google-ai fetch failed (fetchOfficialBlogs) {"error":"Blog google-ai RSS 500"}
-[2026-07-06T06:46:27.710Z] [WARN] [M2a-blogs] blog deepmind fetch failed (fetchOfficialBlogs) {"error":"Blog deepmind RSS 500"}
-[2026-07-06T06:46:27.710Z] [WARN] [M2a-blogs] blog mistral fetch failed (fetchOfficialBlogs) {"error":"Blog mistral RSS 500"}
+stderr | tests/unit/lib/parser-classify.test.ts > M3 parser-classify > onProgress 回调 > M1d 失败 → 调 onProgress(0, count) 兜底
+[2026-07-06T08:26:36.655Z] [ERROR] [M3] [tr-1783326396655-7f0si7] classify failed (classify) {"error":"mock fail","stack":"Error: mock fail\n    at G:\\ai-hub-project\\ai-hub\\tests\\unit\\lib\\parser-classify.test.ts:190:64\n    at file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:146:14\n    at file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:533:11\n    at runWithTimeout (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:39:7)\n    at runTest (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:1056:17)\n    at processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at runSuite (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:1205:15)\n    at runSuite (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:1205:15)\n    at runSuite (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:1205:15)\n    at runFiles (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:1262:5)","count":3}
 
-stderr | tests/unit/lib/sources-blogs.test.ts > fetchOfficialBlogs (5 源 parallel) > 全部失败 → 返回 [] (不抛)
-[2026-07-06T06:46:27.710Z] [WARN] [M2a-blogs] blog openai fetch failed (fetchOfficialBlogs) {"error":"Blog openai RSS 500"}
-[2026-07-06T06:46:27.710Z] [WARN] [M2a-blogs] blog anthropic fetch failed (fetchOfficialBlogs) {"error":"Blog anthropic RSS 500"}
-[2026-07-06T06:46:27.711Z] [WARN] [M2a-blogs] blog google-ai fetch failed (fetchOfficialBlogs) {"error":"Blog google-ai RSS 500"}
-[2026-07-06T06:46:27.711Z] [WARN] [M2a-blogs] blog deepmind fetch failed (fetchOfficialBlogs) {"error":"Blog deepmind RSS 500"}
-[2026-07-06T06:46:27.711Z] [WARN] [M2a-blogs] blog mistral fetch failed (fetchOfficialBlogs) {"error":"Blog mistral RSS 500"}
-
-stderr | tests/unit/lib/sources-arxiv.test.ts > arxivSource.fetch > 失败 → safeCall 兜底返回 []
-[2026-07-06T06:46:27.720Z] [ERROR] [M2a-arxiv] fetchArxiv failed (fetchArxiv) {"error":"arXiv RSS 500","stack":"Error: arXiv RSS 500\n    at fetchArxiv (G:\\ai-hub-project\\ai-hub\\src\\lib\\sources-arxiv.ts:41:22)\n    at processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at Module.safeCall (G:\\ai-hub-project\\ai-hub\\src\\lib\\debug-error-boundary.ts:26:12)"}
-
- ❯ tests/unit/lib/sources-arxiv.test.ts (15)
-   ✓ arxivSourceConfig (2)
-   ❯ parseArxivRSS (纯函数) (8)
-     ✓ 3 个 valid item, since=7/5, max=10 → 返回 2 条 (滤掉太老的)
-     ✓ title 自动 strip 头部 "Title: " 前缀
-     × description 去 HTML 标签, 截 500
-     ✓ 坏 pubDate 的 item 跳过, 不污染
-     ✓ 空 link 跳过
-     ✓ max 截断
-     ✓ XML 完全损坏 → 返回 []
-     ✓ RSS 完全没有 item → 返回 []
-   ✓ fetchArxiv (2)
-   ✓ arxivSource.fetch (3)
- ✓ tests/unit/lib/sources-blogs.test.ts (14)
- ✓ tests/unit/lib/sources-github.test.ts (11)
- ✓ tests/unit/lib/sources-hn.test.ts (14)
+ ✓ tests/unit/lib/parser-classify.dedupe.test.ts (4)
+ ❯ tests/unit/lib/parser-classify.test.ts (12)
+   ❯ M3 parser-classify (12)
+     ✓ 空输入短路 (1)
+     ✓ 正常路径 (3)
+     ✓ 失败兜底 (不抛) (1)
+     ❯ traceId 透传 (2)
+       ✓ opts.traceId 透传给 M1d
+       × 不传 traceId → M1d 仍被调 (M1d 内部会自己 newTraceId)
+     ✓ onProgress 回调 (3)
+     ✓ prompt re-export 占位 (方案 A) (2)
+ ✓ tests/unit/lib/parser-summarize.test.ts (6)
 
 ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯
 
- FAIL  tests/unit/lib/sources-arxiv.test.ts > parseArxivRSS (纯函数) > description 去 HTML 标签, 截 500
-AssertionError: expected 'Hello world]]>' to be 'Hello world' // Object.is equality
+ FAIL  tests/unit/lib/parser-classify.test.ts > M3 parser-classify > traceId 透传 > 不传 traceId → M1d 仍被调 (M1d 内部会自己 newTraceId)
+AssertionError: expected 'tr-1783326396652-j8lvng' to be undefined
 
-Expected: "Hello world"
-Received: "Hello world]]>"
+- Expected:
+undefined
 
- ❯ tests/unit/lib/sources-arxiv.test.ts:96:31
-     94|     const since = new Date('2026-07-01T00:00:00Z')
-     95|     const items = parseArxivRSS(xml, since, 5)
-     96|     expect(items[0]!.snippet).toBe('Hello world')
-       |                               ^
-     97|   })
-     98|
++ Received:
+"tr-1783326396652-j8lvng"
+
+ ❯ tests/unit/lib/parser-classify.test.ts:171:28
+    169|       )
+    170|       const call = vi.mocked(llmClient.classifyIntel).mock.calls[0]![0]
+    171|       expect(call.traceId).toBeUndefined()
+       |                            ^
+    172|     })
+    173|   })
 
 ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
 
- Test Files  1 failed | 3 passed (4)
-      Tests  1 failed | 53 passed (54)
-   Start at  14:46:24
-   Duration  4.04s (transform 307ms, setup 90ms, collect 606ms, tests 109ms, environment 2.53s, prepare 676ms)
+ Test Files  1 failed | 2 passed (3)
+      Tests  1 failed | 21 passed (22)
+   Start at  16:26:29
+   Duration  4.97s (transform 532ms, setup 293ms, collect 1.44s, tests 49ms, environment 3.08s, prepare 1.50s)

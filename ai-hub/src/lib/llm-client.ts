@@ -95,8 +95,8 @@ async function batchedLLMCall<T, R>(items: T[], fn: (item: T) => Promise<R>, opt
 
 // === 内部: prompt 模板 + LLM 输出 schema ===
 
-const SUMMARY_PROMPT = '你是 AI 情报分类助手。对每条输入返回 JSON: { category: "L0"|"L1"|"L2"|"L3"|"L4", summary: "≤80字中文摘要" }。只返回 JSON, 不要 markdown。'
-const SCORE_PROMPT = '你是 AI 情报评分助手。对已分类的输入返回 JSON: { impact_area: ["model"|"tool"|"cost"|"ecosystem"][], time_sensitivity: "short"|"medium"|"long", score: 0-10, why_it_matters: "≤100字" }。只返回 JSON。'
+export const SUMMARY_PROMPT = '你是 AI 情报分类助手。对每条输入返回 JSON: { category: "L0"|"L1"|"L2"|"L3"|"L4", summary: "≤80字中文摘要" }。只返回 JSON, 不要 markdown。'
+export const SCORE_PROMPT = '你是 AI 情报评分助手。对已分类的输入返回 JSON: { impact_area: ["model"|"tool"|"cost"|"ecosystem"][], time_sensitivity: "short"|"medium"|"long", score: 0-10, why_it_matters: "≤100字" }。只返回 JSON。'
 const WEEKLY_PROMPT = '你是 AI 行业周报编辑。基于本周情报生成 800-1500 字 markdown, 含: 本周要点 Top 5 / 趋势分析 / 值得关注的下周。直接输出 markdown, 不用 ``` 包裹。'
 
 interface SummaryResult { category: IntelItem['category']; summary: string }

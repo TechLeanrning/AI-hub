@@ -1,0 +1,12 @@
+{
+  "items": [
+    {
+      "vendor": "ark",
+      "model": "doubao-seed-2-0-pro",
+      "inputPrice": 0.8,
+      "outputPrice": 2.0,
+      "changedAt": "2026-07-03T00:00:00.000Z",
+      "meta": { "source": "manual-mock", "originalInputPrice": 1.0, "originalOutputPrice": 2.5 }
+    }
+  ]
+}
