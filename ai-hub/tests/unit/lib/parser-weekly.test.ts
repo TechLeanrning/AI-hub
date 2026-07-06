@@ -1,0 +1,268 @@
+// tests/unit/lib/parser-weekly.test.ts
+// M3b parser-weekly 单元测试 (15 case, 覆盖目标 ≥ 85%)
+// 策略: mock @/lib/llm-client 的 generateWeekly export, 控制其返回受控 markdown
+//       cache mock 注入: getOrGenerateWeeklyInsight 接受 cacheHooks 参数 (绕过 ES module live binding 限制)
+
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import type { IntelItem } from '@/types/intel'
+
+// === Mock llm-client BEFORE importing SUT ===
+// importOriginal 保留其他 export (classifyIntel / parseJSON / searchIntel / pickRoute / re-exports)
+vi.mock('@/lib/llm-client', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/llm-client')>()
+  return {
+    ...actual,
+    generateWeekly: vi.fn()
+  }
+})
+
+// SUT import (必须在 mock 之后)
+import {
+  generateWeeklyInsight,
+  getOrGenerateWeeklyInsight,
+  weeklyCacheKey,
+  getCachedWeeklyInsight,
+  cacheWeeklyInsight
+} from '@/lib/parser-weekly'
+import * as llmClient from '@/lib/llm-client'
+
+// === helpers ===
+
+function makeIntelItem(over: Partial<IntelItem> = {}): IntelItem {
+  const id = over.id ?? `intel-${Math.random().toString(36).slice(2, 8)}`
+  return {
+    source: 'hn',
+    external_id: 'e-1',
+    title: 'Mock',
+    url: `https://example.com/${id}`,
+    snippet: 'snippet',
+    published_at: '2026-07-06T00:00:00.000Z',
+    id,
+    category: 'L0',
+    summary: 'mock summary',
+    why_it_matters: 'mock why',
+    impact_area: ['model'],
+    time_sensitivity: 'medium',
+    score: 7.5,
+    fetched_at: '2026-07-06T00:00:00.000Z',
+    ai_processed_at: '2026-07-06T00:00:00.000Z',
+    ...over
+  }
+}
+
+beforeEach(() => {
+  vi.mocked(llmClient.generateWeekly).mockReset()
+})
+
+// === A. generateWeeklyInsight 主体 (case 1-10) ===
+
+describe('M3b parser-weekly', () => {
+  describe('generateWeeklyInsight 主体', () => {
+    it('case 1: 空输入 → generateWeekly 被调 1 次 (带空 items) → 返 WeeklyInsight, itemCount=0', async () => {
+      vi.mocked(llmClient.generateWeekly).mockResolvedValueOnce('')
+
+      const result = await generateWeeklyInsight({ customItems: [] })
+
+      expect(llmClient.generateWeekly).toHaveBeenCalledTimes(1)
+      expect(llmClient.generateWeekly).toHaveBeenCalledWith(
+        expect.objectContaining({ items: [] })
+      )
+      expect(result.meta.itemCount).toBe(0)
+      expect(result.meta.byCategory).toEqual({ L0: 0, L1: 0, L2: 0, L3: 0, L4: 0 })
+      expect(result.meta.topItems).toEqual([])
+    })
+
+    it('case 2: 正常输入 → generateWeekly 收到 3 条 + 正确 startDate/endDate → 返 Top 5 + byCategory', async () => {
+      const items = [makeIntelItem({ id: 'i-1' }), makeIntelItem({ id: 'i-2' }), makeIntelItem({ id: 'i-3' })]
+      vi.mocked(llmClient.generateWeekly).mockResolvedValueOnce('## 模拟周报')
+
+      const result = await generateWeeklyInsight({
+        customItems: items,
+        weekStart: '2026-06-29',
+        weekEnd: '2026-07-05'
+      })
+
+      expect(llmClient.generateWeekly).toHaveBeenCalledWith({
+        items,
+        startDate: '2026-06-29',
+        endDate: '2026-07-05'
+      })
+      expect(result.weekStart).toBe('2026-06-29')
+      expect(result.weekEnd).toBe('2026-07-05')
+      expect(result.meta.itemCount).toBe(3)
+      expect(result.meta.topItems).toHaveLength(3)
+    })
+
+    it('case 3: Top 5 排序 → 7 条不同 score → topItems 取分数 Top 5', async () => {
+      const items = [
+        makeIntelItem({ id: 's-3', score: 3 }),
+        makeIntelItem({ id: 's-9', score: 9 }),
+        makeIntelItem({ id: 's-5', score: 5 }),
+        makeIntelItem({ id: 's-7', score: 7 }),
+        makeIntelItem({ id: 's-1', score: 1 }),
+        makeIntelItem({ id: 's-8', score: 8 }),
+        makeIntelItem({ id: 's-6', score: 6 })
+      ]
+      vi.mocked(llmClient.generateWeekly).mockResolvedValueOnce('')
+
+      const result = await generateWeeklyInsight({ customItems: items })
+
+      // top 5: 9, 8, 7, 6, 5
+      expect(result.meta.topItems.map((i) => i.id)).toEqual(['s-9', 's-8', 's-7', 's-6', 's-5'])
+    })
+
+    it('case 4: user_score_override 优先 → override=9 进 Top 5', async () => {
+      const items = [
+        makeIntelItem({ id: 'low', score: 5, user_score_override: 9 }),
+        makeIntelItem({ id: 'high', score: 8 }) // 没用 override
+      ]
+      vi.mocked(llmClient.generateWeekly).mockResolvedValueOnce('')
+
+      const result = await generateWeeklyInsight({ customItems: items })
+
+      // override=9 > 8, low 排第一
+      expect(result.meta.topItems[0]!.id).toBe('low')
+      expect(result.meta.topItems[1]!.id).toBe('high')
+    })
+
+    it('case 5: byCategory 5 分类 → 计数对 (L0=1, L1=1, L2=1, L3=1, L4=1)', async () => {
+      const items: IntelItem[] = [
+        makeIntelItem({ id: 'l0', category: 'L0' }),
+        makeIntelItem({ id: 'l1', category: 'L1' }),
+        makeIntelItem({ id: 'l2', category: 'L2' }),
+        makeIntelItem({ id: 'l3', category: 'L3' }),
+        makeIntelItem({ id: 'l4', category: 'L4' })
+      ]
+      vi.mocked(llmClient.generateWeekly).mockResolvedValueOnce('')
+
+      const result = await generateWeeklyInsight({ customItems: items })
+
+      expect(result.meta.byCategory).toEqual({ L0: 1, L1: 1, L2: 1, L3: 1, L4: 1 })
+    })
+
+    it('case 6: week 范围默认 → 不传 options → startDate/endDate 是有效 ISO date', async () => {
+      vi.mocked(llmClient.generateWeekly).mockResolvedValueOnce('')
+
+      await generateWeeklyInsight({ customItems: [makeIntelItem()] })
+
+      const call = vi.mocked(llmClient.generateWeekly).mock.calls[0]![0]
+      // ISO date string YYYY-MM-DD
+      expect(call.startDate).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+      expect(call.endDate).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+      // weekStart < weekEnd
+      expect(call.startDate < call.endDate).toBe(true)
+    })
+
+    it('case 7: week 范围自定义 → 传 weekStart/weekEnd → generateWeekly 收到自定义的 (覆盖默认)', async () => {
+      vi.mocked(llmClient.generateWeekly).mockResolvedValueOnce('')
+
+      await generateWeeklyInsight({
+        customItems: [makeIntelItem()],
+        weekStart: '2026-07-06',
+        weekEnd: '2026-07-12'
+      })
+
+      const call = vi.mocked(llmClient.generateWeekly).mock.calls[0]![0]
+      expect(call.startDate).toBe('2026-07-06')
+      expect(call.endDate).toBe('2026-07-12')
+    })
+
+    it('case 8: traceId 透传 → 传 traceId → WeeklyInsight.traceId 一致', async () => {
+      vi.mocked(llmClient.generateWeekly).mockResolvedValueOnce('')
+
+      const result = await generateWeeklyInsight({
+        customItems: [makeIntelItem()],
+        traceId: 'tr-test-123'
+      })
+
+      expect(result.traceId).toBe('tr-test-123')
+    })
+
+    it('case 9: generateWeekly 抛错 → 主函数抛 (不静默, 周报失败用户必须知道)', async () => {
+      vi.mocked(llmClient.generateWeekly).mockRejectedValueOnce(new Error('mock LLM 500'))
+
+      // 主函数抛 — 验证 ai-workflow §4 spec 决策
+      await expect(
+        generateWeeklyInsight({ customItems: [makeIntelItem()] })
+      ).rejects.toThrow('mock LLM 500')
+    })
+
+    it('case 10: mock LLM 内容 → generateWeekly 返 "## 模拟周报" → WeeklyInsight.markdown 一致', async () => {
+      vi.mocked(llmClient.generateWeekly).mockResolvedValueOnce('## 模拟周报内容')
+
+      const result = await generateWeeklyInsight({ customItems: [makeIntelItem()] })
+
+      expect(result.markdown).toBe('## 模拟周报内容')
+    })
+  })
+
+  // === B. getOrGenerateWeeklyInsight + cache stub (case 11-12) ===
+  // 注意: vi.spyOn 替换同模块自引用 export 不生效 (ES module live binding 限制, M2c 已踩)
+  // 解法: getOrGenerateWeeklyInsight 接受 cacheHooks 参数, 测试直接传 mock 函数
+
+  describe('getOrGenerateWeeklyInsight + cache', () => {
+    it('case 11: cache miss → cacheHooks.get 返 null → 走 generate + cacheHooks.set no-op → 返新 WeeklyInsight', async () => {
+      const getCache = vi.fn().mockResolvedValueOnce(null)
+      const setCache = vi.fn().mockResolvedValueOnce(undefined)
+      vi.mocked(llmClient.generateWeekly).mockResolvedValueOnce('## 新生成')
+
+      const result = await getOrGenerateWeeklyInsight(
+        '2026-06-29',
+        '2026-07-05',
+        { customItems: [makeIntelItem()] },
+        { get: getCache, set: setCache }
+      )
+
+      expect(getCache).toHaveBeenCalledWith('2026-06-29', '2026-07-05')
+      expect(llmClient.generateWeekly).toHaveBeenCalledTimes(1)
+      expect(setCache).toHaveBeenCalledTimes(1)
+      expect(result.markdown).toBe('## 新生成')
+    })
+
+    it('case 12: cache hit → cacheHooks.get 返预制 → generateWeekly 不被调 → 直接返缓存的', async () => {
+      const cached: Awaited<ReturnType<typeof generateWeeklyInsight>> = {
+        id: 'cached-uuid',
+        weekStart: '2026-06-29',
+        weekEnd: '2026-07-05',
+        markdown: '## 缓存的周报',
+        meta: { itemCount: 0, byCategory: { L0: 0, L1: 0, L2: 0, L3: 0, L4: 0 }, topItems: [] },
+        generated_at: '2026-07-05T00:00:00.000Z',
+        traceId: 'tr-cached'
+      }
+      const getCache = vi.fn().mockResolvedValueOnce(cached)
+      const setCache = vi.fn().mockResolvedValueOnce(undefined)
+
+      const result = await getOrGenerateWeeklyInsight(
+        '2026-06-29',
+        '2026-07-05',
+        { customItems: [makeIntelItem()] },
+        { get: getCache, set: setCache }
+      )
+
+      expect(getCache).toHaveBeenCalledWith('2026-06-29', '2026-07-05')
+      expect(llmClient.generateWeekly).not.toHaveBeenCalled()
+      expect(setCache).not.toHaveBeenCalled()
+      expect(result).toEqual(cached)
+    })
+  })
+
+  // === C. 辅助 (case 13) ===
+
+  describe('weeklyCacheKey helper', () => {
+    it('case 13: weeklyCacheKey → (weekStart, weekEnd) 唯一', () => {
+      expect(weeklyCacheKey('2026-06-29', '2026-07-05')).toBe('2026-06-29__2026-07-05')
+      expect(weeklyCacheKey('2026-07-06', '2026-07-12')).toBe('2026-07-06__2026-07-12')
+    })
+  })
+
+  describe('cache stub 直接调用', () => {
+    it('getCachedWeeklyInsight stub → 返 null (cache miss)', async () => {
+      expect(await getCachedWeeklyInsight('2026-06-29', '2026-07-05')).toBeNull()
+    })
+
+    it('cacheWeeklyInsight stub → 返 undefined (no-op)', async () => {
+      const fakeInsight = {} as Awaited<ReturnType<typeof generateWeeklyInsight>>
+      expect(await cacheWeeklyInsight(fakeInsight)).toBeUndefined()
+    })
+  })
+})
