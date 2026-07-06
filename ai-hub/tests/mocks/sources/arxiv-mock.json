@@ -1,0 +1,21 @@
+{
+  "since": "2026-07-01T00:00:00Z",
+  "items": [
+    {
+      "source": "arxiv",
+      "external_id": "http://arxiv.org/abs/2607.01234v1",
+      "title": "Scaling Laws for Sparse Mixture-of-Experts",
+      "url": "http://arxiv.org/abs/2607.01234v1",
+      "snippet": "We derive scaling laws for MoE and show emergent specialization.",
+      "published_at": "2026-07-03T09:00:00Z"
+    },
+    {
+      "source": "arxiv",
+      "external_id": "http://arxiv.org/abs/2607.05678v1",
+      "title": "Tool-Augmented Reinforcement Learning with Verifiable Rewards",
+      "url": "http://arxiv.org/abs/2607.05678v1",
+      "snippet": "Agents that learn to call tools via RL with cheap programmatic rewards.",
+      "published_at": "2026-07-04T11:30:00Z"
+    }
+  ]
+}

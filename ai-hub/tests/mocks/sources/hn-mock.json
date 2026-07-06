@@ -1,0 +1,32 @@
+{
+  "hits": [
+    {
+      "objectID": "40000001",
+      "title": "Show HN: A new way to build AI agents",
+      "url": "https://example.com/ai-agents",
+      "story_text": "We built a framework that simplifies the agent loop and uses MCP for tool calling.",
+      "created_at_i": 1720377600,
+      "points": 421,
+      "num_comments": 88,
+      "author": "agent_builder"
+    },
+    {
+      "objectID": "40000002",
+      "title": "Ask HN: How are you evaluating LLM tool calls in production?",
+      "created_at_i": 1720377900,
+      "points": 95,
+      "num_comments": 32,
+      "author": "asker"
+    },
+    {
+      "objectID": "40000003",
+      "title": "GPT-5 rumored to drop a major coding benchmark next week",
+      "url": "https://example.com/gpt5-rumor",
+      "story_text": "Several insiders claim the score jump is real. We tried to verify.",
+      "created_at_i": 1720378200,
+      "points": 612,
+      "num_comments": 220,
+      "author": "leaker"
+    }
+  ]
+}

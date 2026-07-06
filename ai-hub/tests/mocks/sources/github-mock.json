@@ -1,0 +1,30 @@
+{
+  "items": [
+    {
+      "id": 1001,
+      "full_name": "openai/openai-python",
+      "name": "openai-python",
+      "description": "The official Python library for the OpenAI API",
+      "html_url": "https://github.com/openai/openai-python",
+      "stargazers_count": 21000,
+      "language": "Python",
+      "pushed_at": "2026-07-04T10:00:00Z",
+      "updated_at": "2026-07-04T10:00:00Z",
+      "topics": ["openai", "python", "ai"],
+      "owner": { "login": "openai", "avatar_url": "https://example.com/avatar.png" }
+    },
+    {
+      "id": 1002,
+      "full_name": "anthropic-experimental/claude-toolkit",
+      "name": "claude-toolkit",
+      "description": null,
+      "html_url": "https://github.com/anthropic-experimental/claude-toolkit",
+      "stargazers_count": 1800,
+      "language": "TypeScript",
+      "pushed_at": "2026-07-05T12:30:00Z",
+      "updated_at": "2026-07-05T12:30:00Z",
+      "topics": ["claude", "llm", "agent"],
+      "owner": { "login": "anthropic-experimental", "avatar_url": "https://example.com/avatar2.png" }
+    }
+  ]
+}

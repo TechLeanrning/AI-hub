@@ -1,0 +1,31 @@
+{
+  "items": [
+    {
+      "source": "blog",
+      "external_id": "openai:https://openai.com/blog/new-model",
+      "title": "Introducing our next generation model",
+      "url": "https://openai.com/blog/new-model",
+      "snippet": "We trained a new model with better reasoning and tool use.",
+      "published_at": "2026-07-02T15:00:00Z",
+      "meta": { "blog": "openai" }
+    },
+    {
+      "source": "blog",
+      "external_id": "anthropic:https://www.anthropic.com/news/research-update",
+      "title": "Research update: scaling laws revisited",
+      "url": "https://www.anthropic.com/news/research-update",
+      "snippet": "New findings on emergent capabilities at large scale.",
+      "published_at": "2026-07-03T10:00:00Z",
+      "meta": { "blog": "anthropic" }
+    },
+    {
+      "source": "blog",
+      "external_id": "deepmind:https://deepmind.google/blog/agent-research",
+      "title": "Advancing agent research at DeepMind",
+      "url": "https://deepmind.google/blog/agent-research",
+      "snippet": "Combining long-context memory with planning for agentic tasks.",
+      "published_at": "2026-07-04T08:00:00Z",
+      "meta": { "blog": "deepmind" }
+    }
+  ]
+}

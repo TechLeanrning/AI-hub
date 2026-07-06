@@ -1,270 +1,66 @@
-G:\ai-hub-project\ai-hub>npx vitest run tests/unit/lib/llm-client.test.ts
+G:\ai-hub-project\ai-hub>npx vitest run tests/unit/lib/sources-hn.test.ts tests/unit/lib/sources-github.test.ts tests/unit/lib/sources-arxiv.test.ts tests/unit/lib/sources-blogs.test.ts
 
  RUN  v2.1.9 G:/ai-hub-project/ai-hub
       Coverage enabled with v8
 
-stderr | tests/unit/lib/llm-client.test.ts > parseJSON > 完全损坏 → 返回 fallback + error 日志
-[2026-07-06T06:05:01.102Z] [ERROR] [M1d] JSON parse failed (parseJSON) {"context":"ctx","raw":"not json at all"}
+stderr | tests/unit/lib/sources-hn.test.ts > hackerNewsSource.fetch > API 失败 → safeCall 兜底返回 [] (不抛)
+[2026-07-06T06:46:27.699Z] [ERROR] [M2a-hn] fetchHackerNews failed (fetchHackerNews) {"error":"HN API 500","stack":"Error: HN API 500\n    at fetchHackerNews (G:\\ai-hub-project\\ai-hub\\src\\lib\\sources-hn.ts:67:22)\n    at processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at Module.safeCall (G:\\ai-hub-project\\ai-hub\\src\\lib\\debug-error-boundary.ts:26:12)"}
 
-stderr | tests/unit/lib/llm-client.test.ts > parseJSON > 类型契约: 返回值是 T (非 unknown)
-[2026-07-06T06:05:01.104Z] [ERROR] [M1d] JSON parse failed (parseJSON) {"context":"t","raw":"broken"}
+stderr | tests/unit/lib/sources-github.test.ts > githubTrendingSource.fetch > API 失败 → safeCall 返回 []
+[2026-07-06T06:46:27.699Z] [ERROR] [M2a-github] fetchGitHubTrending failed (fetchGitHubTrending) {"error":"GitHub API 500","stack":"Error: GitHub API 500\n    at fetchGitHubTrending (G:\\ai-hub-project\\ai-hub\\src\\lib\\sources-github.ts:72:11)\n    at processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at Module.safeCall (G:\\ai-hub-project\\ai-hub\\src\\lib\\debug-error-boundary.ts:26:12)"}
 
-stderr | tests/unit/lib/llm-client.test.ts > classifyIntel > JSON 解析失败的项 → 进入 failed
-[2026-07-06T06:05:01.107Z] [ERROR] [M1d] JSON parse failed (parseJSON) {"context":"summary","raw":"not json"}
+stderr | tests/unit/lib/sources-blogs.test.ts > fetchOfficialBlogs (5 源 parallel) > 单源失败不影响其他 (Promise.allSettled)
+[2026-07-06T06:46:27.709Z] [WARN] [M2a-blogs] blog openai fetch failed (fetchOfficialBlogs) {"error":"Blog openai RSS 500"}
+[2026-07-06T06:46:27.710Z] [WARN] [M2a-blogs] blog google-ai fetch failed (fetchOfficialBlogs) {"error":"Blog google-ai RSS 500"}
+[2026-07-06T06:46:27.710Z] [WARN] [M2a-blogs] blog deepmind fetch failed (fetchOfficialBlogs) {"error":"Blog deepmind RSS 500"}
+[2026-07-06T06:46:27.710Z] [WARN] [M2a-blogs] blog mistral fetch failed (fetchOfficialBlogs) {"error":"Blog mistral RSS 500"}
 
-stderr | tests/unit/lib/llm-client.test.ts > classifyIntel > RATE_LIMIT 重试, 第 2 次成功 (retryAfter=0 加速)
-[2026-07-06T06:05:01.110Z] [WARN] [M1d] [tr-1783317901110-32bml2] retry 1/2 (chatWithRetry) {"task":"summary","code":"RATE_LIMIT","waitSec":0}
+stderr | tests/unit/lib/sources-blogs.test.ts > fetchOfficialBlogs (5 源 parallel) > 全部失败 → 返回 [] (不抛)
+[2026-07-06T06:46:27.710Z] [WARN] [M2a-blogs] blog openai fetch failed (fetchOfficialBlogs) {"error":"Blog openai RSS 500"}
+[2026-07-06T06:46:27.710Z] [WARN] [M2a-blogs] blog anthropic fetch failed (fetchOfficialBlogs) {"error":"Blog anthropic RSS 500"}
+[2026-07-06T06:46:27.711Z] [WARN] [M2a-blogs] blog google-ai fetch failed (fetchOfficialBlogs) {"error":"Blog google-ai RSS 500"}
+[2026-07-06T06:46:27.711Z] [WARN] [M2a-blogs] blog deepmind fetch failed (fetchOfficialBlogs) {"error":"Blog deepmind RSS 500"}
+[2026-07-06T06:46:27.711Z] [WARN] [M2a-blogs] blog mistral fetch failed (fetchOfficialBlogs) {"error":"Blog mistral RSS 500"}
 
-stderr | tests/unit/lib/llm-client.test.ts > classifyIntel > SERVER 重试到 maxRetries=2 后抛错 (3 次调用)
-[2026-07-06T06:05:01.111Z] [WARN] [M1d] [tr-1783317901111-8h9hbb] retry 1/2 (chatWithRetry) {"task":"summary","code":"SERVER","waitSec":1}
+stderr | tests/unit/lib/sources-arxiv.test.ts > arxivSource.fetch > 失败 → safeCall 兜底返回 []
+[2026-07-06T06:46:27.720Z] [ERROR] [M2a-arxiv] fetchArxiv failed (fetchArxiv) {"error":"arXiv RSS 500","stack":"Error: arXiv RSS 500\n    at fetchArxiv (G:\\ai-hub-project\\ai-hub\\src\\lib\\sources-arxiv.ts:41:22)\n    at processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at Module.safeCall (G:\\ai-hub-project\\ai-hub\\src\\lib\\debug-error-boundary.ts:26:12)"}
 
-stderr | tests/unit/lib/llm-client.test.ts > classifyIntel > SERVER 重试到 maxRetries=2 后抛错 (3 次调用)
-[2026-07-06T06:05:02.117Z] [WARN] [M1d] [tr-1783317901111-8h9hbb] retry 2/2 (chatWithRetry) {"task":"summary","code":"SERVER","waitSec":2}
+ ❯ tests/unit/lib/sources-arxiv.test.ts (15)
+   ✓ arxivSourceConfig (2)
+   ❯ parseArxivRSS (纯函数) (8)
+     ✓ 3 个 valid item, since=7/5, max=10 → 返回 2 条 (滤掉太老的)
+     ✓ title 自动 strip 头部 "Title: " 前缀
+     × description 去 HTML 标签, 截 500
+     ✓ 坏 pubDate 的 item 跳过, 不污染
+     ✓ 空 link 跳过
+     ✓ max 截断
+     ✓ XML 完全损坏 → 返回 []
+     ✓ RSS 完全没有 item → 返回 []
+   ✓ fetchArxiv (2)
+   ✓ arxivSource.fetch (3)
+ ✓ tests/unit/lib/sources-blogs.test.ts (14)
+ ✓ tests/unit/lib/sources-github.test.ts (11)
+ ✓ tests/unit/lib/sources-hn.test.ts (14)
 
-stderr | tests/unit/lib/llm-client.test.ts > classifyIntel > NETWORK 错误可重试, 第 2 次成功
-[2026-07-06T06:05:04.126Z] [WARN] [M1d] [tr-1783317904126-w0e62f] retry 1/2 (chatWithRetry) {"task":"summary","code":"NETWORK","waitSec":1}
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯
 
-stderr | tests/unit/lib/llm-client.test.ts > generateWeekly > SERVER 错误重试到 maxRetries 后抛错
-[2026-07-06T06:05:05.131Z] [WARN] [M1d] [tr-1783317905131-zmg72b] retry 1/2 (chatWithRetry) {"task":"weekly","code":"SERVER","waitSec":1}
+ FAIL  tests/unit/lib/sources-arxiv.test.ts > parseArxivRSS (纯函数) > description 去 HTML 标签, 截 500
+AssertionError: expected 'Hello world]]>' to be 'Hello world' // Object.is equality
 
-stderr | tests/unit/lib/llm-client.test.ts > generateWeekly > SERVER 错误重试到 maxRetries 后抛错
-[2026-07-06T06:05:06.135Z] [WARN] [M1d] [tr-1783317905131-zmg72b] retry 2/2 (chatWithRetry) {"task":"weekly","code":"SERVER","waitSec":2}
+Expected: "Hello world"
+Received: "Hello world]]>"
 
-stderr | tests/unit/lib/llm-client.test.ts > searchIntel > TOKEN_EXPIRED: warn-then-throw (不静默)
-[2026-07-06T06:05:08.140Z] [WARN] [M1d] [tr-1783317908140-pdkn0i] Minimax token expired, prompting re-auth (searchIntel)
+ ❯ tests/unit/lib/sources-arxiv.test.ts:96:31
+     94|     const since = new Date('2026-07-01T00:00:00Z')
+     95|     const items = parseArxivRSS(xml, since, 5)
+     96|     expect(items[0]!.snippet).toBe('Hello world')
+       |                               ^
+     97|   })
+     98|
 
- ✓ tests/unit/lib/llm-client.test.ts (22) 7045ms
-   ✓ parseJSON (5)
-     ✓ 合法 JSON 直接解析
-     ✓ markdown ```json 包裹能修复
-     ✓ ```json 前缀无换行也能修复
-     ✓ 完全损坏 → 返回 fallback + error 日志
-     ✓ 类型契约: 返回值是 T (非 unknown)
-   ✓ classifyIntel (9) 4026ms
-     ✓ 2 个 raw → summary×2 (minimax) + score×2 (ark) → 2 个 IntelItem
-     ✓ JSON 解析失败的项 → 进入 failed
-     ✓ traceId 透传 (外部传入时, 链路都用同一 traceId)
-     ✓ AUTH 错误不重试 (1 次失败立即抛)
-     ✓ RATE_LIMIT 重试, 第 2 次成功 (retryAfter=0 加速)
-     ✓ SERVER 重试到 maxRetries=2 后抛错 (3 次调用) 3015ms
-     ✓ NETWORK 错误可重试, 第 2 次成功 1004ms
-     ✓ 空 items → 0 / 0 / 0
-     ✓ PARSE 错误不重试 (PARSE 不是 RETRYABLE)
-   ✓ generateWeekly (2) 3009ms
-     ✓ 调用 llm.chat("weekly") 走 Ark 路由, 返回 content
-     ✓ SERVER 错误重试到 maxRetries 后抛错 3008ms
-   ✓ searchIntel (3)
-     ✓ 代理 llm.search, 返回 SearchResult[]
-     ✓ TOKEN_EXPIRED: warn-then-throw (不静默)
-     ✓ 其他错误 (NETWORK 等) 直接抛, 不 warn re-auth
-   ✓ router re-exports (2)
-     ✓ pickRoute 从 llm-router 透传
-     ✓ getProvider 从 llm-router 透传
-   ✓ __test.makeRawItem helper (1)
-     ✓ 生成符合 RawItem 的对象
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
 
- Test Files  1 passed (1)
-      Tests  22 passed (22)
-   Start at  14:04:57
-   Duration  10.22s (transform 165ms, setup 35ms, collect 307ms, tests 7.04s, environment 548ms, prepare 152ms)
-
- % Coverage report from v8
---------------------------|---------|----------|---------|---------|----------------------------------------
-File                      | % Stmts | % Branch | % Funcs | % Lines | Uncovered Line #s
---------------------------|---------|----------|---------|---------|----------------------------------------
-All files                 |   39.71 |    81.48 |   44.44 |   39.71 |
- lib                      |    75.2 |    83.67 |   72.34 |    75.2 |
-  debug-error-boundary.ts |       0 |        0 |       0 |       0 | 1-38
-  debug-flags.ts          |   71.42 |    33.33 |   33.33 |   71.42 | 13-14,18-19
-  debug-logger.ts         |      76 |    81.48 |   71.42 |      76 | 37-38,46,92,106-107,111-116,120-126
-  debug-trace.ts          |     100 |      100 |     100 |     100 |
-  debug-url.ts            |   70.37 |       25 |      50 |   70.37 | 23,26-29,48-50
-  llm-client.ts           |   98.47 |       96 |     100 |   98.47 | 60-61
-  llm-router.ts           |      50 |    66.66 |      50 |      50 | 84-89,117-120,123-136,140-152,155-156
- lib/llm-ark              |   29.34 |       60 |      50 |   29.34 |
-  client.ts               |   18.75 |    66.66 |      40 |   18.75 | 35-112,125-129
-  index.ts                |     100 |       50 |     100 |     100 | 31
- lib/llm-ark/adapters     |   19.14 |      100 |       0 |   19.14 |
-  errors.ts               |   17.18 |      100 |       0 |   17.18 | 33-65,75-93,99-102,109-119
-  request.ts              |    9.09 |      100 |       0 |    9.09 | 29-52
-  response.ts             |    6.45 |      100 |       0 |    6.45 | 32-38,53-79
-  types.ts                |      50 |      100 |       0 |      50 | 25-36
- lib/llm-minimax          |   26.79 |       60 |      30 |   26.79 |
-  client.ts               |   19.42 |    66.66 |   22.22 |   19.42 | 39-126,145-165,173-188,192-195,199-208
-  index.ts                |     100 |       50 |     100 |     100 | 31
- lib/llm-minimax/adapters |   15.87 |      100 |       0 |   15.87 |
-  errors.ts               |   26.37 |      100 |       0 |   26.37 | 44-50,56-95,104-126,132-135,141-148
-  request.ts              |    8.33 |      100 |       0 |    8.33 | 30-54
-  response.ts             |    4.68 |      100 |       0 |    4.68 | 40-47,60-106,115-130
-  search.ts               |    3.33 |      100 |       0 |    3.33 | 36-48,61-156
-  types.ts                |   55.55 |      100 |       0 |   55.55 | 26-37
---------------------------|---------|----------|---------|---------|----------------------------------------
-
-G:\ai-hub-project\ai-hub>npm test
-
-> ai-hub@0.1.0 test
-> vitest run
-
-
- RUN  v2.1.9 G:/ai-hub-project/ai-hub
-      Coverage enabled with v8
-
-stderr | tests/unit/lib/llm-ark/client.test.ts > llm-ark/client 集成 > 401 → 抛 ArkError(AUTH, status=401)
-[2026-07-06T06:06:27.358Z] [WARN] [M1a] [tr-1783317987358-r107g1] Ark HTTP error (doChat) {"status":401,"hasBody":true}
-
-stderr | tests/unit/lib/llm-ark/client.test.ts > llm-ark/client 集成 > 429 → 抛 ArkError(RATE_LIMIT, retryAfter=秒)
-[2026-07-06T06:06:27.361Z] [WARN] [M1a] [tr-1783317987361-x3paij] Ark HTTP error (doChat) {"status":429,"hasBody":true}
-
-stderr | tests/unit/lib/llm-ark/client.test.ts > llm-ark/client 集成 > 500 → 抛 ArkError(SERVER)
-[2026-07-06T06:06:27.362Z] [WARN] [M1a] [tr-1783317987362-7szqk2] Ark HTTP error (doChat) {"status":500,"hasBody":true}
-
-stderr | tests/unit/lib/llm-ark/client.test.ts > llm-ark/client 集成 > 超时 (AbortError) → ArkError(NETWORK, 含 timeoutMs)
-[2026-07-06T06:06:27.437Z] [WARN] [M1a] [tr-1783317987370-yepyor] Ark request aborted (timeout) (doChat) {"timeoutMs":50}
-
-stderr | tests/unit/lib/llm-ark/client.test.ts > llm-ark/client 集成 > 错误通过 logger 落地为 warn/error 日志 (关键路径, 不被 safeCall 吞)
-[2026-07-06T06:06:27.438Z] [WARN] [M1a] [tr-1783317987438-x521eg] Ark HTTP error (doChat) {"status":401,"hasBody":true}
-
-stderr | tests/unit/lib/llm-minimax/client.test.ts > llm-minimax/client 集成 > 基础 chat > 401 + body 子码=token_expired → 自动 refresh + 重试成功
-[2026-07-06T06:06:27.686Z] [WARN] [M1b] [tr-1783317987686-9jflpv] Minimax HTTP error (doChat) {"status":401,"hasBody":true}
-[2026-07-06T06:06:27.687Z] [WARN] [M1b] [tr-1783317987686-9jflpv] Minimax token expired, force refresh + retry (chat)
-
-stderr | tests/unit/lib/llm-minimax/client.test.ts > llm-minimax/client 集成 > 基础 chat > 401 + body code=invalid_api_key → AUTH (无 refresh 重试)
-[2026-07-06T06:06:27.689Z] [WARN] [M1b] [tr-1783317987688-8ugwwn] Minimax HTTP error (doChat) {"status":401,"hasBody":true}
-
-stderr | tests/unit/lib/llm-client.test.ts > parseJSON > 完全损坏 → 返回 fallback + error 日志
-[2026-07-06T06:06:27.690Z] [ERROR] [M1d] JSON parse failed (parseJSON) {"context":"ctx","raw":"not json at all"}
-
-stderr | tests/unit/lib/llm-minimax/client.test.ts > llm-minimax/client 集成 > 基础 chat > 429 → RATE_LIMIT + retryAfter
-[2026-07-06T06:06:27.690Z] [WARN] [M1b] [tr-1783317987690-vh5col] Minimax HTTP error (doChat) {"status":429,"hasBody":true}
-
-stderr | tests/unit/lib/llm-client.test.ts > parseJSON > 类型契约: 返回值是 T (非 unknown)
-[2026-07-06T06:06:27.692Z] [ERROR] [M1d] JSON parse failed (parseJSON) {"context":"t","raw":"broken"}
-
-stderr | tests/unit/lib/llm-minimax/client.test.ts > llm-minimax/client 集成 > 基础 chat > 500 → SERVER
-[2026-07-06T06:06:27.691Z] [WARN] [M1b] [tr-1783317987691-xgmdft] Minimax HTTP error (doChat) {"status":500,"hasBody":true}
-
-stderr | tests/unit/lib/llm-client.test.ts > classifyIntel > JSON 解析失败的项 → 进入 failed
-[2026-07-06T06:06:27.696Z] [ERROR] [M1d] JSON parse failed (parseJSON) {"context":"summary","raw":"not json"}
-
-stderr | tests/unit/lib/llm-client.test.ts > classifyIntel > RATE_LIMIT 重试, 第 2 次成功 (retryAfter=0 加速)
-[2026-07-06T06:06:27.700Z] [WARN] [M1d] [tr-1783317987700-y9mi0b] retry 1/2 (chatWithRetry) {"task":"summary","code":"RATE_LIMIT","waitSec":0}
-
-stderr | tests/unit/lib/llm-client.test.ts > classifyIntel > SERVER 重试到 maxRetries=2 后抛错 (3 次调用)
-[2026-07-06T06:06:27.702Z] [WARN] [M1d] [tr-1783317987702-9retz9] retry 1/2 (chatWithRetry) {"task":"summary","code":"SERVER","waitSec":1}
-
-入 failed
-入 failed
-stderr | tests/unit/lib/llm-minimax/client.test.ts > llm-minimax/client 集成 > 基础 chat > 超时 → NETWORK 含 ms
-[2026-07-06T06:06:27.751Z] [WARN] [M1b] [tr-1783317987693-ckw0rz] Minimax request aborted (timeout) (doChat) {"timeoutMs":50}
-
-入 failed
-stderr | tests/unit/lib/llm-minimax/client.test.ts > llm-minimax/client 集成 > search > search 返回非 JSON → []
-[2026-07-06T06:06:27.755Z] [WARN] [M1b] search response not JSON (parseSearchContent)
-[2026-07-06T06:06:27.755Z] [WARN] [M1b] search returned 0 results (searchWithMinimax) {"query":"q"}
-
-入 failed
-stderr | tests/unit/lib/llm-minimax/client.test.ts > llm-minimax/client 集成 > 日志落地 > 401 → log warn M1b
-[2026-07-06T06:06:27.756Z] [WARN] [M1b] [tr-1783317987756-z11dxu] Minimax HTTP error (doChat) {"status":401,"hasBody":true}
-
-stderr | tests/unit/lib/llm-client.test.ts > classifyIntel > SERVER 重试到 maxRetries=2 后抛错 (3 次调用)
-[2026-07-06T06:06:28.706Z] [WARN] [M1d] [tr-1783317987702-9retz9] retry 2/2 (chatWithRetry) {"task":"summary","code":"SERVER","waitSec":2}
-
-stderr | tests/unit/lib/llm-client.test.ts > classifyIntel > NETWORK 错误可重试, 第 2 次成功
-[2026-07-06T06:06:30.707Z] [WARN] [M1d] [tr-1783317990707-ev30zc] retry 1/2 (chatWithRetry) {"task":"summary","code":"NETWORK","waitSec":1}
-
-stderr | tests/unit/lib/llm-client.test.ts > generateWeekly > SERVER 错误重试到 maxRetries 后抛错
-[2026-07-06T06:06:31.723Z] [WARN] [M1d] [tr-1783317991723-c9g2hb] retry 1/2 (chatWithRetry) {"task":"weekly","code":"SERVER","waitSec":1}
-
-stderr | tests/unit/lib/llm-client.test.ts > generateWeekly > SERVER 错误重试到 maxRetries 后抛错
-[2026-07-06T06:06:32.723Z] [WARN] [M1d] [tr-1783317991723-c9g2hb] retry 2/2 (chatWithRetry) {"task":"weekly","code":"SERVER","waitSec":2}
-
-stderr | tests/unit/lib/debug-error-boundary.test.ts > debug-error-boundary > 失败路径返回 fallback
-[2026-07-06T06:06:32.842Z] [ERROR] [M0] test failed (test) {"error":"boom","stack":"Error: boom\n    at G:\\ai-hub-project\\ai-hub\\tests\\unit\\lib\\debug-error-boundary.test.ts:26:15\n    at Module.safeCall (G:\\ai-hub-project\\ai-hub\\src\\lib\\debug-error-boundary.ts:26:18)\n    at G:\\ai-hub-project\\ai-hub\\tests\\unit\\lib\\debug-error-boundary.test.ts:22:26\n    at file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:146:14\n    at file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:533:11\n    at runWithTimeout (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:39:7)\n    at runTest (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:1056:17)\n    at processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at runSuite (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:1205:15)\n    at runSuite (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:1205:15)"}
-
-stderr | tests/unit/lib/debug-error-boundary.test.ts > debug-error-boundary > 失败时记录 error 日志
-[2026-07-06T06:06:32.844Z] [ERROR] [M0] test failed (test) {"error":"boom","stack":"Error: boom\n    at G:\\ai-hub-project\\ai-hub\\tests\\unit\\lib\\debug-error-boundary.test.ts:38:15\n    at Module.safeCall (G:\\ai-hub-project\\ai-hub\\src\\lib\\debug-error-boundary.ts:26:18)\n    at G:\\ai-hub-project\\ai-hub\\tests\\unit\\lib\\debug-error-boundary.test.ts:34:11\n    at file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:146:14\n    at file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:533:11\n    at runWithTimeout (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:39:7)\n    at runTest (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:1056:17)\n    at processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at runSuite (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:1205:15)\n    at runSuite (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:1205:15)"}
-
-stderr | tests/unit/lib/debug-error-boundary.test.ts > debug-error-boundary > 非 Error 对象也能处理
-[2026-07-06T06:06:32.848Z] [ERROR] [M0] test failed (test) {"error":"string error"}
-
-stderr | tests/unit/lib/debug-error-boundary.test.ts > debug-error-boundary > 保留 stack 信息 (Error 对象)
-[2026-07-06T06:06:32.849Z] [ERROR] [M0] test failed (test) {"error":"with stack","stack":"Error: with stack\n    at G:\\ai-hub-project\\ai-hub\\tests\\unit\\lib\\debug-error-boundary.test.ts:84:15\n    at Module.safeCall (G:\\ai-hub-project\\ai-hub\\src\\lib\\debug-error-boundary.ts:26:18)\n    at G:\\ai-hub-project\\ai-hub\\tests\\unit\\lib\\debug-error-boundary.test.ts:80:11\n    at file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:146:14\n    at file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:533:11\n    at runWithTimeout (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:39:7)\n    at runTest (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:1056:17)\n    at processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at runSuite (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:1205:15)\n    at runSuite (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:1205:15)"}
-
-stderr | tests/unit/lib/llm-client.test.ts > searchIntel > TOKEN_EXPIRED: warn-then-throw (不静默)
-[2026-07-06T06:06:34.729Z] [WARN] [M1d] [tr-1783317994728-ay92f7] Minimax token expired, prompting re-auth (searchIntel)
-
- ✓ tests/unit/lib/debug-error-boundary.test.ts (6)
- ✓ tests/unit/lib/debug-logger.test.ts (11)
- ✓ tests/unit/lib/debug-trace.test.ts (9)
- ✓ tests/unit/lib/debug-url.test.ts (15)
- ✓ tests/unit/lib/llm-client.test.ts (22) 7046ms
- ✓ tests/unit/lib/llm-router.test.ts (31)
- ✓ tests/unit/lib/llm-minimax/client.test.ts (15)
- ✓ tests/unit/lib/llm-minimax/index.test.ts (6)
- ✓ tests/unit/lib/llm-ark/client.test.ts (10)
- ✓ tests/unit/lib/llm-ark/index.test.ts (5)
- ✓ tests/unit/lib/llm-minimax/adapters/errors.test.ts (26)
- ✓ tests/unit/lib/llm-minimax/adapters/request.test.ts (8)
- ✓ tests/unit/lib/llm-minimax/adapters/response.test.ts (14)
- ✓ tests/unit/lib/llm-minimax/adapters/search.test.ts (15)
- ✓ tests/unit/lib/llm-ark/adapters/errors.test.ts (25)
- ✓ tests/unit/lib/llm-ark/adapters/request.test.ts (7)
- ✓ tests/unit/lib/llm-ark/adapters/response.test.ts (8)
-
- Test Files  17 passed (17)
-      Tests  233 passed (233)
-   Start at  14:06:23
-   Duration  10.87s (transform 1.04s, setup 1.45s, collect 3.03s, tests 7.37s, environment 11.12s, prepare 3.77s)
-
- % Coverage report from v8
---------------------------|---------|----------|---------|---------|-------------------
-File                      | % Stmts | % Branch | % Funcs | % Lines | Uncovered Line #s
---------------------------|---------|----------|---------|---------|-------------------
-All files                 |   95.88 |    92.56 |   97.77 |   95.88 |
- lib                      |   96.96 |    96.35 |   95.74 |   96.96 |
-  debug-error-boundary.ts |     100 |      100 |     100 |     100 |
-  debug-flags.ts          |   85.71 |       80 |   66.66 |   85.71 | 18-19
-  debug-logger.ts         |      92 |    97.05 |   92.85 |      92 | 46,111-116
-  debug-trace.ts          |     100 |      100 |     100 |     100 |
-  debug-url.ts            |     100 |      100 |     100 |     100 |
-  llm-client.ts           |   98.47 |       96 |     100 |   98.47 | 60-61
-  llm-router.ts           |   98.64 |    95.65 |     100 |   98.64 | 119
- lib/llm-ark              |   95.65 |    87.09 |     100 |   95.65 |
-  client.ts               |      95 |    85.71 |     100 |      95 | 41-42,57-58
-  index.ts                |     100 |      100 |     100 |     100 |
- lib/llm-ark/adapters     |   97.87 |    85.54 |     100 |   97.87 |
-  errors.ts               |   95.31 |    81.81 |     100 |   95.31 | 47,53-54
-  request.ts              |     100 |      100 |     100 |     100 |
-  response.ts             |     100 |       90 |     100 |     100 | 67-68
-  types.ts                |     100 |      100 |     100 |     100 |
- lib/llm-minimax          |   90.19 |    91.48 |     100 |   90.19 |
-  client.ts               |    89.2 |     90.9 |     100 |    89.2 | 44-45,150-163
-  index.ts                |     100 |      100 |     100 |     100 |
- lib/llm-minimax/adapters |   96.62 |    94.33 |     100 |   96.62 |
-  errors.ts               |    95.6 |    97.53 |     100 |    95.6 | 49-50,91-92
-  request.ts              |     100 |      100 |     100 |     100 |
-  response.ts             |     100 |    89.18 |     100 |     100 | 75,93-94,121
-  search.ts               |   93.33 |    90.62 |     100 |   93.33 | 85-90
-  types.ts                |     100 |      100 |     100 |     100 |
---------------------------|---------|----------|---------|---------|-------------------
-
-G:\ai-hub-project\ai-hub>npm run lint
-
-> ai-hub@0.1.0 lint
-> eslint .
-
-
-G:\ai-hub-project\ai-hub\src\lib\llm-client.ts
-  109:6  error  'MergedItem' is defined but never used  @typescript-eslint/no-unused-vars
-
-G:\ai-hub-project\ai-hub\tests\unit\lib\llm-client.test.ts
-   8:15  error  'RawItem' is defined but never used  @typescript-eslint/no-unused-vars
-  40:18  error  '_req' is defined but never used     @typescript-eslint/no-unused-vars
-
-✖ 3 problems (3 errors, 0 warnings)
-
-
-G:\ai-hub-project\ai-hub>npm run typecheck
-
-> ai-hub@0.1.0 typecheck
-> vue-tsc --noEmit
+ Test Files  1 failed | 3 passed (4)
+      Tests  1 failed | 53 passed (54)
+   Start at  14:46:24
+   Duration  4.04s (transform 307ms, setup 90ms, collect 606ms, tests 109ms, environment 2.53s, prepare 676ms)
