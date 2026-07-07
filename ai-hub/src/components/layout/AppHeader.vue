@@ -15,12 +15,27 @@ const debug = useDebugStore()
         >
           🧠 AI Hub
         </RouterLink>
-        <nav class="flex gap-4 text-sm">
+        <nav
+          class="flex gap-4 text-sm"
+          data-test="main-nav"
+        >
           <RouterLink
             to="/"
             class="hover:underline"
           >
             Home
+          </RouterLink>
+          <RouterLink
+            to="/brief"
+            class="hover:underline"
+          >
+            Brief
+          </RouterLink>
+          <RouterLink
+            to="/weekly"
+            class="hover:underline"
+          >
+            Weekly
           </RouterLink>
         </nav>
       </div>

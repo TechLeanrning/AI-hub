@@ -1,48 +1,74 @@
-G:\ai-hub-project\ai-hub>npx vitest run tests/unit/components/weekly/ tests/unit/lib/utils/markdown.test.ts  tests/unit/composables/useWeekly.test.ts
+G:\ai-hub-project\ai-hub> npx vitest run tests/unit/components/infra/ tests/unit/composables/useInfra.test.ts tests/unit/lib/vendorColor.test.ts
 
  RUN  v2.1.9 G:/ai-hub-project/ai-hub
       Coverage enabled with v8
 
- ✓ tests/unit/composables/useWeekly.test.ts (5)
- ✓ tests/unit/components/weekly/CategoryBreakdown.test.ts (6)
- ✓ tests/unit/components/weekly/WeeklyCard.test.ts (6)
- ✓ tests/unit/components/weekly/WeeklyDetail.test.ts (6)
- ✓ tests/unit/components/weekly/WeeklyList.test.ts (7)
- ✓ tests/unit/components/weekly/WeeklyMeta.test.ts (4)
- ❯ tests/unit/lib/utils/markdown.test.ts (8)
-   ❯ M6 markdown (8)
-     ✓ 纯文本 → <p>
-     ✓ 链接 → 自动加 target=_blank (HTTP URL)
-     ✓ 链接 → 非 HTTP 链接不加 target (相对路径)
-     × HTML 标签 → 不渲染 (html: false 安全)
-     ✓ ## 标题 → <h2>
-     ✓ 列表 → <ul><li>
-     ✓ 代码块 → <pre><code>
-     ✓ 空字符串 → 空字符串
+ ✓ tests/unit/composables/useInfra.test.ts (8)
+ ✓ tests/unit/lib/vendorColor.test.ts (9)
+ ❯ tests/unit/components/infra/PricingCard.test.ts (10)
+   ❯ M7 PricingCard (10)
+     ✓ 渲染: 标题 + vendor chip + 输入/输出价 + 上下文 + 相对时间
+     ✓ vendor=ark → 蓝色 chip
+     ✓ vendor=minimax → 紫色 chip
+     ✓ previous 存在且 input 上涨 → 显示红色 ↑ X%
+     ✓ previous 存在且 input 下跌 → 显示绿色 ↓ X%
+     ✓ previous 不存在 → 不显示 delta (输入输出都)
+     ✓ showDelta=false → 即便 previous 存在也不显示 delta
+     × previous inputPrice=0 (除零) → 不显示 delta (兜底)
+     ✓ contextWindow=500 → 显示 500 (小于 1000 不带 K)
+     ✓ contextWindow=undefined → 显示 "-"
+ ✓ tests/unit/components/infra/PricingChangeAlert.test.ts (6)
+ ✓ tests/unit/components/infra/PricingTimeline.test.ts (7)
+ ❯ tests/unit/components/infra/QuotaCard.test.ts (8)
+   ❯ M7 QuotaCard (8)
+     ✓ 未配置 (total=0) → 显示"未配置"灰态, 不渲染进度条
+     ✓ 未配置 (total=-1 边界) → 兜底未配置状态
+     ✓ 正常状态 (used=5000, total=20000) → 不显示警告/严重文案
+     × 警告状态 (remaining <= 20% > 10%) → 黄色边框 + 警告文案
+     ✓ 严重状态 (remaining <= 10%) → 红色边框 + 严重文案
+     ✓ resetAt 提供 → 显示 MM-DD 日期
+     ✓ resetAt 不提供 → 不显示重置日期
+     ✓ 自定义 criticalThreshold=0.3 → 30% 触发严重
+ ✓ tests/unit/components/infra/RefreshPricingButton.test.ts (5)
 
-⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯
 
- FAIL  tests/unit/lib/utils/markdown.test.ts > M6 markdown > HTML 标签 → 不渲染 (html: false 安全)
-AssertionError: expected '<p>&lt;script&gt;alert(“xss”)&lt;/scr…' not to contain 'alert'
+ FAIL  tests/unit/components/infra/PricingCard.test.ts > M7 PricingCard > previous inputPrice=0 (除零) → 不显示 delta (兜底)
+AssertionError: expected 'doubao-pro火山方舟输入¥0.003/千tokens 输出¥0.0…' not to match /[↑↓]/
 
-- Expected
-+ Received
+- Expected:
+/[↑↓]/
 
-- alert
-+ <p>&lt;script&gt;alert(“xss”)&lt;/script&gt;</p>
-+
++ Received:
+"doubao-pro火山方舟输入¥0.003/千tokens 输出¥0.016/千tokens ↓ 0.0% 上下文: 128.0K · 更新于 2 小时前"
 
- ❯ tests/unit/lib/utils/markdown.test.ts:27:22
-     25|     const html = renderMarkdown('<script>alert("xss")</script>')
-     26|     expect(html).not.toContain('<script>')
-     27|     expect(html).not.toContain('alert')
+ ❯ tests/unit/components/infra/PricingCard.test.ts:71:26
+     69|     const prev: PricingRecord = { ...baseRecord, inputPrice: 0 }
+     70|     const w = mount(PricingCard, { props: { record: baseRecord, previous: prev } })
+     71|     expect(w.text()).not.toMatch(/[↑↓]/)
+       |                          ^
+     72|   })
+     73|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  tests/unit/components/infra/QuotaCard.test.ts > M7 QuotaCard > 警告状态 (remaining <= 20% > 10%) → 黄色边框 + 警告文案
+AssertionError: expected '火山方舟警告17,000 / 20,00085.0% 使用  ⚠️ 剩余不…' to contain '15.0% 使用'
+
+Expected: "15.0% 使用"
+Received: "火山方舟警告17,000 / 20,00085.0% 使用  ⚠️ 剩余不足 80%，建议减少调用"
+
+ ❯ tests/unit/components/infra/QuotaCard.test.ts:35:22
+     33|     expect(w.text()).toContain('警告')
+     34|     expect(w.text()).toContain('⚠️')
+     35|     expect(w.text()).toContain('15.0% 使用')
        |                      ^
-     28|   })
-     29|
+     36|   })
+     37|
 
-⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
 
- Test Files  1 failed | 6 passed (7)
-      Tests  1 failed | 41 passed (42)
-   Start at  10:02:38
-   Duration  6.26s (transform 1.90s, setup 799ms, collect 3.75s, tests 260ms, environment 4.47s, prepare 1.59s)
+ Test Files  2 failed | 5 passed (7)
+      Tests  2 failed | 51 passed (53)
+   Start at  13:52:26
+   Duration  8.75s (transform 4.61s, setup 2.35s, collect 7.00s, tests 350ms, environment 7.88s, prepare 3.61s)
