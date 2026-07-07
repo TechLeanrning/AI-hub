@@ -34,5 +34,13 @@ export default [
     rules: {
       'no-console': 'off'
     }
+  },
+  {
+    // WeeklyDetail.vue 用 v-html 渲染 markdown, markdown-it 配置 html: false
+    // 已经保证 XSS 防护 (script 等被 escape), v-html 是设计决定 (M6 handoff §4.2)
+    files: ['src/components/weekly/WeeklyDetail.vue'],
+    rules: {
+      'vue/no-v-html': 'off'
+    }
   }
 ]
