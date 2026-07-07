@@ -1,89 +1,176 @@
 <script setup lang="ts">
-import { ref } from 'vue'
-import { useDebugStore } from '@/stores/debug.store'
-import { createLogger } from '@/lib/debug-logger'
-import DebugPanel from '@/components/common/DebugPanel.vue'
+// src/views/HomeView.vue
+// M9 AI Hub 欢迎页 — 圣经 §A 定位 + K.5a 四问入口
+// 替代 M0 调试入口 (DebugPanel 已迁到 SettingsView, 满足 M0 handoff §7 待办第 3 条)
+//
+// 设计要点:
+// - 4 router-link 按"今天 (Daily) / 本周 (Weekly) / 行动 (Infra) / 设置"四问对应 (K.5a)
+// - 3 store 状态摘要 (items / insights / arkQuota.used), 反映"今天跑没跑"
+// - 只读 store 当前内存态, 不在 onMounted 触发 fetch/loadFromStorage/refresh
+//   (避免首次进首页就拉 4 个 source + 价格刷新, R41 决策)
 
-const debug = useDebugStore()
-const log = createLogger('M0-home')
+import { computed } from 'vue'
+import { useIntel } from '@/composables/useIntel'
+import { useWeekly } from '@/composables/useWeekly'
+import { useInfra } from '@/composables/useInfra'
 
-const showDebug = ref(false)
+const { items: intelItems } = useIntel()
+const { insights: weeklyInsights } = useWeekly()
+const { arkQuota } = useInfra()
 
-function testLog() {
-  log.info('Hello from HomeView', { fn: 'testLog', meta: { click: true } })
-  log.warn('这是一条 warn 测试')
-  log.error('这是一条 error 测试')
-  alert('已写入 3 条日志 (info/warn/error)。\n\n- warn/error 始终在 console 可见\n- info 需 URL 加 ?debug=* 或 ?debug=M0-home')
-}
+const intelCount = computed(() => intelItems.value.length)
+const weeklyCount = computed(() => weeklyInsights.value.length)
+const quotaUsedLabel = computed(() => {
+  const q = arkQuota.value
+  if (q.total <= 0) return '未配置'
+  return `${q.used.toLocaleString()} / ${q.total.toLocaleString()}`
+})
 </script>
 
 <template>
-  <section class="space-y-6 py-8">
-    <header>
-      <h1 class="text-3xl font-bold">
+  <section
+    class="home-view space-y-8 py-10"
+    data-test="home-view"
+  >
+    <header class="space-y-3">
+      <h1 class="text-4xl font-bold text-gray-900 dark:text-gray-100">
         🧠 AI Hub
       </h1>
-      <p class="mt-2 text-gray-600 dark:text-gray-400">
-        AI Intelligence Hub — v0.1 (M0 bootstrapped)
+      <p class="text-lg text-gray-600 dark:text-gray-400">
+        精选 AI 行业情报, 每天 10 条
+      </p>
+      <p class="max-w-2xl text-sm text-gray-500 dark:text-gray-400">
+        AI 认知更新系统 (Cognitive OS for AI) ——
+        帮你理解 AI 正在发生什么变化、哪些变化重要、该关注什么、该做什么。
       </p>
     </header>
 
-    <div class="rounded-lg border bg-green-50 p-4 dark:bg-green-900/30">
-      <h2 class="mb-2 font-semibold">
-        ✅ M0 基础设施已就绪
+    <section
+      class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4"
+      data-test="entry-cards"
+    >
+      <RouterLink
+        to="/brief"
+        class="rounded-lg border border-gray-200 bg-white p-4 transition hover:border-blue-400 hover:shadow-md dark:border-gray-700 dark:bg-gray-800"
+        data-test="cta-brief"
+      >
+        <div class="text-2xl">
+          📅
+        </div>
+        <h2 class="mt-2 text-base font-semibold text-gray-900 dark:text-gray-100">
+          Daily Brief
+        </h2>
+        <p class="mt-1 text-xs text-gray-600 dark:text-gray-400">
+          今天发生了什么, 5 分钟看完
+        </p>
+      </RouterLink>
+
+      <RouterLink
+        to="/weekly"
+        class="rounded-lg border border-gray-200 bg-white p-4 transition hover:border-blue-400 hover:shadow-md dark:border-gray-700 dark:bg-gray-800"
+        data-test="cta-weekly"
+      >
+        <div class="text-2xl">
+          📊
+        </div>
+        <h2 class="mt-2 text-base font-semibold text-gray-900 dark:text-gray-100">
+          Weekly Insight
+        </h2>
+        <p class="mt-1 text-xs text-gray-600 dark:text-gray-400">
+          本周趋势与洞察
+        </p>
+      </RouterLink>
+
+      <RouterLink
+        to="/infra"
+        class="rounded-lg border border-gray-200 bg-white p-4 transition hover:border-blue-400 hover:shadow-md dark:border-gray-700 dark:bg-gray-800"
+        data-test="cta-infra"
+      >
+        <div class="text-2xl">
+          💸
+        </div>
+        <h2 class="mt-2 text-base font-semibold text-gray-900 dark:text-gray-100">
+          Infra Watch
+        </h2>
+        <p class="mt-1 text-xs text-gray-600 dark:text-gray-400">
+          API 价格与配额监控
+        </p>
+      </RouterLink>
+
+      <RouterLink
+        to="/settings"
+        class="rounded-lg border border-gray-200 bg-white p-4 transition hover:border-blue-400 hover:shadow-md dark:border-gray-700 dark:bg-gray-800"
+        data-test="cta-settings"
+      >
+        <div class="text-2xl">
+          ⚙️
+        </div>
+        <h2 class="mt-2 text-base font-semibold text-gray-900 dark:text-gray-100">
+          设置
+        </h2>
+        <p class="mt-1 text-xs text-gray-600 dark:text-gray-400">
+          主题 / 抓取 / 数据源
+        </p>
+      </RouterLink>
+    </section>
+
+    <section
+      class="rounded-lg border border-gray-200 bg-gray-50 p-4 dark:border-gray-700 dark:bg-gray-800"
+      data-test="system-status"
+    >
+      <h2 class="mb-3 text-sm font-semibold text-gray-700 dark:text-gray-300">
+        系统状态
       </h2>
-      <ul class="space-y-1 text-sm text-gray-700 dark:text-gray-300">
-        <li>📝 5 个调试基础设施 (logger / trace / error-boundary / url / flags)</li>
-        <li>🗃️ 3 个 Pinia store (debug / config / ui)</li>
-        <li>🎨 Tailwind + L0-L4 分类色</li>
-        <li>🧪 Vitest + happy-dom 测试环境</li>
-        <li>📦 TypeScript strict 模式</li>
-        <li>🔧 ESLint 9 flat config + Prettier</li>
-      </ul>
-    </div>
+      <div class="grid grid-cols-1 gap-3 text-xs sm:grid-cols-3">
+        <div>
+          <div class="text-gray-500 dark:text-gray-400">
+            Daily Brief
+          </div>
+          <div class="mt-1 font-mono text-lg text-gray-900 dark:text-gray-100">
+            {{ intelCount }}
+            <span class="text-xs text-gray-500">条</span>
+          </div>
+          <div
+            v-if="intelCount === 0"
+            class="mt-1 text-gray-400"
+          >
+            今日尚未抓取
+          </div>
+        </div>
+        <div>
+          <div class="text-gray-500 dark:text-gray-400">
+            Weekly Insight
+          </div>
+          <div class="mt-1 font-mono text-lg text-gray-900 dark:text-gray-100">
+            {{ weeklyCount }}
+            <span class="text-xs text-gray-500">篇</span>
+          </div>
+          <div
+            v-if="weeklyCount === 0"
+            class="mt-1 text-gray-400"
+          >
+            尚未生成
+          </div>
+        </div>
+        <div>
+          <div class="text-gray-500 dark:text-gray-400">
+            火山方舟 配额
+          </div>
+          <div class="mt-1 font-mono text-lg text-gray-900 dark:text-gray-100">
+            {{ quotaUsedLabel }}
+          </div>
+        </div>
+      </div>
+    </section>
 
-    <div
-      v-if="debug.flags.modules.length > 0"
-      class="border-l-4 border-yellow-500 bg-yellow-50 p-3 text-sm"
-    >
-      🐛 当前 DEBUG 模式:<strong>{{ debug.flags.modules.join(', ') }}</strong>
-      (浏览器 console 可见 debug/info 日志)
-    </div>
-
-    <div class="flex flex-wrap gap-2">
-      <button
-        class="rounded bg-blue-500 px-4 py-2 text-sm text-white hover:bg-blue-600"
-        @click="testLog"
+    <footer class="border-t border-gray-200 pt-4 text-center text-xs text-gray-500 dark:border-gray-700 dark:text-gray-400">
+      v0.1 · M0-M9 全部 done ·
+      <RouterLink
+        to="/about"
+        class="ml-1 hover:underline"
       >
-        📝 测试写 3 条日志
-      </button>
-      <button
-        class="rounded bg-gray-200 px-4 py-2 text-sm hover:bg-gray-300 dark:bg-gray-700"
-        @click="showDebug = !showDebug"
-      >
-        🐛 {{ showDebug ? '隐藏' : '显示' }} 调试面板
-      </button>
-    </div>
-
-    <div
-      v-if="showDebug"
-      class="rounded-lg border bg-gray-50 p-4 dark:bg-gray-800"
-    >
-      <DebugPanel />
-    </div>
-
-    <div class="rounded-lg border border-blue-200 bg-blue-50 p-3 text-xs text-blue-900 dark:border-blue-800 dark:bg-blue-900/30 dark:text-blue-200">
-      <strong>调试技巧:</strong>
-      <ul class="mt-1 space-y-0.5">
-        <li>• URL 加 <code>?debug=*</code> 开启全部模块日志</li>
-        <li>• URL 加 <code>?debug=M0-home</code> 只开 HomeView 日志</li>
-        <li>• URL 加 <code>?reset=db</code> 清空 IndexedDB</li>
-        <li>• console 里 warn/error 始终可见, debug/info 受开关控制</li>
-      </ul>
-    </div>
-
-    <div class="text-xs text-gray-500">
-      下一里程碑: M1 (LLM 双供应商) → M2 (数据源) → M3 (解析) → M4 (存储 + 队列)
-    </div>
+        关于本项目
+      </RouterLink>
+    </footer>
   </section>
 </template>

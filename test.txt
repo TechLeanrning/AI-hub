@@ -1,74 +1,34 @@
-G:\ai-hub-project\ai-hub> npx vitest run tests/unit/components/infra/ tests/unit/composables/useInfra.test.ts tests/unit/lib/vendorColor.test.ts
+G:\ai-hub-project\ai-hub>npm run lint
 
- RUN  v2.1.9 G:/ai-hub-project/ai-hub
-      Coverage enabled with v8
+> ai-hub@0.1.0 lint
+> eslint .
 
- ✓ tests/unit/composables/useInfra.test.ts (8)
- ✓ tests/unit/lib/vendorColor.test.ts (9)
- ❯ tests/unit/components/infra/PricingCard.test.ts (10)
-   ❯ M7 PricingCard (10)
-     ✓ 渲染: 标题 + vendor chip + 输入/输出价 + 上下文 + 相对时间
-     ✓ vendor=ark → 蓝色 chip
-     ✓ vendor=minimax → 紫色 chip
-     ✓ previous 存在且 input 上涨 → 显示红色 ↑ X%
-     ✓ previous 存在且 input 下跌 → 显示绿色 ↓ X%
-     ✓ previous 不存在 → 不显示 delta (输入输出都)
-     ✓ showDelta=false → 即便 previous 存在也不显示 delta
-     × previous inputPrice=0 (除零) → 不显示 delta (兜底)
-     ✓ contextWindow=500 → 显示 500 (小于 1000 不带 K)
-     ✓ contextWindow=undefined → 显示 "-"
- ✓ tests/unit/components/infra/PricingChangeAlert.test.ts (6)
- ✓ tests/unit/components/infra/PricingTimeline.test.ts (7)
- ❯ tests/unit/components/infra/QuotaCard.test.ts (8)
-   ❯ M7 QuotaCard (8)
-     ✓ 未配置 (total=0) → 显示"未配置"灰态, 不渲染进度条
-     ✓ 未配置 (total=-1 边界) → 兜底未配置状态
-     ✓ 正常状态 (used=5000, total=20000) → 不显示警告/严重文案
-     × 警告状态 (remaining <= 20% > 10%) → 黄色边框 + 警告文案
-     ✓ 严重状态 (remaining <= 10%) → 红色边框 + 严重文案
-     ✓ resetAt 提供 → 显示 MM-DD 日期
-     ✓ resetAt 不提供 → 不显示重置日期
-     ✓ 自定义 criticalThreshold=0.3 → 30% 触发严重
- ✓ tests/unit/components/infra/RefreshPricingButton.test.ts (5)
 
-⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯
+G:\ai-hub-project\ai-hub\src\components\common\ConfigForm.vue
+  113:78  warning  Expected 1 line break after opening tag (`<legend>`), but no line breaks found    vue/singleline-html-element-content-newline
+  113:81  warning  Expected 1 line break before closing tag (`</legend>`), but no line breaks found  vue/singleline-html-element-content-newline
 
- FAIL  tests/unit/components/infra/PricingCard.test.ts > M7 PricingCard > previous inputPrice=0 (除零) → 不显示 delta (兜底)
-AssertionError: expected 'doubao-pro火山方舟输入¥0.003/千tokens 输出¥0.0…' not to match /[↑↓]/
+G:\ai-hub-project\ai-hub\src\views\AboutView.vue
+  77:47  error    Parsing error: invalid-first-character-of-tag-name                                    vue/no-parsing-error
+  96:8   warning  Expected 1 line break after opening tag (`<RouterLink>`), but no line breaks found    vue/multiline-html-element-content-newline
+  96:14  warning  Expected 1 line break before closing tag (`</routerlink>`), but no line breaks found  vue/multiline-html-element-content-newline
 
-- Expected:
-/[↑↓]/
+G:\ai-hub-project\ai-hub\src\views\HomeView.vue
+  171:8   warning  Expected 1 line break after opening tag (`<RouterLink>`), but no line breaks found    vue/multiline-html-element-content-newline
+  171:13  warning  Expected 1 line break before closing tag (`</routerlink>`), but no line breaks found  vue/multiline-html-element-content-newline
 
-+ Received:
-"doubao-pro火山方舟输入¥0.003/千tokens 输出¥0.016/千tokens ↓ 0.0% 上下文: 128.0K · 更新于 2 小时前"
+G:\ai-hub-project\ai-hub\src\views\SettingsView.vue
+  42:8   warning  Expected 1 line break after opening tag (`<RouterLink>`), but no line breaks found    vue/multiline-html-element-content-newline
+  42:19  warning  Expected 1 line break before closing tag (`</routerlink>`), but no line breaks found  vue/multiline-html-element-content-newline
 
- ❯ tests/unit/components/infra/PricingCard.test.ts:71:26
-     69|     const prev: PricingRecord = { ...baseRecord, inputPrice: 0 }
-     70|     const w = mount(PricingCard, { props: { record: baseRecord, previous: prev } })
-     71|     expect(w.text()).not.toMatch(/[↑↓]/)
-       |                          ^
-     72|   })
-     73|
+G:\ai-hub-project\ai-hub\tests\unit\views\HomeView.test.ts
+  7:15  error  'computed' is defined but never used  @typescript-eslint/no-unused-vars
 
-⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+G:\ai-hub-project\ai-hub\tests\unit\views\InfraView.test.ts
+  7:15  error  'computed' is defined but never used  @typescript-eslint/no-unused-vars
 
- FAIL  tests/unit/components/infra/QuotaCard.test.ts > M7 QuotaCard > 警告状态 (remaining <= 20% > 10%) → 黄色边框 + 警告文案
-AssertionError: expected '火山方舟警告17,000 / 20,00085.0% 使用  ⚠️ 剩余不…' to contain '15.0% 使用'
+G:\ai-hub-project\ai-hub\tests\unit\views\InsightDetailView.test.ts
+  7:10  error  'ref' is defined but never used  @typescript-eslint/no-unused-vars
 
-Expected: "15.0% 使用"
-Received: "火山方舟警告17,000 / 20,00085.0% 使用  ⚠️ 剩余不足 80%，建议减少调用"
-
- ❯ tests/unit/components/infra/QuotaCard.test.ts:35:22
-     33|     expect(w.text()).toContain('警告')
-     34|     expect(w.text()).toContain('⚠️')
-     35|     expect(w.text()).toContain('15.0% 使用')
-       |                      ^
-     36|   })
-     37|
-
-⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
-
- Test Files  2 failed | 5 passed (7)
-      Tests  2 failed | 51 passed (53)
-   Start at  13:52:26
-   Duration  8.75s (transform 4.61s, setup 2.35s, collect 7.00s, tests 350ms, environment 7.88s, prepare 3.61s)
+✖ 12 problems (4 errors, 8 warnings)
+  0 errors and 8 warnings potentially fixable with the `--fix` option.

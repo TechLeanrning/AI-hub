@@ -149,6 +149,20 @@ export const useIntelStore = defineStore('intel', () => {
   }
 
   /**
+   * 按 id 查单条情报 (M9 L2 扩展, 给 InsightDetailView 用)
+   * - 扫最近 7 天 IntelItem, 找到返该 item, miss 返 null
+   * - v1 简化: 全表扫描, 跟 M9 spec §4.7 一致; v2 加索引
+   * @param id - IntelItem.id (本地生成 UUID)
+   * @returns 命中返 IntelItem, miss 返 null
+   */
+  async function getById(id: string): Promise<IntelItem | null> {
+    const since = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString()
+    const end = new Date().toISOString()
+    const items = await getIntelItemsInRange(since, end)
+    return items.find((i) => i.id === id) ?? null
+  }
+
+  /**
    * 用户 override 分数, 写回 IndexedDB
    */
   async function overrideScore(id: string, newScore: number): Promise<void> {
@@ -191,6 +205,7 @@ export const useIntelStore = defineStore('intel', () => {
     loadFromStorage,
     overrideScore,
     filterByCategory,
-    classifyPending
+    classifyPending,
+    getById
   }
 })

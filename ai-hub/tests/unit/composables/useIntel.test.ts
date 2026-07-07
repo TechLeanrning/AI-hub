@@ -14,7 +14,8 @@ const mockStore = {
   loadFromStorage: vi.fn(),
   overrideScore: vi.fn(),
   filterByCategory: vi.fn(),
-  classifyPending: vi.fn()
+  classifyPending: vi.fn(),
+  getById: vi.fn()
 }
 
 vi.mock('@/stores/intel.store', () => ({
@@ -79,5 +80,14 @@ describe('M5 useIntel composable', () => {
     const result = await r.classifyPending(5)
     expect(mockStore.classifyPending).toHaveBeenCalledWith(5)
     expect(result).toBe(3)
+  })
+
+  it('getById → 透传 store.getById', async () => {
+    const target = { id: 'i-42', title: 't' }
+    mockStore.getById.mockResolvedValueOnce(target)
+    const r = useIntel()
+    const result = await r.getById('i-42')
+    expect(mockStore.getById).toHaveBeenCalledWith('i-42')
+    expect(result).toBe(target)
   })
 })

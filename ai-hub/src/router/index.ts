@@ -1,20 +1,80 @@
 // src/router/index.ts
-// 路由注册 (M0 阶段只有 Home, M7 阶段加 /brief /weekly)
-// PRD v1.4 §3.1 + M0-bootstrap §4.11 + M7-handoff (commit update__M7)
-// 注: /infra /insight/:id /settings /about 仍待 M9 实装
+// M9: 5 主路由 + insight + about + not-found + meta.title + scrollBehavior
+// 圣经 K.4 拍板 (v1.2) + PRD v1.5 §3.1 + M9 spec §4.1
+//
+// 严守 K.4: 不加 /radar /opportunity /timeline /research /future 占位
+// 全部路由懒加载 (() => import()) — M9 spec §6 已知坑明确要求
 
-import { createRouter, createWebHistory } from 'vue-router'
+import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
+
+// RouteMeta 类型增强 (让 to.meta.title 类型安全)
+declare module 'vue-router' {
+  interface RouteMeta {
+    title?: string
+  }
+}
+
+const routes: RouteRecordRaw[] = [
+  {
+    path: '/',
+    name: 'home',
+    component: () => import('@/views/HomeView.vue')
+  },
+  {
+    path: '/brief',
+    name: 'brief',
+    component: () => import('@/views/BriefView.vue'),
+    meta: { title: 'Daily Brief' }
+  },
+  {
+    path: '/weekly',
+    name: 'weekly',
+    component: () => import('@/views/WeeklyView.vue'),
+    meta: { title: 'Weekly Insight' }
+  },
+  {
+    path: '/infra',
+    name: 'infra',
+    component: () => import('@/views/InfraView.vue'),
+    meta: { title: 'Infra Watch' }
+  },
+  {
+    path: '/insight/:id',
+    name: 'insight',
+    component: () => import('@/views/InsightDetailView.vue'),
+    meta: { title: '情报详情' }
+  },
+  {
+    path: '/settings',
+    name: 'settings',
+    component: () => import('@/views/SettingsView.vue'),
+    meta: { title: '设置' }
+  },
+  {
+    path: '/about',
+    name: 'about',
+    component: () => import('@/views/AboutView.vue'),
+    meta: { title: '关于' }
+  },
+  {
+    // catch-all 404 (圣经 K.4 范围外, 但 PRD §10.15 推荐兜底)
+    path: '/:pathMatch(.*)*',
+    name: 'not-found',
+    component: () => import('@/views/NotFoundView.vue')
+  }
+]
 
 export const router = createRouter({
   history: createWebHistory(),
-  routes: [
-    { path: '/', name: 'home', component: () => import('@/views/HomeView.vue') },
-    { path: '/brief', name: 'brief', component: () => import('@/views/BriefView.vue') },
-    { path: '/weekly', name: 'weekly', component: () => import('@/views/WeeklyView.vue') }
-  ]
+  routes,
+  scrollBehavior(_to, _from, savedPosition) {
+    if (savedPosition) return savedPosition
+    return { top: 0 }
+  }
 })
 
+// 全局标题更新
 router.afterEach((to) => {
   const baseTitle = 'AI Hub'
-  document.title = to.name && to.name !== 'home' ? `${String(to.name)} · ${baseTitle}` : baseTitle
+  document.title = to.meta.title ? `${to.meta.title} · ${baseTitle}` : baseTitle
 })

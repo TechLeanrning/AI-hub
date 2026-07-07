@@ -1,5 +1,6 @@
 // tests/unit/views/BriefView.test.ts
 // M7 BriefView: 装配 IntelList + 接 useIntel + 透传 events
+// M9: onItemClick 改成 router.push('/insight/:id') (M9 路由装配完成)
 // smoke 测试: 不验 store 内部逻辑 (M8 已 cover), 只验 view 层接线
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
@@ -32,6 +33,16 @@ vi.mock('@/composables/useIntel', () => ({
   })
 }))
 
+// M9: mock vue-router useRouter 返 spy push
+const pushSpy = vi.fn()
+vi.mock('vue-router', async () => {
+  const actual = await vi.importActual<typeof import('vue-router')>('vue-router')
+  return {
+    ...actual,
+    useRouter: () => ({ push: pushSpy })
+  }
+})
+
 mocks.items = ref<IntelItem[]>([])
 mocks.loading = ref(false)
 mocks.queueStats = ref({ pending: 0, processing: 0, done: 0, failed: 0, total: 0 })
@@ -51,6 +62,7 @@ describe('M7 BriefView', () => {
     mocks.fetch.mockReset()
     mocks.loadFromStorage.mockReset()
     mocks.classifyPending.mockReset()
+    pushSpy.mockReset()
   })
 
   it('渲染根节点 + 内含 intel-list', () => {
@@ -95,11 +107,11 @@ describe('M7 BriefView', () => {
     expect(mocks.classifyPending).toHaveBeenCalledWith(5)
   })
 
-  it('IntelList item-click 事件 → 不抛错 (M9 才实装路由)', async () => {
+  it('IntelList item-click 事件 → router.push("/insight/:id") (M9)', async () => {
     const w = mount(BriefView)
     const inner = w.find('[data-test="intel-list"]')
     const intelList = inner.findComponent({ name: 'IntelList' })
     await intelList.vm.$emit('item-click', 'i-1')
-    expect(true).toBe(true)
+    expect(pushSpy).toHaveBeenCalledWith('/insight/i-1')
   })
 })

@@ -162,10 +162,11 @@ export interface PricingRecord { vendor: 'ark'|'minimax'|'openai'|'anthropic'; m
 | 日期 | AI 模型 | 改动摘要 | 原因/背景 | 验证方式 | 是否破坏接口 |
 |---|---|---|---|---|---|
 | 2026-07-03 | Claude Opus 4.8 | 初版完成 | M0 启动 | npm test 通过, npm run dev 浏览器验证 | 否 (新建) |
+| 2026-07-07 | Claude Opus 4.8 | M9 阶段 HomeView 重写为欢迎页, DebugPanel 从 HomeView 内联迁入 SettingsView (满足 M0 §7 待办第 3 条 "Settings 页面接入 DebugPanel")。HomeView 不再是 M0 调试入口, 改成圣经 §A 定位欢迎页 (K.5a 四问入口) | M9 装配阶段触发; 满足 M0 自身待办 | M9 handoff 验证 + Settings 页面展开"调试" details 看到 DebugPanel | 否 (L1 内部, 不动 M0 lib/debug-* / stores / types) |
 
 ## 7. 待办
 
 - [ ] M1a / M1b 需要的 OAuth refresh 机制(M1b 阶段)
 - [ ] DebugPanel 加 50 条日志实时列表(当前只显示模块汇总数量)
-- [ ] Settings 页面接入 DebugPanel(当前 HomeView 内联)
+- [x] ✅ Settings 页面接入 DebugPanel(当前 HomeView 内联) — M9 完成
 - [ ] M4 实施时验证 IndexedDB schema

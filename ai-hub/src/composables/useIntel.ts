@@ -16,6 +16,7 @@ export interface UseIntelReturn {
   overrideScore: (id: string, newScore: number) => Promise<void>
   filterByCategory: (cat?: IntelCategory) => IntelItem[]
   classifyPending: (limit?: number) => Promise<number>
+  getById: (id: string) => Promise<IntelItem | null>
 }
 
 /**
@@ -35,6 +36,7 @@ export function useIntel(): UseIntelReturn {
     loadFromStorage: () => store.loadFromStorage(),
     overrideScore: (id, newScore) => store.overrideScore(id, newScore),
     filterByCategory: (cat) => store.filterByCategory(cat),
-    classifyPending: (limit) => store.classifyPending(limit)
+    classifyPending: (limit) => store.classifyPending(limit),
+    getById: (id) => store.getById(id)
   }
 }

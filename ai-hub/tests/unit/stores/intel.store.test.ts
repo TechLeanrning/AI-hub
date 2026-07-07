@@ -250,4 +250,26 @@ describe('M8 intel.store', () => {
       expect(mocks.markDone).toHaveBeenCalledTimes(2)
     })
   })
+
+  describe('getById', () => {
+    it('找到 id → 返该 item', async () => {
+      const target: IntelItem = { ...sampleIntel, id: 'target-id' }
+      const other: IntelItem = { ...sampleIntel, id: 'other-id' }
+      mocks.getIntelItemsInRange.mockResolvedValueOnce([other, target])
+
+      const store = useIntelStore()
+      const result = await store.getById('target-id')
+
+      expect(result).toEqual(target)
+    })
+
+    it('找不到 id → 返 null', async () => {
+      mocks.getIntelItemsInRange.mockResolvedValueOnce([sampleIntel])
+
+      const store = useIntelStore()
+      const result = await store.getById('non-existent')
+
+      expect(result).toBeNull()
+    })
+  })
 })

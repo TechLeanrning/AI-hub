@@ -1,4 +1,9 @@
 <script setup lang="ts">
+// src/components/layout/AppHeader.vue
+// M0 + M9: 顶部 nav 升级 3 → 5 Tab (Home / Daily / Weekly / Infra / Settings)
+// 圣经 K.4 拍板 (v1.2) — 严格 5 路由, About 不放顶部 nav (Settings 底部链接可达)
+// 不接 AppSidebar / ui.store.sidebarOpen (M9 范围外, v2 再优化)
+
 import { RouterLink } from 'vue-router'
 import { useDebugStore } from '@/stores/debug.store'
 
@@ -12,6 +17,7 @@ const debug = useDebugStore()
         <RouterLink
           to="/"
           class="text-lg font-bold"
+          data-test="brand-link"
         >
           🧠 AI Hub
         </RouterLink>
@@ -22,20 +28,43 @@ const debug = useDebugStore()
           <RouterLink
             to="/"
             class="hover:underline"
+            active-class="font-bold text-blue-600 dark:text-blue-400"
+            exact-active-class="font-bold text-blue-600 dark:text-blue-400"
+            data-test="tab-home"
           >
             Home
           </RouterLink>
           <RouterLink
             to="/brief"
             class="hover:underline"
+            active-class="font-bold text-blue-600 dark:text-blue-400"
+            data-test="tab-daily"
           >
-            Brief
+            Daily
           </RouterLink>
           <RouterLink
             to="/weekly"
             class="hover:underline"
+            active-class="font-bold text-blue-600 dark:text-blue-400"
+            data-test="tab-weekly"
           >
             Weekly
+          </RouterLink>
+          <RouterLink
+            to="/infra"
+            class="hover:underline"
+            active-class="font-bold text-blue-600 dark:text-blue-400"
+            data-test="tab-infra"
+          >
+            Infra
+          </RouterLink>
+          <RouterLink
+            to="/settings"
+            class="hover:underline"
+            active-class="font-bold text-blue-600 dark:text-blue-400"
+            data-test="tab-settings"
+          >
+            Settings
           </RouterLink>
         </nav>
       </div>

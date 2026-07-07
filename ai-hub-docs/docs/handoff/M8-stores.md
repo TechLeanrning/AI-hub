@@ -41,6 +41,7 @@ export const useIntelStore = defineStore('intel', () => {
   async function overrideScore(id: string, newScore: number): Promise<void>
   function filterByCategory(cat?: IntelCategory): IntelItem[]
   async function classifyPending(limit?: number): Promise<number>   // 手动补处理, 默认 5
+  async function getById(id: string): Promise<IntelItem | null>     // 扫最近 7 天, 命中返 item, miss 返 null (M9 L2 扩展, 给 InsightDetailView 用)
 })
 
 // === src/stores/weekly.store.ts ===
@@ -180,6 +181,7 @@ export const useInfraStore = defineStore('infra', () => {
 |---|---|---|---|---|---|
 | 2026-07-07 | Claude Opus 4.8 | 初版完成 | M8 启动 (圣经 v1.2 修补 5 项接受后, 用户拍板方案 A: M8 → M5 → M6 → M7 → M9) | 3 套单测 (16 case 总) + lint + typecheck | 否 (新建) |
 | 2026-07-07 | Claude Opus 4.8 | 修 lint 1 处: `infra.store.ts:116` `getPriceChanges(_days = 7)` ESLint 拒绝下划线前缀参数 (M1b handoff §4.4 / M1d handoff §6 同款坑). 改名为 `days` + 函数体内 `void days` 显式忽略 | 用户跑 `npm run lint` 报 1 个 error | 待用户重跑 lint 验证 | 否 (内部清理) |
+| 2026-07-07 | Claude Opus 4.8 | L2 扩展 `getById(id): Promise<IntelItem | null>` 给 M9 InsightDetailView 用. 1) intel.store.ts 加 14 行: 包装 getIntelItemsInRange(7 天前, 现在).find(i => i.id === id) ?? null. 2) composables/useIntel.ts 加 2 行透传 (UseIntelReturn 加 getById + 函数体加). 3) useIntel.test.ts +1 case 锁透传. 4) intel.store.test.ts +2 case 锁命中/不命中. 走 L2 扩展, 不破 L3 接口, 不走 §10.11. | M9 阶段用户拍板 R40: 严守 PRD §6.3 (view 不直调 lib/storage-cache), 走 store + composable 透传. | 待用户跑 vitest 验证 (intel.store.test + useIntel.test) | 否 (L2 模块内扩展, §2 接口在原 5 个 method 基础上 +1 个, 旧调用方不受影响) |
 
 ## 7. 待办
 
