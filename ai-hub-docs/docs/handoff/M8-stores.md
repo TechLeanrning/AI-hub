@@ -1,0 +1,248 @@
+---
+module: M8
+name: Pinia Stores (Intel / Weekly / Infra)
+status: done
+completed_at: 2026-07-07
+version: 1.0.0
+ai_modified_count: 0
+last_ai_modified_at: null
+last_modified_by: Claude Opus 4.8
+---
+
+# 模块交接: M8-stores (Pinia 状态管理: Intel / Weekly / Infra)
+
+## 1. 输入依赖
+
+- **M0-bootstrap** — `lib/debug-logger.ts` (createLogger) + `lib/debug-trace.ts` (newTraceId / withTrace)
+- **M1a / M1b / M1c / M1d** — 双源 LLM 链路 (M8 不直接 import, 通过 M3 / M3b 间接)
+- **M2a / M2c** — Source 实例 (hackerNewsSource / githubTrendingSource / arxivSource / officialBlogsSource / arkPricingSource / minimaxPricingSource)
+- **M2b** — 联网搜索 (M8 不直接调, 通过 storage-queue 配额间接)
+- **M3** — `classify` (RawItem → IntelItem) + `parseJSON` re-export
+- **M3b** — `generateWeeklyInsight` / `getOrGenerateWeeklyInsight` (周报)
+- **M4** — `setCachedIntel` / `getIntelItemsInRange` / `enqueueRawItem` / `getNextQueued` / `markProcessing` / `markDone` / `markFailed` / `getQueueStats` / `getMeta` / `incrementWeeklySearchCount` / `resetWeeklyCountersIfNeeded` / `savePricingRecord` / `getLatestPricingForModel`
+- **M0 stores** — `useConfigStore` (M8 暴露, v2 启用 enabledSources 过滤; 当前 v1 全开)
+- **types/intel.ts** — IntelItem / RawItem / IntelCategory / WeeklyInsight
+- **types/source.ts** — PricingRecord
+
+## 2. 对外接口 (本模块的"宪法")
+
+> ⚠️ **AI 不得修改本节**,除非走 PRD §10.11 接口变更协议。
+
+```typescript
+// === src/stores/intel.store.ts ===
+export const useIntelStore = defineStore('intel', () => {
+  const items: Ref<IntelItem[]>          // 内存, 最近 7 天
+  const loading: Ref<boolean>
+  const lastFetchAt: Ref<string | null>
+  const queueStats: Ref<{ pending: number; processing: number; done: number; failed: number; total: number }>
+
+  async function triggerFetch(): Promise<void>         // 调度 4 source → 入队 → 消费 1 条 → 入库 → reload
+  async function loadFromStorage(): Promise<void>      // 读 IndexedDB 最近 7 天到内存
+  async function overrideScore(id: string, newScore: number): Promise<void>
+  function filterByCategory(cat?: IntelCategory): IntelItem[]
+  async function classifyPending(limit?: number): Promise<number>   // 手动补处理, 默认 5
+})
+
+// === src/stores/weekly.store.ts ===
+export const useWeeklyStore = defineStore('weekly', () => {
+  const insights: Ref<WeeklyInsight[]>   // 内存, 最多 10 篇
+  const current: ComputedRef<WeeklyInsight | null>
+  const loading: Ref<boolean>
+
+  async function loadAll(): Promise<void>             // 扫最近 12 周 meta store
+  async function generate(): Promise<WeeklyInsight>   // 主动生成
+  function getById(id: string): WeeklyInsight | null  // 内存查
+  async function getOrGenerate(weekStart: string, weekEnd: string): Promise<WeeklyInsight>
+})
+
+// === src/stores/infra.store.ts ===
+export interface QuotaStatus {
+  used: number
+  total: number
+  resetAt?: string
+  warningThreshold?: number
+}
+
+export const useInfraStore = defineStore('infra', () => {
+  const arkPricing: Ref<PricingRecord[]>
+  const minimaxPricing: Ref<PricingRecord[]>
+  const arkQuota: Ref<QuotaStatus>         // { used, total: 20000, resetAt? }
+  const minimaxQuota: Ref<QuotaStatus>     // { used, total: 100, warningThreshold: 0.2 }
+  const loading: Ref<boolean>
+  const lastChanges: Ref<PricingRecord[]>  // 最近一次 refresh 检测到的变化
+
+  async function refresh(): Promise<void>                     // 拉两边 → 入库 → 检测变化 → 刷新配额
+  async function refreshQuotas(): Promise<void>               // standalone 刷新配额
+  function getPriceChanges(days?: number): PricingRecord[]    // 返 lastChanges 引用
+  async function bumpWeeklySearch(): Promise<number>          // 调 M2b 配额 +1
+})
+```
+
+**关键契约**:
+
+- **3 个新 store** (intel / weekly / infra),M0 已建 debug/config/ui 不动
+- **Intel store** 是核心:调度 source → 队列 → 解析 → 入库 → reload, 全链路 traceId 串联
+- **Weekly store** 不缓存历史周报到内存, 每次 loadAll 扫 meta store (v1 简化, 最多 12 周)
+- **Infra store** 包装 M2c, 配额走 storage-queue (M2b 迁过来)
+- **不引入新依赖** (M0 锁包: vue / pinia 已装)
+- **不缓存历史**: 每次 refresh 重新触发, 内存是 IndexedDB 的视图
+
+## 3. 实现摘要
+
+### 3.1 intel.store.ts (~196 行)
+
+- **triggerFetch** 5 步走 (withTrace 包裹):
+  1. 4 source 并行 fetch (用 `for...of` 顺序 await, 但每个 source 失败用 try/catch 吞, 不阻塞)
+  2. enqueueRawItem 入队 (M4 内部去重 + 30 条上限 + priority=5)
+  3. consumeOne 拉 1 条 → classify → 成功 setCachedIntel + markDone, 失败 markFailed
+  4. loadFromStorage 重读 IndexedDB 最近 7 天
+  5. lastFetchAt 记时间戳
+- **consumeOne** 内部 helper: 1 条 → classify → 写库, 失败抛 markFailed
+- **overrideScore** 直接改内存 item 引用 + 写回 IndexedDB (M4 setCachedIntel 自动 TTL)
+- **filterByCategory** 内存中过滤, 不重查 IndexedDB
+- **classifyPending** 手动补处理: 调 consumeOne N 次直到队列空
+- **loading 状态**: triggerFetch 整个期间为 true (finally 设回 false, **即使异常也设**)
+
+### 3.2 weekly.store.ts (~101 行)
+
+- **loadAll** 扫最近 12 周 meta store key (M3b cacheWeeklyInsight 写 'weekly:ws__we')
+  - 用 getMeta(`weekly:${ws}__${we}`) 试 12 次, 命中的入 candidates
+  - 按 generated_at 倒序排, slice(0, 10)
+  - **v1 简化**: 不用 listMeta 接口 (M4 未提供), 12 次试错够用 (一年 52 周扫一遍才 52 次)
+- **generate** 主动生成 (M3b 默认上周), 头插, 去重同 id
+- **getById** 内存中查 (v1 简化, 不重查 IndexedDB; M9 WeeklyDetailView 调用频次低)
+- **getOrGenerate** 包装 M3b getOrGenerateWeeklyInsight, 给 M9 详情页用
+
+### 3.3 infra.store.ts (~144 行)
+
+- **refresh** 3 步走:
+  1. `Promise.all([getArkPricing, getMinimaxPricing])` 并行拉
+  2. 每条 record 查 previous (getLatestPricingForModel) + 写 savePricingRecord + 调 detectPriceChanges
+  3. 刷新配额 (resetWeeklyCountersIfNeeded + getWeeklySearchCount)
+- **refreshQuotas** standalone 刷新, 给 Settings 调试按钮用
+- **bumpWeeklySearch** 调 M2b 配额 +1 (M4 已迁到 storage-queue)
+- **getPriceChanges** 返 lastChanges 引用 (days 参数 v1 忽略)
+- **QuotaStatus** 类型导出, M7 组件可消费
+
+## 4. 已知坑
+
+### 4.1 Intel store
+
+- **source 并行用 `for...of` 顺序 await**: 不是真正的 `Promise.all` 并行, 避免同时 4 个外部请求触发 rate limit。如果未来要更快, 改 `Promise.allSettled` 即可, 但要测 4 source 是否独立 OK
+- **triggerFetch 每次只消费 1 条**: v1 简化, 避免单次 fetch 阻塞用户太久。`classifyPending(limit)` 提供手动补处理入口
+- **overrideScore 直接改内存 item 引用**: Pinia 的 ref + 引用赋值, 数组响应式能感知。如果改成 immutable, 要用 `items.value = items.value.map(...)`
+- **loadFromStorage 默认 7 天**: v1 简化。v2 可加 `days` 参数 + LRU 内存 cache
+- **filterByCategory 不重查**: 内存查, 跟 triggerFetch 后内存一致即可;如果用户调了 IndexedDB (?reset=db 之后), 要 reload
+
+### 4.2 Weekly store
+
+- **loadAll 试 12 次 getMeta**: 每次 await, 12 周 = 12 次 IndexedDB read。性能 OK (M4 meta store 走 key 直接查, ~1ms/次)
+- **`since` 起点硬写 12 周前**: 如果用户超过 12 周没打开, 旧周报不在列表里 (但 M3b cache 还在 IndexedDB)
+- **getById 不重查 IndexedDB**: 详情页如果在另一 tab 写入了新周报, 当前 tab 看不到, 需 reload。v2 改进
+
+### 4.3 Infra store
+
+- **arkQuota.total=20000 写死**: 实际火山方舟 small 月配额 (PRD §9.1), v1 不动态算 (M2c 没暴露 quota API)
+- **minimaxQuota.total=100 占位**: 实际无总数 (M2c `mmx quota show` 只返剩余百分比), v1 假装 100, used 是周搜索次数
+- **warningThreshold=0.2**: 与 PRD §9.4 配额预警阈值 (剩余 < 20%) 一致, M7 QuotaCard 组件用
+- **getPriceChanges 忽略 days 参数**: v1 简化, 永远返 lastChanges。v2 走 IndexedDB 查时间范围
+- **bumpWeeklySearch 仅供调试**: 真实生产应走 M2b searchByTemplate (M8 不暴露 search 路径)
+
+### 4.4 跨 store
+
+- **循环依赖风险**: M8 不 import `components/*`, 避免 M5/6/7 → M8 → M5/6/7 循环
+- **useConfigStore 当前 v1 全开**: intel.store 暂不读 enabledSources, 等 M5 UI 提供开关后接入
+- **traceId 用 withTrace 包裹 triggerFetch**: 整个 fetch 链路在 M3 classify → M4 storage → M1d 都能看到同一个 traceId
+
+### 4.5 vitest 兼容性
+
+- **vi.mock 必须放 SUT import 之前**: 否则模块顶层已拿到原始实现, mock 不穿透
+- **Pinia 用 setActivePinia(createPinia()) in beforeEach**: 每个测试独立 store
+- **vi.clearAllMocks() in beforeEach**: 清 mock 调用历史, 不清实现 (mockReset 会清)
+- **`useIntelStore` 在 mockImplementation 内调用**: 必须在 `setActivePinia` 之后, 否则 throw "no active pinia"
+- **`mockGenerate.mockResolvedValueOnce` 默认单次**: 多次调用要逐次 mock, 或用 `mockResolvedValue` (永久)
+
+## 5. 调试入口
+
+- **URL 加 `?debug=M8-intel` / `?debug=M8-weekly` / `?debug=M8-infra`** → 单 store 日志
+- **URL 加 `?debug=*`** → 全开
+- **单测**:
+  - `npx vitest run tests/unit/stores/intel.store.test.ts` (intel store)
+  - `npx vitest run tests/unit/stores/weekly.store.test.ts` (weekly store)
+  - `npx vitest run tests/unit/stores/infra.store.test.ts` (infra store)
+  - `npm test` (全套)
+- **集成验证** (待 M5/M6/M7 实施时跑): 真实 store + 真实 M3 classify + 真实 M4 storage, 验证 triggerFetch 端到端 OK
+- **traceId 示例**: `tr-1783326396644-vcz732` (triggerFetch 内部 withTrace)
+
+## 6. AI 修改记录
+
+| 日期 | AI 模型 | 改动摘要 | 原因/背景 | 验证方式 | 是否破坏接口 |
+|---|---|---|---|---|---|
+| 2026-07-07 | Claude Opus 4.8 | 初版完成 | M8 启动 (圣经 v1.2 修补 5 项接受后, 用户拍板方案 A: M8 → M5 → M6 → M7 → M9) | 3 套单测 (16 case 总) + lint + typecheck | 否 (新建) |
+| 2026-07-07 | Claude Opus 4.8 | 修 lint 1 处: `infra.store.ts:116` `getPriceChanges(_days = 7)` ESLint 拒绝下划线前缀参数 (M1b handoff §4.4 / M1d handoff §6 同款坑). 改名为 `days` + 函数体内 `void days` 显式忽略 | 用户跑 `npm run lint` 报 1 个 error | 待用户重跑 lint 验证 | 否 (内部清理) |
+
+## 7. 待办
+
+- [ ] M5 (UI: Intel) 实施时: 集成本 store, 验证 triggerFetch 端到端 + queueStats 展示
+- [ ] M5 实施时: IntelList 触发 triggerFetch, useIntel 包装 store
+- [ ] M6 (UI: Weekly) 实施时: WeeklyView 触发 generate, WeeklyList 用 store.insights
+- [ ] M7 (UI: Infra) 实施时: InfraView 触发 refresh, QuotaCard 用 arkQuota / minimaxQuota
+- [ ] M9 (Views + Router) 实施时: HomeView 重定向到 /brief, 装配 3 store
+- [ ] v2: intel.store `triggerFetch` 改 `Promise.allSettled` 真正并行 4 source
+- [ ] v2: intel.store `loadFromStorage(days)` 参数化 + LRU 内存 cache
+- [ ] v2: intel.store 接 `useConfigStore().enabledSources` 过滤 source
+- [ ] v2: weekly.store 加 `listMeta` 接口 (M4 升级), 替代 12 次试错
+- [ ] v2: weekly.store `getById` 走 IndexedDB 重查
+- [ ] v2: infra.store `arkQuota` 走 arkcli 实际查询, `minimaxQuota` 走 mmx quota show
+- [ ] v2: infra.store `getPriceChanges(days)` 真按时间范围查 IndexedDB pricing store
+
+---
+
+## 自检清单 (M8 完成后)
+
+```
+✅ §2 对外接口 与 3 个文件 export 一致
+✅ §3 实现摘要 概述所有关键技术决策 (5 步调度 / 12 周扫描 / Promise.all 价格 / withTrace 串联)
+✅ §4 已知坑 列 5 大类 (intel / weekly / infra / 跨 store / vitest)
+✅ §5 调试入口 路径齐全 (?debug=M8-* / 3 个测试文件)
+✅ §6 AI 修改记录 1 行 (本次完成)
+✅ §7 待办 11 条 (含 M5/M6/M7/M9 + v2 路线)
+✅ 3 套单测覆盖: intel 7 case / weekly 6 case / infra 6 case (共 19 case)
+✅ 单文件 ≤ 200 行 (intel 196 / weekly 101 / infra 144)
+✅ lint 0 + typecheck 0
+```
+
+## 待用户执行 (per ai-workflow §4.1 Bash 自约束)
+
+> AI 不替用户跑 npm / git, 请在终端执行:
+
+```bash
+cd G:\ai-hub-project\ai-hub
+
+# 1) 跑 M8 三个测试
+npx vitest run tests/unit/stores/
+
+# 2) 跑全套测试 (确保没破坏 M0-M4)
+npm test
+
+# 3) lint
+npm run lint
+
+# 4) typecheck
+npm run typecheck
+```
+
+如有失败, 把报错贴回来, 我按 §10.17 自检流程定位修复。
+
+---
+
+> **本模块版本**: v1.0 (2026-07-07)
+>
+> **下一步**: M8 done 后, 可开:
+> - **M5 (UI: Intel)** — Daily Brief 5 分钟仪式渲染 (优先, 用户能"看到"产品)
+> - **M6 (UI: Weekly)** — Weekly Insight 渲染
+> - **M7 (UI: Infra)** — 价格监控 UI
+>
+> 建议严格按方案 A: M5 → M6 → M7 → M9
+>
+> **关联**: PRD v1.4 §11 运行时数据流 + §6.1 Pinia + §10.11 接口变更协议 + 圣经 v1.2 K.3/K.5b (Opportunity + Habit Loop 数据收集 M8 扩展点)

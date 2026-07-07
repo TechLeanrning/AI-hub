@@ -1,57 +1,48 @@
-G:\ai-hub-project\ai-hub> npx vitest run tests/unit/lib/storage-db.test.ts tests/unit/lib/storage-cache.test.ts tests/unit/lib/storage-queue.test.ts
+G:\ai-hub-project\ai-hub>npx vitest run tests/unit/components/weekly/ tests/unit/lib/utils/markdown.test.ts  tests/unit/composables/useWeekly.test.ts
 
  RUN  v2.1.9 G:/ai-hub-project/ai-hub
       Coverage enabled with v8
 
-stderr | tests/unit/lib/storage-cache.test.ts > M4 storage-cache > savePricingRecord + getLatestPricingForModel 往返
-[2026-07-06T09:14:57.649Z] [ERROR] [M4-cache] savePricingRecord failed (savePricingRecord) {"error":"Data provided to an operation does not meet requirements.","stack":"DataError: Data provided to an operation does not meet requirements.\n    at buildRecordAddPut (file:///G:/ai-hub-project/ai-hub/node_modules/fake-indexeddb/build/esm/FDBObjectStore.js:43:15)\n    at FDBObjectStore.put (file:///G:/ai-hub-project/ai-hub/node_modules/fake-indexeddb/build/esm/FDBObjectStore.js:127:20)\n    at Proxy.<anonymous> (file:///G:/ai-hub-project/ai-hub/node_modules/idb/build/index.js:125:26)\n    at Proxy.method (file:///G:/ai-hub-project/ai-hub/node_modules/idb/build/index.js:238:35)\n    at G:\\ai-hub-project\\ai-hub\\src\\lib\\storage-cache.ts:116:14\n    at runNextTicks (node:internal/process/task_queues:65:5)\n    at processImmediate (node:internal/timers:472:9)\n    at Module.safeCall (G:\\ai-hub-project\\ai-hub\\src\\lib\\debug-error-boundary.ts:26:12)\n    at G:\\ai-hub-project\\ai-hub\\tests\\unit\\lib\\storage-cache.test.ts:112:5\n    at file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:533:5"}
-[2026-07-06T09:14:57.650Z] [ERROR] [M4-cache] savePricingRecord failed (savePricingRecord) {"error":"Data provided to an operation does not meet requirements.","stack":"DataError: Data provided to an operation does not meet requirements.\n    at buildRecordAddPut (file:///G:/ai-hub-project/ai-hub/node_modules/fake-indexeddb/build/esm/FDBObjectStore.js:43:15)\n    at FDBObjectStore.put (file:///G:/ai-hub-project/ai-hub/node_modules/fake-indexeddb/build/esm/FDBObjectStore.js:127:20)\n    at Proxy.<anonymous> (file:///G:/ai-hub-project/ai-hub/node_modules/idb/build/index.js:125:26)\n    at Proxy.method (file:///G:/ai-hub-project/ai-hub/node_modules/idb/build/index.js:238:35)\n    at G:\\ai-hub-project\\ai-hub\\src\\lib\\storage-cache.ts:116:14\n    at runNextTicks (node:internal/process/task_queues:65:5)\n    at processImmediate (node:internal/timers:472:9)\n    at Module.safeCall (G:\\ai-hub-project\\ai-hub\\src\\lib\\debug-error-boundary.ts:26:12)\n    at G:\\ai-hub-project\\ai-hub\\tests\\unit\\lib\\storage-cache.test.ts:113:5\n    at file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:533:5"}
+ ✓ tests/unit/composables/useWeekly.test.ts (5)
+ ✓ tests/unit/components/weekly/CategoryBreakdown.test.ts (6)
+ ✓ tests/unit/components/weekly/WeeklyCard.test.ts (6)
+ ✓ tests/unit/components/weekly/WeeklyDetail.test.ts (6)
+ ✓ tests/unit/components/weekly/WeeklyList.test.ts (7)
+ ✓ tests/unit/components/weekly/WeeklyMeta.test.ts (4)
+ ❯ tests/unit/lib/utils/markdown.test.ts (8)
+   ❯ M6 markdown (8)
+     ✓ 纯文本 → <p>
+     ✓ 链接 → 自动加 target=_blank (HTTP URL)
+     ✓ 链接 → 非 HTTP 链接不加 target (相对路径)
+     × HTML 标签 → 不渲染 (html: false 安全)
+     ✓ ## 标题 → <h2>
+     ✓ 列表 → <ul><li>
+     ✓ 代码块 → <pre><code>
+     ✓ 空字符串 → 空字符串
 
- ❯ tests/unit/lib/storage-cache.test.ts (6)
-   ❯ M4 storage-cache (6)
-     ✓ getCachedIntel + setCachedIntel 往返
-     ✓ getCachedIntel miss → 返 null
-     ✓ getIntelItemsInRange 按 by-date 索引查
-     ✓ getIntelItemsByCategory 按 by-category 索引查
-     × cleanupOldItems → 删 N 天前的
-     × savePricingRecord + getLatestPricingForModel 往返
- ✓ tests/unit/lib/storage-db.test.ts (4)
- ✓ tests/unit/lib/storage-queue.test.ts (11)
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯
 
-⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯
-
- FAIL  tests/unit/lib/storage-cache.test.ts > M4 storage-cache > cleanupOldItems → 删 N 天前的
-AssertionError: expected +0 to be 1 // Object.is equality
+ FAIL  tests/unit/lib/utils/markdown.test.ts > M6 markdown > HTML 标签 → 不渲染 (html: false 安全)
+AssertionError: expected '<p>&lt;script&gt;alert(“xss”)&lt;/scr…' not to contain 'alert'
 
 - Expected
 + Received
 
-- 1
-+ 0
+- alert
++ <p>&lt;script&gt;alert(“xss”)&lt;/script&gt;</p>
++
 
- ❯ tests/unit/lib/storage-cache.test.ts:92:21
-     90|     // 删 30 天前的 (默认)
-     91|     const cleaned = await cleanupOldItems(30)
-     92|     expect(cleaned).toBe(1)
-       |                     ^
-     93|     expect(await getCachedIntel('old')).toBeNull()
-     94|     expect(await getCachedIntel('recent')).not.toBeNull()
+ ❯ tests/unit/lib/utils/markdown.test.ts:27:22
+     25|     const html = renderMarkdown('<script>alert("xss")</script>')
+     26|     expect(html).not.toContain('<script>')
+     27|     expect(html).not.toContain('alert')
+       |                      ^
+     28|   })
+     29|
 
-⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
 
- FAIL  tests/unit/lib/storage-cache.test.ts > M4 storage-cache > savePricingRecord + getLatestPricingForModel 往返
-AssertionError: expected null not to be null
- ❯ tests/unit/lib/storage-cache.test.ts:116:24
-    114|
-    115|     const latest = await getLatestPricingForModel('minimax', 'MiniMax-M2.7')
-    116|     expect(latest).not.toBeNull()
-       |                        ^
-    117|     expect(latest!.inputPrice).toBe(0.0008) // 最新的
-    118|     expect(latest!.changedAt).toBe('2026-07-05T00:00:00.000Z')
-
-⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
-
- Test Files  1 failed | 2 passed (3)
-      Tests  2 failed | 19 passed (21)
-   Start at  17:14:53
-   Duration  4.56s (transform 195ms, setup 2.32s, collect 363ms, tests 137ms, environment 1.75s, prepare 479ms)
+ Test Files  1 failed | 6 passed (7)
+      Tests  1 failed | 41 passed (42)
+   Start at  10:02:38
+   Duration  6.26s (transform 1.90s, setup 799ms, collect 3.75s, tests 260ms, environment 4.47s, prepare 1.59s)
