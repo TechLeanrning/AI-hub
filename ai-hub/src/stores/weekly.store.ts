@@ -1,0 +1,101 @@
+// src/stores/weekly.store.ts
+// M8: 周报 store (PRD v1.4 §4.4 + module-specs/M8-stores.md §4.2)
+// 包装 M3b: generateWeeklyInsight + getOrGenerateWeeklyInsight
+// 内存不缓存: 每次 loadAll 查 IndexedDB (M3b cache stub 已实装, 走 meta store)
+
+import { defineStore } from 'pinia'
+import { ref, computed } from 'vue'
+import type { WeeklyInsight } from '@/types/intel'
+import { createLogger } from '@/lib/debug-logger'
+import { getMeta } from '@/lib/storage-queue'
+import { generateWeeklyInsight, getOrGenerateWeeklyInsight } from '@/lib/parser-weekly'
+
+const log = createLogger('M8-weekly')
+
+/**
+ * Weekly store: 内存不缓存, 全部走 M3b / IndexedDB
+ * - loadAll: 读最近 10 篇周报 (meta store 按时间排序)
+ * - generate: 主动生成 (用户点按钮)
+ * - getById: 加载详情 (M9 InsightDetailView 用)
+ */
+export const useWeeklyStore = defineStore('weekly', () => {
+  const insights = ref<WeeklyInsight[]>([])
+  const current = computed(() => insights.value[0] ?? null)
+  const loading = ref(false)
+
+  /**
+   * 加载最近 10 篇周报 (从 IndexedDB meta store 读)
+   * 存储约定: 每次 generateWeeklyInsight 成功后, M3b cacheWeeklyInsight 写到 meta 'weekly:KEY'
+   * 列表 = 扫描 meta store 所有 'weekly:*' key, 按 generated_at 倒序
+   */
+  async function loadAll(): Promise<void> {
+    loading.value = true
+    try {
+      // v1 简化: M4 暂未提供 listMeta 接口, 先逐 key 试探 (最近 12 周 = 12 个 key)
+      const candidates: WeeklyInsight[] = []
+      const now = new Date()
+      for (let weekOffset = 0; weekOffset < 12; weekOffset++) {
+        const ref = new Date(now.getTime() - weekOffset * 7 * 24 * 60 * 60 * 1000)
+        // 周一为一周开始 (与 M3b getLastWeekRange 一致)
+        const dayOfWeek = ref.getDay() // 0=Sun, 1=Mon
+        const mondayOffset = dayOfWeek === 0 ? -6 : 1 - dayOfWeek
+        const monday = new Date(ref.getTime() + mondayOffset * 24 * 60 * 60 * 1000)
+        const sunday = new Date(monday.getTime() + 6 * 24 * 60 * 60 * 1000)
+        const ws = monday.toISOString().slice(0, 10)
+        const we = sunday.toISOString().slice(0, 10)
+        const meta = await getMeta(`weekly:${ws}__${we}`)
+        if (meta && typeof meta === 'object' && 'id' in meta) {
+          candidates.push(meta as WeeklyInsight)
+        }
+      }
+      // 按 generated_at 倒序
+      candidates.sort((a, b) => b.generated_at.localeCompare(a.generated_at))
+      insights.value = candidates.slice(0, 10)
+      log.info('loadAll done', { meta: { count: insights.value.length } })
+    } finally {
+      loading.value = false
+    }
+  }
+
+  /**
+   * 主动生成周报 (用户点按钮)
+   * 默认上周 (M3b 默认)
+   */
+  async function generate(): Promise<WeeklyInsight> {
+    loading.value = true
+    try {
+      const fresh = await generateWeeklyInsight()
+      // 头插, 避免等待 loadAll
+      insights.value = [fresh, ...insights.value.filter((i) => i.id !== fresh.id)].slice(0, 10)
+      return fresh
+    } finally {
+      loading.value = false
+    }
+  }
+
+  /**
+   * 按 id 查 (从当前内存列表找; miss 返 null)
+   * v1 简化: 不从 IndexedDB 重查 (M9 InsightDetailView 调用频次低)
+   */
+  function getById(id: string): WeeklyInsight | null {
+    return insights.value.find((i) => i.id === id) ?? null
+  }
+
+  /**
+   * 按 weekStart/weekEnd 取或生成 (包装 M3b getOrGenerateWeeklyInsight)
+   * 主要给 M9 WeeklyDetailView 详情页用
+   */
+  async function getOrGenerate(weekStart: string, weekEnd: string): Promise<WeeklyInsight> {
+    loading.value = true
+    try {
+      const insight = await getOrGenerateWeeklyInsight(weekStart, weekEnd)
+      // 头插
+      insights.value = [insight, ...insights.value.filter((i) => i.id !== insight.id)].slice(0, 10)
+      return insight
+    } finally {
+      loading.value = false
+    }
+  }
+
+  return { insights, current, loading, loadAll, generate, getById, getOrGenerate }
+})
