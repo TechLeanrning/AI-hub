@@ -85,35 +85,35 @@ describe('ROUTE_TABLE_PUBLIC', () => {
 })
 
 describe('pickRoute', () => {
-  it('summary → minimax:MiniMax-M2.7', () => {
+  it('summary → minimax:MiniMax-M3 (v1.5 升级)', () => {
     const d = pickRoute('summary')
     expect(d.provider).toBe('minimax')
-    expect(d.model).toBe('MiniMax-M2.7')
+    expect(d.model).toBe('MiniMax-M3')
     expect(d.reasoning).toBeTruthy()
   })
 
-  it('score → ark:doubao-seed-2-0-pro', () => {
+  it('score → ark:glm-5.2 (v1.5 升级)', () => {
     const d = pickRoute('score')
     expect(d.provider).toBe('ark')
-    expect(d.model).toBe('doubao-seed-2-0-pro')
+    expect(d.model).toBe('glm-5.2')
   })
 
-  it('weekly → ark:doubao-seed-2-0-pro', () => {
+  it('weekly → ark:glm-5.2 (v1.5 升级)', () => {
     const d = pickRoute('weekly')
     expect(d.provider).toBe('ark')
-    expect(d.model).toBe('doubao-seed-2-0-pro')
+    expect(d.model).toBe('glm-5.2')
   })
 
-  it('code → minimax:MiniMax-M2.7', () => {
+  it('code → minimax:MiniMax-M3 (v1.5 升级)', () => {
     const d = pickRoute('code')
     expect(d.provider).toBe('minimax')
-    expect(d.model).toBe('MiniMax-M2.7')
+    expect(d.model).toBe('MiniMax-M3')
   })
 
-  it('search → minimax:MiniMax-M2.7', () => {
+  it('search → minimax:MiniMax-M3 (v1.5 升级)', () => {
     const d = pickRoute('search')
     expect(d.provider).toBe('minimax')
-    expect(d.model).toBe('MiniMax-M2.7')
+    expect(d.model).toBe('MiniMax-M3')
   })
 
   it('fallback → ark:auto', () => {
@@ -123,9 +123,9 @@ describe('pickRoute', () => {
   })
 
   it('forceProvider + forceModel 覆盖', () => {
-    const d = pickRoute('score', { forceProvider: 'minimax', forceModel: 'MiniMax-M2.7' })
+    const d = pickRoute('score', { forceProvider: 'minimax', forceModel: 'MiniMax-M3' })
     expect(d.provider).toBe('minimax')
-    expect(d.model).toBe('MiniMax-M2.7')
+    expect(d.model).toBe('MiniMax-M3')
     expect(d.reasoning).toContain('forced override')
   })
 
@@ -134,13 +134,13 @@ describe('pickRoute', () => {
     // 行为: 忽略 forceProvider, 走默认
     const d = pickRoute('score', { forceProvider: 'minimax' })
     expect(d.provider).toBe('ark') // 走 ROUTE_TABLE
-    expect(d.model).toBe('doubao-seed-2-0-pro')
+    expect(d.model).toBe('glm-5.2') // ROUTE_TABLE 的 model
   })
 
   it('forceModel only → 仍走 ROUTE_TABLE 的 provider', () => {
     const d = pickRoute('summary', { forceModel: 'whatever' })
     expect(d.provider).toBe('minimax')
-    expect(d.model).toBe('MiniMax-M2.7') // ROUTE_TABLE 的 model
+    expect(d.model).toBe('MiniMax-M3') // ROUTE_TABLE 的 model
   })
 
   it('opts 为 undefined 时等价于空 opts', () => {
@@ -157,7 +157,7 @@ describe('getProvider', () => {
   })
 
   it('minimax 决策返回 minimaxProvider 单例 (name==minimax)', () => {
-    const p = getProvider({ provider: 'minimax', model: 'MiniMax-M2.7' })
+    const p = getProvider({ provider: 'minimax', model: 'MiniMax-M3' })
     expect(p.name).toBe('minimax')
   })
 })
@@ -171,7 +171,7 @@ describe('UnifiedLLM.chat', () => {
       messages: [{ role: 'user', content: 'hi' }]
     })
     expect(spy.chatCalls).toHaveLength(1)
-    expect(spy.chatCalls[0]!.model).toBe('MiniMax-M2.7')
+    expect(spy.chatCalls[0]!.model).toBe('MiniMax-M3')
     expect(res.content).toBe('{"ok":1}')
   })
 
@@ -179,21 +179,21 @@ describe('UnifiedLLM.chat', () => {
     const spy = createSpyProvider('ark')
     const u = new UnifiedLLM(spy, undefined)
     await u.chat('score', { system: 'sys', messages: [{ role: 'user', content: 'x' }] })
-    expect(spy.chatCalls[0]!.model).toBe('doubao-seed-2-0-pro')
+    expect(spy.chatCalls[0]!.model).toBe('glm-5.2')
   })
 
   it('weekly 路由到 ark provider', async () => {
     const spy = createSpyProvider('ark')
     const u = new UnifiedLLM(spy, undefined)
     await u.chat('weekly', { system: 'sys', messages: [{ role: 'user', content: 'x' }] })
-    expect(spy.chatCalls[0]!.model).toBe('doubao-seed-2-0-pro')
+    expect(spy.chatCalls[0]!.model).toBe('glm-5.2')
   })
 
   it('code 路由到 minimax provider', async () => {
     const spy = createSpyProvider('minimax')
     const u = new UnifiedLLM(undefined, spy)
     await u.chat('code', { system: 'sys', messages: [{ role: 'user', content: 'x' }] })
-    expect(spy.chatCalls[0]!.model).toBe('MiniMax-M2.7')
+    expect(spy.chatCalls[0]!.model).toBe('MiniMax-M3')
   })
 
   it('fallback 路由到 ark:auto', async () => {

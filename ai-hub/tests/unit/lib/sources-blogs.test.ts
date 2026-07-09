@@ -41,7 +41,7 @@ const RSS_OK = `<?xml version="1.0" encoding="UTF-8"?>
   </channel>
 </rss>`
 
-// Atom (Anthropic / 部分博客用)
+// Atom (Anthropic / 部分博客用) - v1.5: 实际未启用 anthropic 源, 但 parser 仍要支持 atom 格式
 const ATOM_OK = `<?xml version="1.0" encoding="UTF-8"?>
 <feed xmlns="http://www.w3.org/2005/Atom">
   <title>Anthropic News</title>
@@ -127,51 +127,54 @@ describe('fetchOneBlog', () => {
     await expect(fetchOneBlog({ id: 'openai', url: 'x' }, new Date(), 5)).rejects.toThrow('Blog openai RSS 500')
   })
 
-  it('meta.blog 标识源', async () => {
+  it('meta.blog 标识源 (v1.5: anthropic 已下线, 测试用 mistral 验证)', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
       ok: true, text: async () => RSS_OK
     }))
-    const items = await fetchOneBlog({ id: 'anthropic', url: 'x' }, new Date(0), 10)
-    expect(items[0]!.meta).toEqual({ blog: 'anthropic' })
+    const items = await fetchOneBlog({ id: 'mistral', url: 'x' }, new Date(0), 10)
+    expect(items[0]!.meta).toEqual({ blog: 'mistral' })
   })
 })
 
-describe('fetchOfficialBlogs (5 源 parallel)', () => {
-  it('5 源全部成功 → merged items', async () => {
-    // 每个 fetch 返回不同 RSS 内容, 标记博客
+describe('fetchOfficialBlogs (4 源 parallel)', () => {
+  it('4 源全部成功 → merged items', async () => {
+    // v1.5: anthropic 已下线, 只剩 4 源 (openai / google-ai / deepmind / mistral)
     const responses: Record<string, string> = {
       openai:    RSS_OK.replace('OpenAI Blog', 'OpenAI'),
-      anthropic: ATOM_OK,
       'google-ai': RSS_OK.replace('OpenAI Blog', 'Google'),
       deepmind:  ATOM_OK.replace('Anthropic News', 'DeepMind'),
       mistral:   RSS_OK.replace('OpenAI Blog', 'Mistral')
     }
     vi.stubGlobal('fetch', vi.fn().mockImplementation((url: string) => {
+      // dev URL: /api/blogs/{id}  (vitest env, import.meta.env.DEV === true)
+      if (url.includes('/api/blogs/openai'))    return Promise.resolve({ ok: true, text: async () => responses.openai! })
+      if (url.includes('/api/blogs/google'))    return Promise.resolve({ ok: true, text: async () => responses['google-ai']! })
+      if (url.includes('/api/blogs/deepmind'))  return Promise.resolve({ ok: true, text: async () => responses.deepmind! })
+      if (url.includes('/api/blogs/mistral'))   return Promise.resolve({ ok: true, text: async () => responses.mistral! })
+      // prod URL fallback (按 host 区分)
       const u = new URL(url)
-      // 按 host 区分, 简化处理
-      if (u.host.includes('openai')) return Promise.resolve({ ok: true, text: async () => responses.openai! })
-      if (u.host.includes('anthropic')) return Promise.resolve({ ok: true, text: async () => responses.anthropic! })
+      if (u.host.includes('openai'))     return Promise.resolve({ ok: true, text: async () => responses.openai! })
       if (u.host.includes('blog.google')) return Promise.resolve({ ok: true, text: async () => responses['google-ai']! })
-      if (u.host.includes('deepmind')) return Promise.resolve({ ok: true, text: async () => responses.deepmind! })
+      if (u.host.includes('deepmind'))   return Promise.resolve({ ok: true, text: async () => responses.deepmind! })
       return Promise.resolve({ ok: true, text: async () => responses.mistral! })
     }))
     const items = await fetchOfficialBlogs(new Date('2026-07-01'), 30)
-    // openai 2 条 + google-ai 2 条 + mistral 2 条 + atom 1+1 = 8
+    // openai 2 条 + google-ai 2 条 + mistral 2 条 + deepmind (atom) 1 = 7
     expect(items.length).toBeGreaterThanOrEqual(5)
-    // 至少包含 openai 与 anthropic 的标识
+    // 至少包含 openai 与 mistral 的标识
     expect(items.some((i) => i.meta!.blog === 'openai')).toBe(true)
-    expect(items.some((i) => i.meta!.blog === 'anthropic')).toBe(true)
+    expect(items.some((i) => i.meta!.blog === 'mistral')).toBe(true)
   })
 
   it('单源失败不影响其他 (Promise.allSettled)', async () => {
     vi.stubGlobal('fetch', vi.fn().mockImplementation((url: string) => {
       if (url.includes('openai')) return Promise.resolve({ ok: false, status: 500 })
-      if (url.includes('anthropic')) return Promise.resolve({ ok: true, text: async () => RSS_OK })
+      if (url.includes('mistral')) return Promise.resolve({ ok: true, text: async () => RSS_OK })
       return Promise.resolve({ ok: false, status: 500 })
     }))
     const items = await fetchOfficialBlogs(new Date('2026-07-01'), 30)
-    // 只有 anthropic 成功
-    expect(items.every((i) => i.meta!.blog === 'anthropic')).toBe(true)
+    // 只有 mistral 成功
+    expect(items.every((i) => i.meta!.blog === 'mistral')).toBe(true)
   })
 
   it('全部失败 → 返回 [] (不抛)', async () => {

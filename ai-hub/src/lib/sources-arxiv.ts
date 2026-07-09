@@ -29,7 +29,9 @@ export const arxivSourceConfig: SourceConfig = {
 
 // === 纯 fetch 函数 ===
 
-const ARXIV_RSS_URL = 'http://export.arxiv.org/rss/cs.AI'
+// v1.4: 直连 export.arxiv.org 受浏览器 CORS 阻止, 改走 vite proxy /api/arxiv
+// 生产环境 (vite build) 需后端/CI 配对应 rewrite 规则 (R52 候选)
+const ARXIV_RSS_URL = import.meta.env.DEV ? '/api/arxiv/cs.AI' : 'http://export.arxiv.org/rss/cs.AI'
 
 /**
  * 拉 arXiv RSS 全量, 返回 RawItem 数组 (按 since 过滤 + maxItems 截断)

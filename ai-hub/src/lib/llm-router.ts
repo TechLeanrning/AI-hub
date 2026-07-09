@@ -52,11 +52,11 @@ export interface RouterOptions {
  * ⚠️ 这是路由策略的"宪法", 改这里之前必须走 PRD §10.11 接口变更协议
  */
 const ROUTE_TABLE: Record<LLMTask, RouteDecision> = {
-  summary:  { provider: 'minimax', model: 'MiniMax-M2.7',         reasoning: '量大, 迁到 Minimax' },
-  score:    { provider: 'ark',     model: 'doubao-seed-2-0-pro', reasoning: '质高, 留火山方舟' },
-  weekly:   { provider: 'ark',     model: 'doubao-seed-2-0-pro', reasoning: '质高, 留火山方舟' },
-  code:     { provider: 'minimax', model: 'MiniMax-M2.7',         reasoning: '代码解析, 迁到 Minimax' },
-  search:   { provider: 'minimax', model: 'MiniMax-M2.7',         reasoning: '联网搜索, 只能用 Minimax' },
+  summary:  { provider: 'minimax', model: 'MiniMax-M3',         reasoning: '量大, 迁到 Minimax' },
+  score:    { provider: 'ark',     model: 'glm-5.2', reasoning: '质高, 留火山方舟' },
+  weekly:   { provider: 'ark',     model: 'glm-5.2', reasoning: '质高, 留火山方舟' },
+  code:     { provider: 'minimax', model: 'MiniMax-M3',         reasoning: '代码解析, 迁到 Minimax' },
+  search:   { provider: 'minimax', model: 'MiniMax-M3',         reasoning: '联网搜索, 只能用 Minimax' },
   fallback: { provider: 'ark',     model: 'auto',                 reasoning: '智能调度兜底' }
 }
 

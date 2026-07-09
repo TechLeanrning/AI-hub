@@ -4,8 +4,8 @@ name: 直接抓取数据源 (Hacker News / GitHub / arXiv / 官方博客)
 status: done
 completed_at: 2026-07-06
 version: 1.0.0
-ai_modified_count: 2
-last_ai_modified_at: 2026-07-06
+ai_modified_count: 3
+last_ai_modified_at: 2026-07-08
 last_modified_by: Claude Opus 4.8
 ---
 
@@ -141,6 +141,8 @@ export function parseGenericRSS(xml: string): RssItem[]
 | 2026-07-06 | Claude Opus 4.8 | 初版完成 | M2a 启动 | 4 套单测 + lint + typecheck | 否 (新建) |
 | 2026-07-06 | Claude Opus 4.8 | 修复 2 类 bug: 1) 4 个测试文件的 `vi.mock('@/lib/debug-flags')` 漏 export `shouldLogModule`, 导致 `Source.fetch` 内 logger 调 `shouldLogModule` 时 throw, 整个 fetch 被 safeCall 吞掉返回 `[]`。改为 `vi.mock(async (importOriginal) => ({ ...actual, getDebugFlags: () => ({...}) }))` 部分 mock。 2) **happy-dom XML quirk**: RSS 的 `<link>` / `<source>` 等与 HTML head 同名元素被 happy-dom 当 XHTML void element 解析, 且文本被提升为该元素的 nextSibling #text 节点; `el.textContent === ''` 且 `el.childNodes === []`。需要放弃 `querySelector + textContent`, 改 `parent.childNodes` 线性遍历, 找到 tag element 后读 `nextSibling.nodeValue`. 真实浏览器 DOMParser 没有此 bug, 这个 workaround 对它只是稍慢。影响 `parseArxivRSS` 与 `parseGenericRSS` | npm test 跑出来 19 个失败: 6 个链路中断 (logger throw 串, 真 bug) + 13 个 RSS/atom 解析 (真 bug) | npm test | 否 (内部修复) |
 | 2026-07-06 | Claude Opus 4.8 | 修 CDATA 残尾: happy-dom 解析 `<![CDATA[<p>Hello <b>world</b></p>]]>` 后, description 文本残留 `]]>` 尾巴。`parseArxivRSS` 与博客 `rssItemToRawItem` 的 HTML strip regex 前先 strip `<![CDATA[` / `]]>` 边界 | npm test 还剩 1 个 fail (description 测试): expected "Hello world" received "Hello world]]>" | npm test | 否 (内部修复) |
+| 2026-07-08 | Claude Opus 4.8 | 1) Mistral RSS 路径 `https://mistral.ai/news/rss/` → `https://mistral.ai/rss.xml` (curl 验证 200 + 真 RSS 2.0); 2) Anthropic 源从 5 源数组移除 (其 RSS 全部下线: `news/rss.xml`/`feed.xml` 等 8 条路径均 404, Next.js 站点无 RSS 自发现); 3) `vite.config.ts` 同步移除 `/api/blogs/anthropic` proxy; 4) HN 关键词加 `RAG` / `MCP` / `LLM agent` 真实高频词, 移除 `diffusion` (太宽), 加 `points>10` 过滤低分冷门帖 | 跟踪日志 (ai-hub-logs-2026-07-08) 发现 mistral + anthropic 仍 404; HN count=0 关键词过滤过严; 4 源 (openai/google-ai/deepmind/mistral) 仍覆盖主流 LLM 厂商 | 单测 14/14 (blog) + 14/14 (hn) + 11/11 (github) + 15/15 (arxiv) 全绿; 待 dev 端到端验证 mistral 真的能拉到数据 | 否 (L1 内部修复, RSS URL 数组长度 5→4 + HN 关键词调整; 数据契约 / LLMProvider / ROUTE_TABLE 都不变) |
+| 2026-07-08 | Claude Opus 4.8 | 1) `sources-hn.ts:64` numericFilters 移除 `,points>10` (HN Algolia 索引仅开 created_at_i, 实测 `points>10`/`num_comments>10` 触发 400); 2) `vite.config.ts:42` mistral rewrite `/news/rss/` → `/rss.xml` (Part D 漏改同步, dev proxy 一直 404) | Part D 修复后日志仍报 HN 400 + mistral 404; py 模拟 curl 验证 query 拼装 OK 但 `points>10` 单独测 400; vite proxy rewrite 未跟 sources-blogs.ts 同步 | 待用户重跑 hn 单测 (line 116 断言不变, 应过) + dev 端到端验证 | 否 (L1 内部一致性修复, Part D 漏改的 bug 同步, 数据契约 / LLMProvider / ROUTE_TABLE 都不变) |
 
 ## 7. 待办
 

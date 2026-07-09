@@ -46,7 +46,10 @@ export const hnSourceConfig: SourceConfig = {
 
 // === 纯 fetch 函数 (供测试和上层直接调用) ===
 
-const HN_QUERY = 'AI OR LLM OR "AI agent" OR GPT OR Claude OR Gemini OR diffusion'
+// v1.5: query 移除 `diffusion` (太宽会拿到非 AI diffusion), 加 `RAG` / `MCP` / `LLM agent`
+//       (HN 真实高频词); numericFilters 只留 `created_at_i>X` 时间窗
+//       (实测 HN Algolia 索引仅开 created_at_i, points/num_comments 触发 400)
+const HN_QUERY = 'AI OR LLM OR "AI agent" OR "LLM agent" OR GPT OR Claude OR Gemini OR RAG OR MCP OR transformer'
 const HN_API = 'https://hn.algolia.com/api/v1/search'
 
 /**
@@ -58,6 +61,7 @@ export async function fetchHackerNews(since: Date, maxItems = hnSourceConfig.max
   const url = new URL(HN_API)
   url.searchParams.set('tags', 'story')
   url.searchParams.set('query', HN_QUERY)
+  // 只留 created_at_i 时间窗过滤, points/num_comments 字段未索引 (实测触发 400)
   url.searchParams.set('numericFilters', `created_at_i>${Math.floor(since.getTime() / 1000)}`)
   url.searchParams.set('hitsPerPage', String(maxItems))
 

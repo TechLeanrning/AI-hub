@@ -4,8 +4,8 @@ name: Parser Weekly (Weekly Insight 生成)
 status: done
 completed_at: 2026-07-06
 version: 1.0.0
-ai_modified_count: 0
-last_ai_modified_at: null
+ai_modified_count: 1
+last_ai_modified_at: 2026-07-08
 last_modified_by: Claude Opus 4.8
 ---
 
@@ -175,6 +175,7 @@ export async function getOrGenerateWeeklyInsight(
 | 2026-07-06 | Claude Opus 4.8 | 初版完成 | M3b 启动 (M3 done 后下一模块, 用户 2026-07-06 拍板) | 14 case 单测 + lint + typecheck | 否 (新建) |
 | 2026-07-06 | Claude Opus 4.8 | 修 vi.spyOn 替换同模块自引用不穿透 bug: 3 个 cache 测试 (case 11/12 + cache stub 直接调用) 报 "Number of calls: 0" / "Cannot read properties of undefined (reading 'length')" / "expected undefined to be null". 根因: ES module live binding 限制, `vi.spyOn(parserWeekly, 'getCachedWeeklyInsight')` 只替换模块 export 命名空间, **不替换** 模块内部函数体持有的原始引用 (M2c handoff §4.6 已踩同款). 解法: 实施侧给 `getOrGenerateWeeklyInsight` 加可选第 4 参数 `cacheHooks?: { get, set }`, 默认走 module-level 函数, 测试可注入 `vi.fn()` — M2c 同款"参数注入"模式. 测试侧: 移除 `vi.spyOn`, 改用 `cacheHooks` 注入. 总改 1 实施函数体 + 2 个 it + 1 个 import. **测试侧改了 `IntelItem extends never` hack (本来就是为了推断 cache 类型, 现在直接 `Awaited<ReturnType<...>>` 推断更直接).** | 用户跑 vitest 报 3 失败 (case 11/12 + cache stub 直接调用) | 待用户重跑 | 否 (内部修复, cacheHooks 是 optional 参数, 默认行为不变) |
 | 2026-07-06 | Claude Opus 4.8 | 修 lint 5 处 `@typescript-eslint/no-unused-vars`: v1 stub 函数 (`getCachedWeeklyInsight` / `cacheWeeklyInsight` / `loadItemsForWeek`) 用下划线前缀参数 (M4 待接入的占位签名), 但 ESLint 默认**不**豁免下划线前缀 (M1b handoff §4.4 + M1d handoff §6 第 2 条已踩同款坑). 改为**不用下划线前缀 + 函数体内 `void weekStart; void weekEnd;` 显式标记** (M1d §6 同款修法). 总改 3 个函数签名 + 3 行 `void` 标记 + 注释. | 用户跑 `npm run lint` 报 5 个 unused-vars error | 待用户重跑 | 否 (内部清理, 不影响行为) |
+| 2026-07-08 | Claude Opus 4.8 | MIN 阈值常量化: 把 `if (items.length < 3)` 改为 `if (items.length < WEEKLY_MIN_ITEMS)`, 从 M1d `llm-client.ts` import 共享常量 (避免两边漂移). 日志 + meta 加 `min: WEEKLY_MIN_ITEMS`. | M1d 同步加 `export const WEEKLY_MIN_ITEMS = 3` + 早退 guard, M3b 阈值常量与 M1d 对齐 (M1d 守 0 条, M3b 守阈值, 双重保险) | vitest +1 case (case 1b: 1/2 条仍调 generateWeekly) | 否 (L2 内部常量替换, generateWeeklyInsight 签名/行为不变) |
 
 ## 7. 待办
 

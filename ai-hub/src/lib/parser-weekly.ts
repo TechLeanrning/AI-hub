@@ -4,7 +4,7 @@
 // 不引入新依赖 (M0 锁包); 失败不静默 (周报失败用户必须知道)
 
 import type { IntelCategory, IntelItem } from '@/types/intel'
-import { generateWeekly } from '@/lib/llm-client'
+import { generateWeekly, WEEKLY_MIN_ITEMS } from '@/lib/llm-client'
 import { createLogger } from '@/lib/debug-logger'
 import { newTraceId, withTrace } from '@/lib/debug-trace'
 import { safeCall } from '@/lib/debug-error-boundary'
@@ -62,11 +62,11 @@ export async function generateWeeklyInsight(
     // 拉取数据: 测试用 customItems, 否则 v1 stub 返 [] (等 M4 接入)
     const items = options.customItems ?? (await loadItemsForWeek(weekStart, weekEnd))
 
-    if (items.length < 3) {
+    if (items.length < WEEKLY_MIN_ITEMS) {
       log.warn('too few items for weekly', {
         traceId,
         fn: 'generateWeeklyInsight',
-        meta: { count: items.length }
+        meta: { count: items.length, min: WEEKLY_MIN_ITEMS }
       })
     }
 

@@ -16,19 +16,23 @@ import { getDebugFlags } from './debug-flags'
 
 const log = createLogger('M2a-blogs')
 
-// === 5 个源配置 (固定常量; spec §4.4 表) ===
+// === 4 个源配置 (固定常量; spec §4.4 表; v1.5 移除 anthropic 因其 RSS 已下线) ===
 
 interface BlogFeed {
-  id: 'openai' | 'anthropic' | 'google-ai' | 'deepmind' | 'mistral'
+  id: 'openai' | 'google-ai' | 'deepmind' | 'mistral'
+  // v1.4: dev 走 vite proxy /api/blogs/{id}, prod 走直连
   url: string
 }
 
+// 4 个源配 4 条 dev proxy 路径 + 4 条 prod 直连 URL
+const devUrl = (id: string): string => `/api/blogs/${id}`
+const prodUrl = (id: string, realUrl: string): string => realUrl
+
 const BLOG_FEEDS: readonly BlogFeed[] = [
-  { id: 'openai',     url: 'https://openai.com/blog/rss.xml' },
-  { id: 'anthropic',  url: 'https://www.anthropic.com/news/rss.xml' },
-  { id: 'google-ai',  url: 'http://blog.google/technology/ai/rss/' },
-  { id: 'deepmind',   url: 'https://deepmind.google/blog/rss.xml' },
-  { id: 'mistral',    url: 'https://mistral.ai/news/rss/' }
+  { id: 'openai',     url: import.meta.env.DEV ? devUrl('openai')    : prodUrl('openai',    'https://openai.com/blog/rss.xml') },
+  { id: 'google-ai',  url: import.meta.env.DEV ? devUrl('google')    : prodUrl('google',    'http://blog.google/technology/ai/rss/') },
+  { id: 'deepmind',   url: import.meta.env.DEV ? devUrl('deepmind')  : prodUrl('deepmind',  'https://deepmind.google/blog/rss.xml') },
+  { id: 'mistral',    url: import.meta.env.DEV ? devUrl('mistral')   : prodUrl('mistral',   'https://mistral.ai/rss.xml') }
 ] as const
 
 // === 对外配置 ===

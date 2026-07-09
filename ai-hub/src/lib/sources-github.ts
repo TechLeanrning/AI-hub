@@ -45,20 +45,17 @@ export const githubSourceConfig: SourceConfig = {
 // === 纯 fetch 函数 ===
 
 const GH_API = 'https://api.github.com/search/repositories'
+const AI_TOPICS = ['ai', 'llm', 'agent', 'mcp'] as const
 
 /**
  * 拉 GitHub repos search, 返回 RawItem 数组
+ * - GitHub search API 不支持 query 内 `OR` 跨 topic, 拆 4 次单 topic 查询再合并去重
+ * - v1.4 fix: 原 query `topic:ai OR topic:llm OR ...` 返 422, 改拆 4 次 (每个 ~150 req/h, 4 个共 600/h)
  * @param since - 限定 created_at > since 的 repo
  * @param maxItems - 单次上限 (默认走 githubSourceConfig.maxItems)
  */
 export async function fetchGitHubTrending(since: Date, maxItems = githubSourceConfig.maxItems): Promise<RawItem[]> {
   const sinceISO = since.toISOString().split('T')[0]! // YYYY-MM-DD
-  const url = new URL(GH_API)
-  url.searchParams.set('q', `topic:ai OR topic:llm OR topic:agent OR topic:mcp created:>${sinceISO}`)
-  url.searchParams.set('sort', 'updated')
-  url.searchParams.set('order', 'desc')
-  url.searchParams.set('per_page', String(maxItems))
-
   const token = import.meta.env.VITE_GITHUB_TOKEN as string | undefined
   const headers: Record<string, string> = {
     'Accept': 'application/vnd.github.v3+json',
@@ -66,14 +63,42 @@ export async function fetchGitHubTrending(since: Date, maxItems = githubSourceCo
   }
   if (token) headers['Authorization'] = `Bearer ${token}`
 
-  const res = await fetch(url.toString(), { headers })
-  if (!res.ok) {
-    // GitHub 限流时返回 403 + X-RateLimit-Remaining=0, 但 spec 没要求区分, 先按 status 抛
-    throw new Error(`GitHub API ${res.status}`)
+  // 4 topic 各拉 max/4 条, 合并去重
+  const perTopic = Math.max(1, Math.ceil(maxItems / AI_TOPICS.length))
+  const settled = await Promise.allSettled(
+    AI_TOPICS.map((topic) =>
+      fetch(
+        `${GH_API}?q=topic:${topic}+created:>${sinceISO}&sort=updated&order=desc&per_page=${perTopic}`,
+        { headers }
+      ).then(async (res) => {
+        if (!res.ok) throw new Error(`GitHub API ${res.status} (topic:${topic})`)
+        const data = (await res.json()) as { items: GHRepo[] }
+        return data.items.map(toRawItem)
+      })
+    )
+  )
+
+  // allSettled: 收集成功的, 单 topic 失败不影响其他
+  const seen = new Set<string>()
+  const out: RawItem[] = []
+  for (let i = 0; i < settled.length; i++) {
+    const r = settled[i]!
+    if (r.status === 'fulfilled') {
+      for (const item of r.value) {
+        if (!seen.has(item.external_id)) {
+          seen.add(item.external_id)
+          out.push(item)
+        }
+      }
+    } else {
+      log.warn(`github topic fetch failed`, {
+        fn: 'fetchGitHubTrending',
+        meta: { topic: AI_TOPICS[i], error: r.reason instanceof Error ? r.reason.message : String(r.reason) }
+      })
+    }
   }
 
-  const data = (await res.json()) as { items: GHRepo[] }
-  return data.items.map(toRawItem)
+  return out.slice(0, maxItems)
 }
 
 /**

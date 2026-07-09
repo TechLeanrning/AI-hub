@@ -164,10 +164,19 @@ export async function classifyIntel(req: ClassifyRequest): Promise<ClassifyResul
   })
 }
 
+/** 每周最少情报数 — 与 M3b parser-weekly 的 WEEKLY_MIN_ITEMS 共用, 避免两边漂移 */
+export const WEEKLY_MIN_ITEMS = 3
+
 export async function generateWeekly(req: WeeklyRequest): Promise<string> {
   const traceId = newTraceId()
   return withTrace(traceId, async () => {
     log.info('weekly start', { traceId, fn: 'generateWeekly', meta: { count: req.items.length } })
+    // === guard: 完全没数据不调 LLM, 避免 30s 超时 + 配额浪费 ===
+    // 注: M3b 那边有 < WEEKLY_MIN_ITEMS 阈值检查 (3 条), M1d 这层只守 "0 条" 这个最坏情况
+    if (req.items.length === 0) {
+      log.warn('weekly skipped: no items', { traceId, fn: 'generateWeekly' })
+      return ''
+    }
     const prompt = `本周 (${req.startDate} ~ ${req.endDate}) 情报 ${req.items.length} 条:\n${req.items.map((i) => JSON.stringify(i)).join('\n')}`
     const res = await chatWithRetry('weekly', {
       system: WEEKLY_PROMPT, messages: [{ role: 'user', content: prompt }],

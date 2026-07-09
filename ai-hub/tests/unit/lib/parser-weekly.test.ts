@@ -72,6 +72,24 @@ describe('M3b parser-weekly', () => {
       expect(result.meta.topItems).toEqual([])
     })
 
+    it('case 1b: 输入 1/2 条 (< WEEKLY_MIN_ITEMS=3) → M3b warn 但仍调 generateWeekly (M1d 守 0 条, M3b 守阈值)', async () => {
+      // mockOnce 1 次 (r1 用) + mockResolvedValue 默认 (r2 用, 避免 mock 耗尽返 undefined 触发 markdown.length 炸)
+      vi.mocked(llmClient.generateWeekly)
+        .mockResolvedValueOnce('## 模拟少于阈值')
+        .mockResolvedValue('## 模拟少于阈值默认')
+
+      const r1 = await generateWeeklyInsight({ customItems: [makeIntelItem({ id: 'i-1' })] })
+      expect(r1.meta.itemCount).toBe(1)
+      expect(llmClient.generateWeekly).toHaveBeenCalledTimes(1)
+      expect(llmClient.generateWeekly).toHaveBeenLastCalledWith(
+        expect.objectContaining({ items: expect.arrayContaining([expect.objectContaining({ id: 'i-1' })]) })
+      )
+
+      const r2 = await generateWeeklyInsight({ customItems: [makeIntelItem({ id: 'i-2' }), makeIntelItem({ id: 'i-3' })] })
+      expect(r2.meta.itemCount).toBe(2)
+      expect(llmClient.generateWeekly).toHaveBeenCalledTimes(2)
+    })
+
     it('case 2: 正常输入 → generateWeekly 收到 3 条 + 正确 startDate/endDate → 返 Top 5 + byCategory', async () => {
       const items = [makeIntelItem({ id: 'i-1' }), makeIntelItem({ id: 'i-2' }), makeIntelItem({ id: 'i-3' })]
       vi.mocked(llmClient.generateWeekly).mockResolvedValueOnce('## 模拟周报')

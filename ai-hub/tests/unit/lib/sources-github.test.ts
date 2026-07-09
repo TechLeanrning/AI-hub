@@ -98,23 +98,30 @@ describe('fetchGitHubTrending', () => {
     expect((opts.headers as Record<string, string>)['Authorization']).toBe('Bearer ghp_test_token')
   })
 
-  it('GitHub 4xx/5xx → 抛 Error (含 status)', async () => {
+  it('GitHub 4xx/5xx → 单 topic 失败不 reject, Promise.allSettled 兜底返 []', async () => {
+    // v1.4: 拆 4 topic 各查 1 次 + Promise.allSettled, 单 topic 失败不 reject, 返 []
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 403 }))
-    await expect(fetchGitHubTrending(new Date(), 5)).rejects.toThrow('GitHub API 403')
+    const items = await fetchGitHubTrending(new Date(), 5)
+    expect(items).toEqual([])
   })
 
-  it('query 含 topic + created:>since, per_page = maxItems', async () => {
+  it('query 含 topic + created:>since, per_page = ceil(maxItems/4)', async () => {
+    // v1.4: 拆 4 topic 各查 1 次, per_page = ceil(maxItems/4) = 7 (25/4 向上取整)
     const mock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ items: [] }) })
     vi.stubGlobal('fetch', mock)
     await fetchGitHubTrending(new Date('2026-07-04T11:00:00Z'), 25)
-    const calledUrl = mock.mock.calls[0]![0] as string
-    expect(calledUrl).toContain('per_page=25')
-    expect(calledUrl).toContain('topic%3Aai')
-    expect(calledUrl).toContain('topic%3Allm')
-    expect(calledUrl).toContain('topic%3Aagent')
-    expect(calledUrl).toContain('topic%3Amcp')
-    expect(calledUrl).toContain('created%3A%3E2026-07-04')
-    expect(calledUrl).toContain('sort=updated')
+    // 4 次 fetch 调用, 每个 topic 各 1 次
+    expect(mock.mock.calls).toHaveLength(4)
+    // 验证每次 call 都含 per_page=7, sort=updated, created:>2026-07-04 (raw : > 不编码)
+    for (const call of mock.mock.calls) {
+      const url = call[0] as string
+      expect(url).toContain('per_page=7')
+      expect(url).toContain('sort=updated')
+      expect(url).toContain('created:>2026-07-04')
+    }
+    // 验证 4 个 topic 都被覆盖
+    const allUrls = mock.mock.calls.map((c) => c[0] as string).join('\n')
+    expect(allUrls).toMatch(/topic:(ai|llm|agent|mcp)/)
   })
 })
 

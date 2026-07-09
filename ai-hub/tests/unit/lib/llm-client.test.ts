@@ -55,7 +55,7 @@ vi.mock('@/lib/llm-router', async (importOriginal) => {
 })
 
 // SUT import (必须在 mock 之后)
-import { classifyIntel, generateWeekly, searchIntel, parseJSON, __test } from '@/lib/llm-client'
+import { classifyIntel, generateWeekly, searchIntel, parseJSON, __test, WEEKLY_MIN_ITEMS } from '@/lib/llm-client'
 import { pickRoute, getProvider } from '@/lib/llm-router'
 import * as routerMock from '@/lib/llm-router'
 
@@ -203,7 +203,8 @@ describe('classifyIntel', () => {
 describe('generateWeekly', () => {
   it('调用 llm.chat("weekly") 走 Ark 路由, 返回 content', async () => {
     setScript([{ provider: 'ark', content: '# Weekly\n\n- Point 1\n- Point 2' }])
-    const md = await generateWeekly({ items: [], startDate: '2026-07-01', endDate: '2026-07-07' })
+    // items 用 1 条: 避免 M1d count=0 guard 触发 (空 items 走"省 30s"分支, 见下个 case 锁)
+    const md = await generateWeekly({ items: [makeRawItem('A', 'hn')], startDate: '2026-07-01', endDate: '2026-07-07' })
     expect(md).toBe('# Weekly\n\n- Point 1\n- Point 2')
     const calls = getCalls()
     expect(calls).toHaveLength(1)
@@ -214,7 +215,18 @@ describe('generateWeekly', () => {
   it('SERVER 错误重试到 maxRetries 后抛错', async () => {
     setFail(99, 'SERVER')
     setScript([])
-    await expect(generateWeekly({ items: [], startDate: '2026-07-01', endDate: '2026-07-07' })).rejects.toThrow()
+    // items 用 1 条: SERVER 错误重试必须真走到 chatWithRetry, 不能被 count=0 guard 提前返 ''
+    await expect(generateWeekly({ items: [makeRawItem('B', 'hn')], startDate: '2026-07-01', endDate: '2026-07-07' })).rejects.toThrow()
+  })
+
+  it('空 items → 不调 llm.chat, 返 "" (省 30s 超时 + 配额)', async () => {
+    const md = await generateWeekly({ items: [], startDate: '2026-07-01', endDate: '2026-07-07' })
+    expect(md).toBe('')
+    expect(getCalls()).toHaveLength(0)
+  })
+
+  it('WEEKLY_MIN_ITEMS 导出 = 3, 与 M3b 共用阈值常量', () => {
+    expect(WEEKLY_MIN_ITEMS).toBe(3)
   })
 })
 

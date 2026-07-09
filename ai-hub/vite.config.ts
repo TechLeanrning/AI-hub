@@ -11,6 +11,44 @@ export default defineConfig({
     }
   },
   server: {
-    port: 5173
+    port: 5173,
+    // v1.4: RSS 数据源 (arxiv + 4 官方博客) 直连受浏览器 CORS 阻止
+    // 走 vite dev proxy 转发到源站, 生产环境 (vite build) 不需要 (Vercel/Netlify 自己配)
+    proxy: {
+      '/api/arxiv': {
+        target: 'https://export.arxiv.org',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/api\/arxiv/, '/rss')
+      },
+      '/api/blogs/openai': {
+        target: 'https://openai.com',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/api\/blogs\/openai/, '/blog/rss.xml')
+      },
+      // v1.5: 移除 /api/blogs/anthropic (Anthropic RSS 已下线, 见 M2a handoff §6)
+      '/api/blogs/google': {
+        target: 'http://blog.google',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/api\/blogs\/google/, '/technology/ai/rss/')
+      },
+      '/api/blogs/deepmind': {
+        target: 'https://deepmind.google',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/api\/blogs\/deepmind/, '/blog/rss.xml')
+      },
+      '/api/blogs/mistral': {
+        target: 'https://mistral.ai',
+        changeOrigin: true,
+        // v1.5: 改 /rss.xml (Part D 同步修, 原 /news/rss/ 实测 404)
+        rewrite: (path) => path.replace(/^\/api\/blogs\/mistral/, '/rss.xml')
+      },
+      // v1.5: 火山方舟 chat API 无 CORS 头, dev 走 vite proxy 中转
+      // prod 需 Vercel/Netlify 配等价 proxy, baseUrl 在 import.meta.env.DEV 时走相对路径
+      '/api/ark': {
+        target: 'https://ark.cn-beijing.volces.com',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/api\/ark/, '')
+      }
+    }
   }
 })

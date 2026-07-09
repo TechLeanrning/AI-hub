@@ -4,8 +4,8 @@ name: LLM 统一入口 + 自动重试 (LLM Client)
 status: done
 completed_at: 2026-07-06
 version: 1.0.0
-ai_modified_count: 0
-last_ai_modified_at: null
+ai_modified_count: 1
+last_ai_modified_at: 2026-07-08
 last_modified_by: Claude Opus 4.8
 ---
 
@@ -123,6 +123,7 @@ export const __test = { makeRawItem }
 | 2026-07-06 | Claude Opus 4.8 | 初版完成 | M1d 启动 | 22 个单测 + lint 0 + typecheck 0 | 否 (新建) |
 | 2026-07-06 | Claude Opus 4.8 | 修复 3 处 lint: 1) 删未用 `MergedItem` type 2) 删未用 `RawItem` import (test 文件) 3) `_req` mock 参数改 `void req` 显式忽略 | ESLint `@typescript-eslint/no-unused-vars` 拒绝下划线前缀 (M1b handoff §4.4 已踩过) | npm run lint → 0 problem | 否 (内部清理) |
 | 2026-07-06 | Claude Opus 4.8 | parseJSON regex 改宽容: 前缀支持 ` ```json ` ` ``` ` 无 `json` 也行, 后缀支持无换行 | 测试发现 ` ```{"a":3}``` ` (无 `json` 后缀且无换行) 解析失败 | 单测 + lint | 否 (内部修复) |
+| 2026-07-08 | Claude Opus 4.8 | generateWeekly 加 count=0 早退 + 抽 WEEKLY_MIN_ITEMS 常量与 M3b 共享: `if (items.length === 0) { log.warn; return '' }` + `export const WEEKLY_MIN_ITEMS = 3` | 日志 06:40:47 显示 weekly start count=0 仍调 LLM, 30s 超时 + 配额浪费 (M1a 报 3 次 timeout) | vitest +1 case + lint + typecheck | 否 (L1 内部 guard + L2 共享常量, generateWeekly 签名不变) |
 
 ## 7. 待办
 

@@ -123,6 +123,8 @@ interface LLMProvider {
 | 日期 | AI 模型 | 改动摘要 | 原因/背景 | 验证方式 | 是否破坏接口 |
 |---|---|---|---|---|---|
 | 2026-07-06 | Claude Opus 4.8 | 初版完成 | M1a 启动 | 48 个单测 + 手动跑通 | 否 (新建) |
+| 2026-07-08 | Claude Opus 4.8 | `ARK_DEFAULTS.baseUrl` 从 `/api/v3` 改为 `/api/plan/v3` | 修复 Agent Plan key 调 chat/completions 时 401 错误（实测 `/api/v3` 是 endpoint key 路径，Agent Plan key 必须走 `/api/plan/v3`）。原值是 M1a 启动时未实际跑通真 key 留下的默认值。 | M1a 全套单测通过 + 跑通真 chat 调用（详见 sessions/2026-07-08） | 否（L1 内部默认值变更，不改 `ArkOptions` 签名） |
+| 2026-07-08 | Claude Opus 4.8 | `ARK_DEFAULTS.baseUrl` 改造为 dev/prod 双环境（`import.meta.env.DEV ? '/api/ark/api/plan/v3' : 'https://ark.cn-beijing.volces.com/api/plan/v3'`） | 修 baseUrl 后浏览器直连 ark 报 CORS "Failed to fetch"。dev 走 vite proxy `/api/ark` 中转；prod 走真实 URL。配套改动 `vite.config.ts` 加 `/api/ark` proxy（与 M0 已有 6 个 RSS proxy 同款）。 | M1a 全套单测 626/626 通过；用户在 dev 跑通 fetch 后确认 score/weekly 任务 200 OK | 否（dev-only 辅助，类型/契约不变）|
 
 ## 7. 待办
 

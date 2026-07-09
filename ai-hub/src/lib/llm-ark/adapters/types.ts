@@ -52,7 +52,9 @@ export interface ArkOptions {
 
 /** 模块默认常量 (集中在此, AI 主要改 adapters/ 下其他文件) */
 export const ARK_DEFAULTS = {
-  baseUrl: 'https://ark.cn-beijing.volces.com/api/v3',
+  // dev 走 vite proxy (/api/ark/* → ark.cn-beijing.volces.com/*), 绕开 CORS
+  // prod 走真实 URL, 需 Vercel/Netlify 配等价转发 (见 docs/proposals/20260708-ark-cors-vite-proxy.md)
+  baseUrl: import.meta.env.DEV ? '/api/ark/api/plan/v3' : 'https://ark.cn-beijing.volces.com/api/plan/v3',
   defaultModel: 'auto',
   timeoutMs: 30000,
   chatPath: '/chat/completions'

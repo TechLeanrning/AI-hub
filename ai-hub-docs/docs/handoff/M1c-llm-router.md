@@ -114,6 +114,7 @@ export const ROUTE_TABLE_PUBLIC: Readonly<Record<LLMTask, RouteDecision>>
 |---|---|---|---|---|---|
 | 2026-07-06 | Claude Opus 4.8 | 初版完成 | M1c 启动 | 25 个单测 + 手动验证 spec 一致性 | 否 (新建) |
 | 2026-07-06 | Claude Opus 4.8 | 修正 3 处 spec 偏离: 1) `LLMTask` / `Provider` 从 types/llm.ts `import type` 而非重复声明 2) `getProvider(decision)` 恢复单参数公开 API, overrides 改为 `UnifiedLLM` 私有 3) `UnifiedLLM.search` 从 `ROUTE_TABLE.search` 取决策 (单一真相源) 而非硬编码 model | 用户 review spec §2 "宪法" 发现越界 | 单测 + 自检 | 否 (内部修复) |
+| 2026-07-08 | Owner (用户直接改) | ROUTE_TABLE 升级: `MiniMax-M2.7` → `MiniMax-M3` (全 4 个 minimax 任务), `doubao-seed-2-0-pro` → `glm-5.2` (score/weekly 任务) | 2026-07-08 dev 跑通真 key 后实测: ark key 实际路由到 glm-5.2 (用户已确认是预期模型), minimax 升级到 M3 | vitest 626/626 全绿 (测试断言同步更新); dev 日志显示 M1c.chat meta.model = `MiniMax-M3` / `glm-5.2` | 否 (L3 内部 model 名升级, 路由 provider 不变; 测试已同步) |
 
 ## 7. 待办
 
