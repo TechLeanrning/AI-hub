@@ -41,7 +41,7 @@ export const officialBlogsConfig: SourceConfig = {
   id: 'blog',
   interval: { hours: 12 },
   enabled: () => true,
-  maxItems: 30, // 总计, 每源平分
+  maxItems: 8, // v1.1 改: 30 → 8 (圣经 §B.4 Daily Pick: 4 源平分, perSource = ceil(8/4) = 2)
   mockPath: '/tests/mocks/sources/blogs-mock.json'
 }
 

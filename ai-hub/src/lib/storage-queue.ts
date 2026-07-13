@@ -15,7 +15,10 @@ export type { QueueItem, QueueStatus } from './storage-db'
 
 // === 对外接口 (spec §2 锁, 1.0) ===
 
-const DEFAULT_KEEP_LAST = 30
+// v1.1: 30 → 32, 跟 4 源 × maxItems=8 (M2a) + M8 consumeBatch(32) 对齐
+//       入队硬上限 = batch 上限, 否则 32 条入队会被 cleanupQueue 丢 2 条
+//       紧耦合: 加第 5 个源时, 这里要同步改 (或抽 batchSize 常量走 §10.11)
+const DEFAULT_KEEP_LAST = 32
 const MAX_ATTEMPTS = 3
 const WEEKLY_RESET_MS = 7 * 24 * 60 * 60 * 1000
 

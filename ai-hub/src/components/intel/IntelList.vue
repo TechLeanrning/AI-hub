@@ -35,19 +35,28 @@ const selectedCategory = ref<IntelCategory | 'all'>('all')
 const showAll = ref(false)
 const TOP_N = 10
 
+// v1.1.1: 分数门槛过滤 (圣经 §B.4 体验: 5 分以下不展示, 避免低质内容稀释 Top 10)
+// - effectiveScore = user_score_override ?? score (与卡片显示分数一致)
+// - 阈值常量, 后续若要调整可改成 prop 或 config
+const SCORE_THRESHOLD = 5
+
+function effectiveScore(i: IntelItem): number {
+  return i.user_score_override ?? i.score
+}
+
+const aboveThreshold = computed(() =>
+  props.items.filter((i) => effectiveScore(i) >= SCORE_THRESHOLD)
+)
+
 // 过滤
 const filtered = computed(() => {
-  if (selectedCategory.value === 'all') return props.items
-  return props.items.filter((i) => i.category === selectedCategory.value)
+  if (selectedCategory.value === 'all') return aboveThreshold.value
+  return aboveThreshold.value.filter((i) => i.category === selectedCategory.value)
 })
 
 // 排序 (按 user_score_override ?? score 倒序)
 const sorted = computed(() => {
-  return [...filtered.value].sort((a, b) => {
-    const sa = a.user_score_override ?? a.score
-    const sb = b.user_score_override ?? b.score
-    return sb - sa
-  })
+  return [...filtered.value].sort((a, b) => effectiveScore(b) - effectiveScore(a))
 })
 
 // Top 10 (圣经 §B.4 硬约束)

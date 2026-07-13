@@ -38,7 +38,7 @@ export const githubSourceConfig: SourceConfig = {
   id: 'github',
   interval: { hours: 6 }, // 60 req/h 没 token 也能撑 6h 一拉
   enabled: () => true,
-  maxItems: 30,
+  maxItems: 8, // v1.1 改: 30 → 8 (圣经 §B.4 Daily Pick: 4 源平分, perTopic = ceil(8/4) = 2)
   mockPath: '/tests/mocks/sources/github-mock.json'
 }
 

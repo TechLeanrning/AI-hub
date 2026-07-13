@@ -102,9 +102,9 @@ describe('M4 storage-queue (待解析队列)', () => {
     expect(stats.pending).toBe(0)
   })
 
-  it('cleanupQueue → 30 条硬上限 (超量删最旧)', async () => {
-    // 入队 35 条
-    for (let i = 0; i < 35; i++) {
+  it('cleanupQueue → 32 条硬上限 (v1.1 改: 跟 4 源 × 8 = 32 对齐, 超量删最旧)', async () => {
+    // 入队 37 条 (比 32 多 5 条)
+    for (let i = 0; i < 37; i++) {
       await enqueueRawItem(makeRawItem(), 5)
     }
     // 全部 markDone
@@ -113,8 +113,8 @@ describe('M4 storage-queue (待解析队列)', () => {
       await markDone(item.id)
     }
     // 再清理
-    const cleaned = await cleanupQueue(30)
-    expect(cleaned).toBe(5) // 35-30=5
+    const cleaned = await cleanupQueue(32)
+    expect(cleaned).toBe(5) // 37-32=5
   })
 
   it('getQueueStats 计数对 (pending/processing/done/failed/total)', async () => {

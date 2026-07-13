@@ -57,10 +57,10 @@ afterEach(() => {
 })
 
 describe('githubSourceConfig', () => {
-  it('id="github", interval=6h', () => {
+  it('id="github", interval=6h, maxItems=8 (v1.1 改: 圣经 §B.4 Daily Pick 平分)', () => {
     expect(githubSourceConfig.id).toBe('github')
     expect(githubSourceConfig.interval.hours).toBe(6)
-    expect(githubSourceConfig.maxItems).toBe(30)
+    expect(githubSourceConfig.maxItems).toBe(8)
   })
 })
 

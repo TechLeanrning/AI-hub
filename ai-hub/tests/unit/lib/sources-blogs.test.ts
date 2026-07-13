@@ -76,10 +76,10 @@ afterEach(() => {
 })
 
 describe('officialBlogsConfig', () => {
-  it('id="blog", interval=12h, maxItems=30', () => {
+  it('id="blog", interval=12h, maxItems=8 (v1.1 改: 圣经 §B.4 Daily Pick 平分)', () => {
     expect(officialBlogsConfig.id).toBe('blog')
     expect(officialBlogsConfig.interval.hours).toBe(12)
-    expect(officialBlogsConfig.maxItems).toBe(30)
+    expect(officialBlogsConfig.maxItems).toBe(8)
   })
   it('指定 mockPath', () => {
     expect(officialBlogsConfig.mockPath).toBe('/tests/mocks/sources/blogs-mock.json')

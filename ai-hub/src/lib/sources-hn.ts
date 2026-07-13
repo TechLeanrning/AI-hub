@@ -40,7 +40,7 @@ export const hnSourceConfig: SourceConfig = {
   interval: { hours: 6 },
   // v1 默认全开; 待 M8 接 config store 后改成 () => useConfigStore().sources.hn
   enabled: () => true,
-  maxItems: 30,
+  maxItems: 8, // v1.1 改: 30 → 8 (圣经 §B.4 Daily Pick: 4 源平分 8 条/源, 跟 M8 consumeBatch(32) 对齐)
   mockPath: '/tests/mocks/sources/hn-mock.json'
 }
 

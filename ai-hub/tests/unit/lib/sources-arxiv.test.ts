@@ -56,10 +56,10 @@ afterEach(() => {
 })
 
 describe('arxivSourceConfig', () => {
-  it('id="arxiv", interval=12h, maxItems=30', () => {
+  it('id="arxiv", interval=12h, maxItems=8 (v1.1 改: 圣经 §B.4 Daily Pick 平分)', () => {
     expect(arxivSourceConfig.id).toBe('arxiv')
     expect(arxivSourceConfig.interval.hours).toBe(12)
-    expect(arxivSourceConfig.maxItems).toBe(30)
+    expect(arxivSourceConfig.maxItems).toBe(8)
   })
   it('指定 mockPath', () => {
     expect(arxivSourceConfig.mockPath).toBe('/tests/mocks/sources/arxiv-mock.json')

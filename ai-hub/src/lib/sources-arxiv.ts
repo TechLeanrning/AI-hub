@@ -23,7 +23,7 @@ export const arxivSourceConfig: SourceConfig = {
   id: 'arxiv',
   interval: { hours: 12 }, // cs.AI 一天量多, 12h 一次够
   enabled: () => true,
-  maxItems: 30,
+  maxItems: 8, // v1.1 改: 30 → 8 (圣经 §B.4 Daily Pick: 4 源平分)
   mockPath: '/tests/mocks/sources/arxiv-mock.json'
 }
 

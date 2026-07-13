@@ -51,9 +51,9 @@ afterEach(() => {
 })
 
 describe('hnSourceConfig', () => {
-  it('id 是 "hn", 默认 maxItems=30, interval=6h', () => {
+  it('id 是 "hn", 默认 maxItems=8 (v1.1 改: 圣经 §B.4 Daily Pick 平分), interval=6h', () => {
     expect(hnSourceConfig.id).toBe('hn')
-    expect(hnSourceConfig.maxItems).toBe(30)
+    expect(hnSourceConfig.maxItems).toBe(8)
     expect(hnSourceConfig.interval.hours).toBe(6)
   })
 

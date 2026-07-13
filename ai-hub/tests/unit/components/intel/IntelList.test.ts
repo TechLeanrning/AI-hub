@@ -164,6 +164,79 @@ describe('M5 IntelList', () => {
     })
   })
 
+  describe('v1.1.1 分数门槛 ≥ 5', () => {
+    it('score < 5 的 item 不渲染 (4.9 隐)', () => {
+      const items = [
+        make('low', { score: 4.9 }),
+        make('hi', { score: 7.0 })
+      ]
+      const w = mount(IntelList, {
+        props: { items, loading: false, queueStats: emptyQueue }
+      })
+      const cards = w.findAll('[data-test="items"] > [data-test="intel-card"]')
+      expect(cards).toHaveLength(1)
+      expect(cards[0]?.text()).toContain('hi')
+    })
+
+    it('边界 score=5.0 显示, score=4.999 隐藏', () => {
+      const items = [
+        make('edge-low', { score: 4.999 }),
+        make('edge-hi', { score: 5.0 })
+      ]
+      const w = mount(IntelList, {
+        props: { items, loading: false, queueStats: emptyQueue }
+      })
+      const cards = w.findAll('[data-test="items"] > [data-test="intel-card"]')
+      expect(cards).toHaveLength(1)
+      expect(cards[0]?.text()).toContain('edge-hi')
+    })
+
+    it('override 拉起: 原 score=3.0 override=8.0 → 显示', () => {
+      const items = [
+        make('boosted', { score: 3.0, user_score_override: 8.0 })
+      ]
+      const w = mount(IntelList, {
+        props: { items, loading: false, queueStats: emptyQueue }
+      })
+      const cards = w.findAll('[data-test="items"] > [data-test="intel-card"]')
+      expect(cards).toHaveLength(1)
+      expect(cards[0]?.text()).toContain('boosted')
+    })
+
+    it('override 压低: 原 score=8.0 override=2.0 → 隐藏', () => {
+      const items = [
+        make('demoted', { score: 8.0, user_score_override: 2.0 })
+      ]
+      const w = mount(IntelList, {
+        props: { items, loading: false, queueStats: emptyQueue }
+      })
+      const cards = w.findAll('[data-test="items"] > [data-test="intel-card"]')
+      expect(cards).toHaveLength(0)
+    })
+
+    it('全部低分 → 显示 emptyMessage', () => {
+      const items = [make('a', { score: 3.0 }), make('b', { score: 4.0 })]
+      const w = mount(IntelList, {
+        props: { items, loading: false, queueStats: emptyQueue }
+      })
+      expect(w.find('[data-test="empty"]').exists()).toBe(true)
+      expect(w.text()).toContain('暂无数据')
+    })
+
+    it('过滤后 Top 10 仍生效 (15 条混合, 8 条 ≥ 5 → 只显示 8 条, 无展开按钮)', () => {
+      const items = [
+        ...Array.from({ length: 7 }, (_, i) => make(`low-${i}`, { score: 1 + i * 0.5 })), // 1.0, 1.5, ..., 4.0
+        ...Array.from({ length: 8 }, (_, i) => make(`hi-${i}`, { score: 6 + i * 0.5 }))   // 6.0, 6.5, ..., 9.5
+      ]
+      const w = mount(IntelList, {
+        props: { items, loading: false, queueStats: emptyQueue }
+      })
+      const cards = w.findAll('[data-test="items"] > [data-test="intel-card"]')
+      expect(cards).toHaveLength(8)
+      expect(w.find('[data-test="expand-all"]').exists()).toBe(false)
+    })
+  })
+
   describe('队列提示', () => {
     it('pending > 0 → 显示补处理 banner + 触发 classify-pending', async () => {
       const w = mount(IntelList, {
