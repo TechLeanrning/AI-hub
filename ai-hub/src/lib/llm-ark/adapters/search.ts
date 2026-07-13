@@ -35,7 +35,7 @@ export interface ArkSearchInvoker {
  * @param query - 用户 query
  * @param count - 期望返回条数 (1-50, 上限 50)
  */
-function buildArkSearchBody(query: string, count: number): unknown {
+export function buildArkSearchBody(query: string, count: number): unknown {
   return {
     Query: query,
     SearchType: 'web',

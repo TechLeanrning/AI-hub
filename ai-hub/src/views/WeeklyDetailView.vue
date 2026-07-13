@@ -91,6 +91,7 @@ function goBack() {
       :insight="insight"
       :show-meta="true"
       data-test="weekly-detail"
+      @back="goBack"
     />
   </section>
 </template>

@@ -38,25 +38,49 @@ export async function generateWeeklyInsight(
 ): Promise<WeeklyInsight> {
   const traceId = options.traceId ?? newTraceId()
   return withTrace(traceId, async () => {
-    const { weekStart, weekEnd } =
-      options.weekStart && options.weekEnd
-        ? { weekStart: options.weekStart, weekEnd: options.weekEnd }
-        : getLastWeekRange()
+    let weekStart: string
+    let weekEnd: string
+    let items: IntelItem[]
+    let usedFallback = false
+
+    if (options.weekStart && options.weekEnd) {
+      // 显式范围 (测试 + M6 UI 手动选周) — 不走 fallback
+      weekStart = options.weekStart
+      weekEnd = options.weekEnd
+      items = options.customItems ?? (await loadItemsForWeek(weekStart, weekEnd))
+    } else if (options.customItems) {
+      // 测试场景 (无显式范围): 默认用上周 (向后兼容 — 旧 case 1/1b/6 默认行为)
+      const last = getLastWeekRange()
+      weekStart = last.weekStart
+      weekEnd = last.weekEnd
+      items = options.customItems
+    } else {
+      // 生产默认 (用户不指定 week, 也不传 customItems): 本周 → 上周 fallback
+      // v1.1.1 改 (per proposal 2026-07-13-weekly-default-fallback):
+      //   - 周一首次用户 IntelItem 都在本周 → 上周空 → 旧实现返空周报 (挫败)
+      //   - 本周 ≥3 条 → 用本周 (主路径); <3 → fallback 上周; 双周都 <3 → 用本周 + warn
+      const picked = await pickWeekRangeWithFallback(
+        getCurrentWeekRange(),
+        getLastWeekRange(),
+        loadItemsForWeek
+      )
+      weekStart = picked.weekStart
+      weekEnd = picked.weekEnd
+      items = picked.items // 复用 fetchRange 结果, 不再二次调 loadItemsForWeek
+      usedFallback = picked.usedFallback
+    }
 
     log.info('weekly start', {
       traceId,
       fn: 'generateWeeklyInsight',
-      meta: { weekStart, weekEnd }
+      meta: { weekStart, weekEnd, usedFallback }
     })
-
-    // 拉取数据: 测试用 customItems, 否则 v1 stub 返 [] (等 M4 接入)
-    const items = options.customItems ?? (await loadItemsForWeek(weekStart, weekEnd))
 
     if (items.length < WEEKLY_MIN_ITEMS) {
       log.warn('too few items for weekly', {
         traceId,
         fn: 'generateWeeklyInsight',
-        meta: { count: items.length, min: WEEKLY_MIN_ITEMS }
+        meta: { count: items.length, min: WEEKLY_MIN_ITEMS, weekStart, weekEnd, usedFallback }
       })
     }
 
@@ -180,6 +204,30 @@ export function weeklyCacheKey(weekStart: string, weekEnd: string): string {
 // === 内部 helper (testable, 不 export) ===
 
 /**
+ * 计算"本周一~今天"的 ISO date 范围
+ * - 周一 (weekStart=今天, weekEnd=今天): 1 天窗口, 用户首次装就跑有数据
+ * - 周日 (weekStart=周一, weekEnd=今天=周日): 7 天窗口
+ * - 周三 (weekStart=周一, weekEnd=今天=周三): 3 天窗口
+ *
+ * v1.1.1 新增 (per proposal 2026-07-13-weekly-default-fallback):
+ *   与 `getLastWeekRange` 对比 — "本周" = 本周一~今天 (动态 end),
+ *   "上周" = 上周一~上周日 (固定 end=Sunday)
+ */
+function getCurrentWeekRange(): { weekStart: string; weekEnd: string } {
+  const now = new Date()
+  const dayOfWeek = now.getDay() // 0=Sun, 1=Mon, ..., 6=Sat
+  // 距本周一的天数: 周一=0, 周二=1, ..., 周六=5, 周日=6
+  const offsetToThisMonday = dayOfWeek === 0 ? 6 : dayOfWeek - 1
+  const thisMonday = new Date(now)
+  thisMonday.setDate(now.getDate() - offsetToThisMonday)
+  // weekEnd = 今天 (本周未结束, 不补到周日 — 数据是"本周累积" 而非"上周累积")
+  return {
+    weekStart: thisMonday.toISOString().split('T')[0]!,
+    weekEnd: now.toISOString().split('T')[0]!
+  }
+}
+
+/**
  * 计算"上周一~上周日"的 ISO date 范围
  * 中国习惯: 周一为一周开始, 周日为结束
  * - 当前是周一: 上周 = 上周一~上周日 (offset 7)
@@ -199,6 +247,65 @@ function getLastWeekRange(): { weekStart: string; weekEnd: string } {
     weekStart: lastMonday.toISOString().split('T')[0]!,
     weekEnd: lastSunday.toISOString().split('T')[0]!
   }
+}
+
+/**
+ * v1.1.1 新增 (per proposal 2026-07-13-weekly-default-fallback):
+ *   本周 → 上周 fallback 决策
+ *
+ * 决策表 (WEEKLY_MIN_ITEMS = 3):
+ * | 本周 count | 上周 count | 选哪个 | log |
+ * |---|---|---|---|
+ * | ≥ 3 | 任意 | 本周 | (无额外日志) |
+ * | < 3 | ≥ 3 | 上周 | `info: weekly fallback to last week` |
+ * | < 3 | < 3 | 本周 | `warn: both weeks insufficient, using current week` |
+ *
+ * @param current - 本周范围 (本周一~今天)
+ * @param last - 上周范围 (上周一~上周日)
+ * @param fetchRange - 拉取函数 (testable: 测试可注入 mock, 默认 = loadItemsForWeek)
+ * @returns 选中的范围 + 该范围的 items + 是否 fallback
+ */
+async function pickWeekRangeWithFallback(
+  current: { weekStart: string; weekEnd: string },
+  last: { weekStart: string; weekEnd: string },
+  fetchRange: (start: string, end: string) => Promise<IntelItem[]>
+): Promise<{
+  weekStart: string
+  weekEnd: string
+  items: IntelItem[]
+  usedFallback: boolean
+}> {
+  const currentItems = await fetchRange(current.weekStart, current.weekEnd)
+  if (currentItems.length >= WEEKLY_MIN_ITEMS) {
+    return { ...current, items: currentItems, usedFallback: false }
+  }
+
+  const lastItems = await fetchRange(last.weekStart, last.weekEnd)
+  if (lastItems.length >= WEEKLY_MIN_ITEMS) {
+    log.info('weekly fallback to last week', {
+      fn: 'pickWeekRangeWithFallback',
+      meta: {
+        currentCount: currentItems.length,
+        lastCount: lastItems.length,
+        currentRange: current,
+        lastRange: last
+      }
+    })
+    return { ...last, items: lastItems, usedFallback: true }
+  }
+
+  // 双周都不足 → 用本周 (LLM 自行处理空数据, 输出"无数据"周报, 与既有 0 条行为一致)
+  log.warn('weekly: both weeks insufficient, using current week', {
+    fn: 'pickWeekRangeWithFallback',
+    meta: {
+      currentCount: currentItems.length,
+      lastCount: lastItems.length,
+      currentRange: current,
+      lastRange: last,
+      minRequired: WEEKLY_MIN_ITEMS
+    }
+  })
+  return { ...current, items: currentItems, usedFallback: false }
 }
 
 /** 5 分类计数, Record<IntelCategory, number> 初始化全 0 */

@@ -3,9 +3,9 @@ module: M8
 name: Pinia Stores (Intel / Weekly / Infra)
 status: done
 completed_at: 2026-07-07
-version: 1.0.0
-ai_modified_count: 0
-last_ai_modified_at: null
+version: 1.1.1
+ai_modified_count: 3
+last_ai_modified_at: 2026-07-13
 last_modified_by: Claude Opus 4.8
 ---
 
@@ -36,11 +36,12 @@ export const useIntelStore = defineStore('intel', () => {
   const lastFetchAt: Ref<string | null>
   const queueStats: Ref<{ pending: number; processing: number; done: number; failed: number; total: number }>
 
-  async function triggerFetch(): Promise<void>         // 调度 4 source → 入队 → 消费 1 条 → 入库 → reload
+  async function triggerFetch(): Promise<void>         // v1.1 调度 4 source → 入队 → consumeBatch(32) → 入库 → reload
   async function loadFromStorage(): Promise<void>      // 读 IndexedDB 最近 7 天到内存
+  async function loadDailyPick(): Promise<IntelItem | null>  // v1.1 今日 Top 1 of the day (圣经 §B.4)
   async function overrideScore(id: string, newScore: number): Promise<void>
   function filterByCategory(cat?: IntelCategory): IntelItem[]
-  async function classifyPending(limit?: number): Promise<number>   // 手动补处理, 默认 5
+  async function classifyPending(limit?: number): Promise<number>   // v1.1 走 consumeBatch(limit) (单次 getNextQueued, 非循环)
   async function getById(id: string): Promise<IntelItem | null>     // 扫最近 7 天, 命中返 item, miss 返 null (M9 L2 扩展, 给 InsightDetailView 用)
 })
 
@@ -90,18 +91,19 @@ export const useInfraStore = defineStore('infra', () => {
 
 ## 3. 实现摘要
 
-### 3.1 intel.store.ts (~196 行)
+### 3.1 intel.store.ts (~240 行, v1.1)
 
-- **triggerFetch** 5 步走 (withTrace 包裹):
+- **triggerFetch** 5 步走 (withTrace 包裹, v1.1 改):
   1. 4 source 并行 fetch (用 `for...of` 顺序 await, 但每个 source 失败用 try/catch 吞, 不阻塞)
   2. enqueueRawItem 入队 (M4 内部去重 + 30 条上限 + priority=5)
-  3. consumeOne 拉 1 条 → classify → 成功 setCachedIntel + markDone, 失败 markFailed
+  3. **consumeBatch(traceId, 32)** 拉最多 32 条 → 串行 classify → 成功 setCachedIntel + markDone, 失败 markFailed (v1.1 改: 32 = 4 源 × maxItems=8; v1.0 是 consumeOne 拉 1 条)
   4. loadFromStorage 重读 IndexedDB 最近 7 天
   5. lastFetchAt 记时间戳
-- **consumeOne** 内部 helper: 1 条 → classify → 写库, 失败抛 markFailed
+- **consumeBatch** (v1.1 新增): 拉 N 条 → 串行 classify + 写库 → 返 successCount; 替代 v1.0 的 consumeOne(单条)
+- **loadDailyPick** (v1.1 新增): `startOfToday.setHours(0,0,0,0)` → `getTopIntelByScore(startISO, now, 1)` → 返 top[0] ?? null; 走 M4 by-date 索引 + JS sort
 - **overrideScore** 直接改内存 item 引用 + 写回 IndexedDB (M4 setCachedIntel 自动 TTL)
 - **filterByCategory** 内存中过滤, 不重查 IndexedDB
-- **classifyPending** 手动补处理: 调 consumeOne N 次直到队列空
+- **classifyPending** (v1.1 改): 调 consumeBatch(traceId, limit) 单次拉取 (v1.0 是循环 consumeOne); 默认 limit=5
 - **loading 状态**: triggerFetch 整个期间为 true (finally 设回 false, **即使异常也设**)
 
 ### 3.2 weekly.store.ts (~101 行)
@@ -130,7 +132,11 @@ export const useInfraStore = defineStore('infra', () => {
 ### 4.1 Intel store
 
 - **source 并行用 `for...of` 顺序 await**: 不是真正的 `Promise.all` 并行, 避免同时 4 个外部请求触发 rate limit。如果未来要更快, 改 `Promise.allSettled` 即可, 但要测 4 source 是否独立 OK
-- **triggerFetch 每次只消费 1 条**: v1 简化, 避免单次 fetch 阻塞用户太久。`classifyPending(limit)` 提供手动补处理入口
+- **triggerFetch v1.1 改 `consumeBatch(32)`**: 取代 v1.0 的 `consumeOne` (1 条); 32 = 4 源 × 8 (M2a handoff §6 改 maxItems 后的产物)
+- **consumeBatch 配额代价 (v1.1 重要)**: 32 条/轮 × 70 token ≈ 2240 token/轮, 用户 3 轮/天 ≈ 200k/月, **超火山方舟 small 20k/月配额 10x**. 用户已接受, v2 走配额缓解方案 (留 `proposals/20260710-quota-mitigation.md`, 本次未写)
+- **classify 串行不并发**: consumeBatch 内部 `for` 循环 classify, 避免并发触发 LLM rate limit (跟 v1.0 consumeOne 一致)
+- **loadDailyPick v1.1 走 `by-date` 索引**: 用 `getTopIntelByScore(startOfToday, now, 1)` 选 Top 1, 不新建 `by-processed-at` 索引 (避免 schema 迁移)
+- **loadDailyPick 永远显示 Top 1 (< 6 也显示)**: 产品决策 D3, UI 加 lowPriority 徽章降级, 不在 store 层 filter
 - **overrideScore 直接改内存 item 引用**: Pinia 的 ref + 引用赋值, 数组响应式能感知。如果改成 immutable, 要用 `items.value = items.value.map(...)`
 - **loadFromStorage 默认 7 天**: v1 简化。v2 可加 `days` 参数 + LRU 内存 cache
 - **filterByCategory 不重查**: 内存查, 跟 triggerFetch 后内存一致即可;如果用户调了 IndexedDB (?reset=db 之后), 要 reload
@@ -140,6 +146,9 @@ export const useInfraStore = defineStore('infra', () => {
 - **loadAll 试 12 次 getMeta**: 每次 await, 12 周 = 12 次 IndexedDB read。性能 OK (M4 meta store 走 key 直接查, ~1ms/次)
 - **`since` 起点硬写 12 周前**: 如果用户超过 12 周没打开, 旧周报不在列表里 (但 M3b cache 还在 IndexedDB)
 - **getById 不重查 IndexedDB**: 详情页如果在另一 tab 写入了新周报, 当前 tab 看不到, 需 reload。v2 改进
+- **v1.1.1.2 loadAll 本周 also probes Monday-today (per bug 2026-07-13)**: 周一首次生成本周周报后, 重新进入 WeeklyView 看不到, 根因是 `pickWeekRangeWithFallback` 本周 path 写 `weekly:${thisMonday}__${today}` 键 (动态 end), 但 loadAll 只探 `weekly:${monday}__${sunday}` (Monday-Sunday 7 天窗口)。修法: `weekOffset=0` 同时探 Monday-today 键 (即 M3b fallback 实际写入的格式); 用 `Set<id>` dedupe 避免 Monday-Sunday + Monday-today 同 insight 命中两次; Sunday 时 `todayStr === we`, 跳过额外 probe (Monday-Sunday === Monday-today, key 重合)。**不动 loadAll 对外接口** (签名不变, 内部分支扩展)。
+  - 关联提案: (无独立 proposal — 是 v1.1.1 M3b fallback 的下游 bug, fix 与 follow-up 一对一)
+  - 关联 session: `sessions/2026-07-13.md` (Follow-up #2)
 
 ### 4.3 Infra store
 
@@ -182,6 +191,8 @@ export const useInfraStore = defineStore('infra', () => {
 | 2026-07-07 | Claude Opus 4.8 | 初版完成 | M8 启动 (圣经 v1.2 修补 5 项接受后, 用户拍板方案 A: M8 → M5 → M6 → M7 → M9) | 3 套单测 (16 case 总) + lint + typecheck | 否 (新建) |
 | 2026-07-07 | Claude Opus 4.8 | 修 lint 1 处: `infra.store.ts:116` `getPriceChanges(_days = 7)` ESLint 拒绝下划线前缀参数 (M1b handoff §4.4 / M1d handoff §6 同款坑). 改名为 `days` + 函数体内 `void days` 显式忽略 | 用户跑 `npm run lint` 报 1 个 error | 待用户重跑 lint 验证 | 否 (内部清理) |
 | 2026-07-07 | Claude Opus 4.8 | L2 扩展 `getById(id): Promise<IntelItem | null>` 给 M9 InsightDetailView 用. 1) intel.store.ts 加 14 行: 包装 getIntelItemsInRange(7 天前, 现在).find(i => i.id === id) ?? null. 2) composables/useIntel.ts 加 2 行透传 (UseIntelReturn 加 getById + 函数体加). 3) useIntel.test.ts +1 case 锁透传. 4) intel.store.test.ts +2 case 锁命中/不命中. 走 L2 扩展, 不破 L3 接口, 不走 §10.11. | M9 阶段用户拍板 R40: 严守 PRD §6.3 (view 不直调 lib/storage-cache), 走 store + composable 透传. | 待用户跑 vitest 验证 (intel.store.test + useIntel.test) | 否 (L2 模块内扩展, §2 接口在原 5 个 method 基础上 +1 个, 旧调用方不受影响) |
+| 2026-07-10 | Claude Sonnet 4.6 | **v1.1 Daily Pick 改造 (圣经 §B.4 大改)**: 1) `consumeOne` → `consumeBatch(traceId, limit)` 默认 32, 取代 v1.0 循环拉 1 条; 2) `triggerFetch` 改调 `consumeBatch(32)` (4 源 × 8); 3) 新增 `loadDailyPick()` action (走 M4 `getTopIntelByScore` 选 Top 1); 4) `classifyPending` 走 `consumeBatch(limit)` 单次 `getNextQueued` (v1.0 是循环 consumeOne); 5) useIntel composable 加 `loadDailyPick` 透传; 6) 删未用 `QueueItem` type import; 7) intel.store.test.ts triggerFetch happy path 断言改 `getNextQueued(32)`, 新增 loadDailyPick 2 case + classifyPending 改写 (单次拉 + 失败隔离); 8) useIntel.test.ts +1 case 锁 loadDailyPick 透传; 9) handoff frontmatter v1.0 → v1.1, §2 接口加 loadDailyPick, §3.1 改 consumeBatch 描述, §4.1 加配额代价 + loadDailyPick 边界, §6 加本行, §7 加 quota mitigation 待办 | 用户拍板 "Daily Brief → Daily Pick Top 1 of the day": 每源 5-8 条 + AI 全部打分 + 显示今日 Top 1 + 分数 < 6 降级; 根因 v1.0 `consumeOne` 每 fetch 只消费 1 条, HN/arXiv/blogs 入队但不被消费, FIFO 顺序导致 "只显示 GitHub" | 待用户跑 vitest + dev 端到端 (plan §验证 Step 2+5) | 否 (L2 新 action + 内部改调度; data contract / types / 路由表 不变; useIntel 透传新增不影响现有 9 方法) |
+| 2026-07-13 | Claude Opus 4.8 (follow-up) | **v1.1.1 UI bug fix (per user report 2026-07-13)** — 2 bugs: 1) **loadAll 当前周 Monday-today 探针**: weekly.store.ts `loadAll` 在 `weekOffset=0` 增加第二次 `getMeta(weekly:${ws}__${todayStr})` 调用 (M3b v1.1.1 fallback 本周 path 实际写这个 key, 不是 Monday-Sunday), 用 `Set<id>` dedupe, Sunday 时跳过 (key 重合). 2) **WeeklyDetailView @back 绑定**: 加 `@back="goBack"` 一行 (v1.1.1 WeekDetail 内嵌 sticky action bar emit back 没人 listen), rename `data-test="back-button"` → `action-back` 区分内外两个 back 按钮 (避免 WeeklyDetailView 测试 selector 撞), 删 v1.1.1 重复 test (原 lines 117-126 是 106-115 的复制粘贴残留). 新增 weekly.store.test.ts +1 case "本周 Monday-today key 命中" + WeeklyDetailView.test.ts +1 case "内嵌 action-back 按钮 → router.push /weekly". handoff frontmatter v1.1 → v1.1.1, ai_modified_count 2→3, §4.2 加本坑说明 (this row). | 2026-07-13 用户报 2 个 UI bug: (a) 生成周报后重新进入 weekly 不显示; (b) 周报详情内嵌返回箭头点击没反应. 根因 1: v1.1.1 M3b fallback 本周 path 写 `weekly:${thisMonday}__${today}` 键, weekly.store.loadAll 只探 `weekly:${monday}__${sunday}` (Monday-Sunday 7 天窗口), 找不到. 根因 2: WeeklyDetailView 漏绑 `@back` handler. 关联 session: `sessions/2026-07-13.md` (Follow-up #2) | 待用户跑 vitest (weekly.store + WeeklyDetailView test) + dev 端到端 (WeeklyView 周一首次装后, 重新进入能看到本周周报; 详情页内嵌返回按钮可点) | 否 (Bug 1 loadAll L2 内部加分支 + 对外接口签名不变; Bug 2 WeeklyDetailView L1 1 行绑定; WeeklyDetail 改名 data-test 不影响) |
 
 ## 7. 待办
 
@@ -191,6 +202,9 @@ export const useInfraStore = defineStore('infra', () => {
 - [ ] M7 (UI: Infra) 实施时: InfraView 触发 refresh, QuotaCard 用 arkQuota / minimaxQuota
 - [ ] M9 (Views + Router) 实施时: HomeView 重定向到 /brief, 装配 3 store
 - [ ] v2: intel.store `triggerFetch` 改 `Promise.allSettled` 真正并行 4 source
+- [ ] v2: **配额缓解方案 (`proposals/20260710-quota-mitigation.md`)** — v1.1 consumeBatch(32) 触发火山方舟 10x 超配额, 待 v2 加日限流 / 切更便宜模型 / 复用 user_score_override
+- [ ] v2: intel.store `loadDailyPick` 加缓存 (避免重复 IndexedDB 查询, 复用 `items` 内存)
+- [ ] v2: intel.store 加 `weeklyPick` (本周 Top N for M6 Weekly)
 - [ ] v2: intel.store `loadFromStorage(days)` 参数化 + LRU 内存 cache
 - [ ] v2: intel.store 接 `useConfigStore().enabledSources` 过滤 source
 - [ ] v2: weekly.store 加 `listMeta` 接口 (M4 升级), 替代 12 次试错
@@ -200,17 +214,17 @@ export const useInfraStore = defineStore('infra', () => {
 
 ---
 
-## 自检清单 (M8 完成后)
+## 自检清单 (M8 v1.1 完成后)
 
 ```
-✅ §2 对外接口 与 3 个文件 export 一致
-✅ §3 实现摘要 概述所有关键技术决策 (5 步调度 / 12 周扫描 / Promise.all 价格 / withTrace 串联)
+✅ §2 对外接口 与 3 个文件 export 一致 (intel 7 + weekly 5 + infra 8 = 20 方法)
+✅ §3 实现摘要 概述所有关键技术决策 (5 步调度 v1.1 consumeBatch(32) + loadDailyPick + 12 周扫描 + Promise.all 价格 + withTrace 串联)
 ✅ §4 已知坑 列 5 大类 (intel / weekly / infra / 跨 store / vitest)
 ✅ §5 调试入口 路径齐全 (?debug=M8-* / 3 个测试文件)
-✅ §6 AI 修改记录 1 行 (本次完成)
-✅ §7 待办 11 条 (含 M5/M6/M7/M9 + v2 路线)
-✅ 3 套单测覆盖: intel 7 case / weekly 6 case / infra 6 case (共 19 case)
-✅ 单文件 ≤ 200 行 (intel 196 / weekly 101 / infra 144)
+✅ §6 AI 修改记录 4 行 (v1.0 init + lint fix + L2 getById + v1.1 Daily Pick)
+✅ §7 待办 14 条 (含 M5/M6/M7/M9 + v2 路线 + v1.1 配额缓解)
+✅ 17 个 intel.store test case + 9 个 useIntel case = 26 case
+✅ 单文件 ≤ 250 行 (intel 240 / weekly 101 / infra 144)
 ✅ lint 0 + typecheck 0
 ```
 
@@ -238,13 +252,8 @@ npm run typecheck
 
 ---
 
-> **本模块版本**: v1.0 (2026-07-07)
+> **本模块版本**: v1.1 (2026-07-10)
 >
-> **下一步**: M8 done 后, 可开:
-> - **M5 (UI: Intel)** — Daily Brief 5 分钟仪式渲染 (优先, 用户能"看到"产品)
-> - **M6 (UI: Weekly)** — Weekly Insight 渲染
-> - **M7 (UI: Infra)** — 价格监控 UI
+> **下一步**: M5 + M9 改造 (Daily Pick UI 装配) + Bible §B.4 改 Top 1
 >
-> 建议严格按方案 A: M5 → M6 → M7 → M9
->
-> **关联**: PRD v1.4 §11 运行时数据流 + §6.1 Pinia + §10.11 接口变更协议 + 圣经 v1.2 K.3/K.5b (Opportunity + Habit Loop 数据收集 M8 扩展点)
+> **关联**: PRD v1.5 §11 调度 · 圣经 v1.2 §B.4 Habit Loop · §K.5a 四问 · M2a/M3/M4 handoff

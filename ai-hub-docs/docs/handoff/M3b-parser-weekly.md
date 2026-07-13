@@ -3,9 +3,9 @@ module: M3b
 name: Parser Weekly (Weekly Insight 生成)
 status: done
 completed_at: 2026-07-06
-version: 1.0.0
-ai_modified_count: 1
-last_ai_modified_at: 2026-07-08
+version: 1.1.1
+ai_modified_count: 3
+last_ai_modified_at: 2026-07-13
 last_modified_by: Claude Opus 4.8
 ---
 
@@ -89,12 +89,17 @@ export async function getOrGenerateWeeklyInsight(
 
 ## 3. 实现摘要
 
-- **单文件 ~140 行** (实际 130 行): `generateWeeklyInsight` + `getOrGenerateWeeklyInsight` + 2 cache stub + `weeklyCacheKey` + `getLastWeekRange` + `countByCategory` + `loadItemsForWeek`
-- **不引入新依赖** (M0 锁包): `getLastWeekRange` 用 native Date API 而非 dayjs,避免引入"为什么用 dayjs 不用 Date"的解释成本
+- **单文件 ~310 行** (v1.1.1 加 fallback 后): `generateWeeklyInsight` + `getOrGenerateWeeklyInsight` + 2 cache stub + `weeklyCacheKey` + `getCurrentWeekRange` + `getLastWeekRange` + `pickWeekRangeWithFallback` + `countByCategory` + `loadItemsForWeek`
+- **不引入新依赖** (M0 锁包): `getCurrentWeekRange` / `getLastWeekRange` 用 native Date API 而非 dayjs,避免引入"为什么用 dayjs 不用 Date"的解释成本
 - **包装而非重写**:
   - `generateWeeklyInsight` 是 M1d `generateWeekly` 的纯包装,加周范围计算 + Top 5 排序 + 元信息组装
   - LLM 步骤 (周报生成 + 重试) 全部在 M1d 内部,M3b 不重做
 - **WEEKLY_SYSTEM_PROMPT 不持有** — 沿用 M3 决策"M3 不持有 prompt"(M3b 也不持有,M1d 拥有 `WEEKLY_PROMPT` 内部 const)
+- **v1.1.1 加 fallback 逻辑** (`pickWeekRangeWithFallback`):
+  - **本周范围** = 本周一~今天 (动态 end, 累积当天数据)
+  - **上周范围** = 上周一~上周日 (固定 end=Sunday)
+  - **决策**: 本周 ≥3 → 本周; 本周 <3 → 上周 (info log); 双周都 <3 → 本周 (warn log)
+  - **触发场景**: 默认 (不传 `weekStart`/`weekEnd` + 不传 `customItems`); 显式范围 + customItems 场景不走 fallback
 - **cache stub 策略**:
   - `getCachedWeeklyInsight` 返 `null` + log debug → 永远 cache miss → `getOrGenerateWeeklyInsight` 永远走 generate + cache no-op
   - `cacheWeeklyInsight` 返 `Promise.resolve()` → 不抛,主流程不挂
@@ -158,12 +163,24 @@ export async function getOrGenerateWeeklyInsight(
 - **`tests/setup.ts` afterEach** — 自动清 localStorage + traceId 全局
 - **`crypto.randomUUID()`** — happy-dom 已支持,真浏览器 (Chrome 92+/Firefox 95+/Safari 15.4+) 全支持
 
+### 4.8 fallback 决策: getCurrentWeekRange vs getLastWeekRange (v1.1.1 加)
+
+- **场景**: 用户周一首次跑 ai-hub → IntelItem 都在本周 (fetched_at = today) → 旧逻辑 `getLastWeekRange` 返回上周一~上周日 → 上周没数据 → 0 条 → 周报空
+- **修复**: 加 `getCurrentWeekRange` (本周一~今天, 动态 end) + `pickWeekRangeWithFallback` 决策表 (本周 ≥3 → 本周; 本周 <3 → 上周; 双周都 <3 → 本周 + warn)
+- **不动接口**: WeeklyInsight / GenerateWeeklyOptions 字段不变 (L2 内部行为变更), 不触发 §10.11
+- **不动 customItems 路径**: 测试用 `customItems` + 无显式 range → 仍用 `getLastWeekRange` (向后兼容 — 旧 case 1/1b/6 行为不变)
+- **不动显式 range 路径**: 用户传 `weekStart`/`weekEnd` → 仍按字面范围 (向后兼容 — M6 UI 手动选周场景)
+- **v1.1.1.1 补充 (M4 bound 修复)**: 2026-07-13 用户实测时发现 fallback 决策表跑得对 (currentCount=0, lastCount=0), 但 **真根因不是 fallback**, 是 M4 `getIntelItemsInRange` bound 字符串比较 bug — date-only 范围 (M3b 传 `'2026-07-13'`) 漏掉 full ISO `fetched_at` (`'2026-07-13T08:05:53.XXXZ'`), lex 严格小于 bound end, 全部排除
+  - **M4 修复**: 详见 `docs/proposals/2026-07-13-storage-cache-bound-fix.md` (追加 `\uFFFF` 后缀, date-only 端点兼容 full ISO items)
+  - **fallback 仍是有价值的**: 即使 M4 bound 修好, fallback 仍解决"周二/周三首次跑用户 + 长期不用周报用户" 的 window mismatch UX 问题; fallback 不再是"唯一兜底", 而是 "本周优先 + 双周空回退" 的友好默认
+- **决策文档**: `docs/proposals/2026-07-13-weekly-default-fallback.md` (v1.1.1 fallback) + `docs/proposals/2026-07-13-storage-cache-bound-fix.md` (v1.1.1.1 bound 修复)
+
 ## 5. 调试入口
 
 - **URL 加 `?debug=M3b`** → 本模块日志 (含 `weekly start` / `weekly done` / `too few items for weekly` warn / `cache lookup` debug / `cache hit` info / `cache miss` info)
 - **URL 加 `?debug=*`** → 所有模块
 - **单元测试**:
-  - `npx vitest run tests/unit/lib/parser-weekly.test.ts` (14 case,含主流程 10 + cache 2 + helper 1 + cache stub 直接调用 2 — 注: case 13 weeklyCacheKey 拆为 2 个 it 算 1,实际总 case 数 14)
+  - `npx vitest run tests/unit/lib/parser-weekly.test.ts` (18 case, 含主流程 10 + cache 2 + helper 1 + cache stub 直接调用 2 + fallback 3 — 注: case 13 weeklyCacheKey 拆为 2 个 it 算 1, 实际总 case 数 18)
   - `npm test` (全套)
 - **集成验证** (待 M6 UI 实施时跑): 用 mock LLM (`?mock=llm`) 跑 `generateWeeklyInsight({ customItems: [mock3条] })`,验证 markdown 渲染 + traceId 串联 + topItems 排序对 + cache stub 触发
 - **traceId 示例**: `tr-1783326396644-vcz732` (M1d `generateWeekly` 内部 `withTrace` 透传)
@@ -176,17 +193,20 @@ export async function getOrGenerateWeeklyInsight(
 | 2026-07-06 | Claude Opus 4.8 | 修 vi.spyOn 替换同模块自引用不穿透 bug: 3 个 cache 测试 (case 11/12 + cache stub 直接调用) 报 "Number of calls: 0" / "Cannot read properties of undefined (reading 'length')" / "expected undefined to be null". 根因: ES module live binding 限制, `vi.spyOn(parserWeekly, 'getCachedWeeklyInsight')` 只替换模块 export 命名空间, **不替换** 模块内部函数体持有的原始引用 (M2c handoff §4.6 已踩同款). 解法: 实施侧给 `getOrGenerateWeeklyInsight` 加可选第 4 参数 `cacheHooks?: { get, set }`, 默认走 module-level 函数, 测试可注入 `vi.fn()` — M2c 同款"参数注入"模式. 测试侧: 移除 `vi.spyOn`, 改用 `cacheHooks` 注入. 总改 1 实施函数体 + 2 个 it + 1 个 import. **测试侧改了 `IntelItem extends never` hack (本来就是为了推断 cache 类型, 现在直接 `Awaited<ReturnType<...>>` 推断更直接).** | 用户跑 vitest 报 3 失败 (case 11/12 + cache stub 直接调用) | 待用户重跑 | 否 (内部修复, cacheHooks 是 optional 参数, 默认行为不变) |
 | 2026-07-06 | Claude Opus 4.8 | 修 lint 5 处 `@typescript-eslint/no-unused-vars`: v1 stub 函数 (`getCachedWeeklyInsight` / `cacheWeeklyInsight` / `loadItemsForWeek`) 用下划线前缀参数 (M4 待接入的占位签名), 但 ESLint 默认**不**豁免下划线前缀 (M1b handoff §4.4 + M1d handoff §6 第 2 条已踩同款坑). 改为**不用下划线前缀 + 函数体内 `void weekStart; void weekEnd;` 显式标记** (M1d §6 同款修法). 总改 3 个函数签名 + 3 行 `void` 标记 + 注释. | 用户跑 `npm run lint` 报 5 个 unused-vars error | 待用户重跑 | 否 (内部清理, 不影响行为) |
 | 2026-07-08 | Claude Opus 4.8 | MIN 阈值常量化: 把 `if (items.length < 3)` 改为 `if (items.length < WEEKLY_MIN_ITEMS)`, 从 M1d `llm-client.ts` import 共享常量 (避免两边漂移). 日志 + meta 加 `min: WEEKLY_MIN_ITEMS`. | M1d 同步加 `export const WEEKLY_MIN_ITEMS = 3` + 早退 guard, M3b 阈值常量与 M1d 对齐 (M1d 守 0 条, M3b 守阈值, 双重保险) | vitest +1 case (case 1b: 1/2 条仍调 generateWeekly) | 否 (L2 内部常量替换, generateWeeklyInsight 签名/行为不变) |
+| 2026-07-13 | Claude Opus 4.8 | 加本周→上周 fallback 逻辑: 新增 `getCurrentWeekRange` (本周一~今天, 动态 end) + `pickWeekRangeWithFallback` (决策表: 本周 ≥3 → 本周; 本周 <3 → 上周; 双周都 <3 → 本周 + warn). `generateWeeklyInsight` 默认分支 (无 weekStart/weekEnd + 无 customItems) 走 fallback. 显式 range + customItems 路径不变 (向后兼容 — M6 UI 手动选周 + 旧 case 1/1b/6). +3 case (14/15/16: 本周 ≥3 用本周 / 本周 <3 fallback / 双周都空用本周). 修复 2026-07-13 周一首次跑 ai-hub 0 条空周报问题 (IntelItem 都在本周, 上周空). | 2026-07-13 用户实测遇到 0 条空周报; 用户选 A 方案 (本周 → 上周 fallback); 决策文档 `docs/proposals/2026-07-13-weekly-default-fallback.md` | 待用户重跑 (npx vitest run tests/unit/lib/parser-weekly.test.ts) | 否 (L2 内部行为变更, WeeklyInsight / GenerateWeeklyOptions 接口/签名/字段不变) |
+| 2026-07-13 | Claude Opus 4.8 (follow-up) | v1.1.1 fallback 修后用户实测仍 0 条, 排查发现真根因是 M4 `getIntelItemsInRange` bound 字符串比较 bug (date-only 范围漏掉 full ISO fetched_at, lex 严格小于 bound end). 决策 A 方案: M4 storage-cache 加 `isDateOnly` helper + date-only end 追加 `\uFFFF` 后缀 (lex > 任何 'T...' 分支). +3 case (`storage-cache.test.ts`: full ISO 命中 / 跨日边界 / full ISO 回归保护). 本 M3b handoff §4.8 补充"实际根因是 M4 bound, fallback 仍是必要兜底" — fallback 解决 window mismatch UX, M4 修复解决数据查询 bug, 两者正交. | 2026-07-13 12:06 用户实测: 12 items 入 cache 但 weekly 0 条; bound 字符串 lex 比较 bug; 决策文档 `docs/proposals/2026-07-13-storage-cache-bound-fix.md` | 待用户重跑 (npx vitest run tests/unit/lib/storage-cache.test.ts) | 否 (L2 内部行为修复, `getIntelItemsInRange` 签名/返回类型不变) |
 
 ## 7. 待办
 
 - [ ] M4 实施时: 实装 `getCachedWeeklyInsight` + `cacheWeeklyInsight` (走 §10.11) — IndexedDB / LocalStorage 二选一
-- [ ] M4 实施时: `loadItemsForWeek` 接 M4 `getIntelItemsInRange(weekStart, weekEnd)` (走 §10.11)
+- [ ] M4 实施时: `loadItemsForWeek` 接 M4 `getIntelItemsInRange(weekStart, weekEnd)` (走 §10.11) — **已实装 2026-07-06, 改 v1.1.1 沿用**
 - [ ] M6 (UI: Weekly) 实施时: 集成本模块,验证 traceId 串联 + markdown 渲染
 - [ ] v2: `crypto.randomUUID()` 浏览器兼容兜底 (M0 happy-dom 已支持,真浏览器全支持, 等真报错再补)
 - [ ] v2: 加 `onError` 回调让 M6 UI 可选降级
 - [ ] v2: 加配置 `minItemsForWeekly` 让用户可调空输入阈值
 - [ ] v2: 走 §10.11 把 M1d 内部 const 统一 export (WEEKLY_PROMPT 也加 export),M3b re-export 占位
 - [ ] v2: research 模块加 `generateResearchInsight` 包装 M3 `summarize` (本 M3b spec §1 偏离的"修复"路径)
+- [ ] v2: 暴露 `usedFallback` 字段到 WeeklyInsight (供 UI 提示"上周数据"标签)
 - [ ] v3: 标题相似度聚类 (M3 parser 升级后再考虑)
 
 ---
@@ -195,12 +215,12 @@ export async function getOrGenerateWeeklyInsight(
 
 ```
 ✅ §2 对外接口 与代码 export 一致 (6 个 export: WeeklyInsight / GenerateWeeklyOptions / weeklyCacheKey / getCachedWeeklyInsight / cacheWeeklyInsight / generateWeeklyInsight / getOrGenerateWeeklyInsight)
-✅ §3 实现摘要 概述所有关键技术决策 (包装 M1d / cache stub 策略 / getLastWeekRange / Top 5 排序 / 失败不静默)
-✅ §4 已知坑 列 7 大类 (spec 偏离 / M1d 1 行 / 失败兜底 / vitest / cache stub / loadItemsForWeek stub / 空输入 warn)
+✅ §3 实现摘要 概述所有关键技术决策 (包装 M1d / cache stub 策略 / getCurrentWeekRange / getLastWeekRange / pickWeekRangeWithFallback / Top 5 排序 / 失败不静默)
+✅ §4 已知坑 列 8 大类 (spec 偏离 / M1d 1 行 / 失败兜底 / vitest / cache stub / loadItemsForWeek stub / 空输入 warn / v1.1.1 fallback 决策)
 ✅ §5 调试入口 路径齐全 (URL ?debug=* / 1 个测试文件 / 集成验证占位)
-✅ §6 AI 修改记录 1 行 (本次完成)
-✅ §7 待办 9 条 (含 M4/M6/v2/v3 路线)
-✅ 14 个单测目标 ≥ 85% 覆盖, 含主流程 10 + cache 2 + helper 1 + cache stub 直接调用 2
+✅ §6 AI 修改记录 2 行 (本次完成 v1.1.1 + 之前 v1.0.1)
+✅ §7 待办 10 条 (含 M4/M6/v2/v3 路线)
+✅ 18 个单测目标 ≥ 85% 覆盖, 含主流程 10 + cache 2 + helper 1 + cache stub 直接调用 2 + fallback 3
 ```
 
 ## 待用户执行 (per ai-workflow §4.1 Bash 自约束)
@@ -210,7 +230,7 @@ export async function getOrGenerateWeeklyInsight(
 ```bash
 cd G:\ai-hub-project\ai-hub
 
-# 1) 跑 M3b 测试
+# 1) 跑 M3b 测试 (v1.1.1 = 18 case, 含 fallback 3 case)
 npx vitest run tests/unit/lib/parser-weekly.test.ts
 
 # 2) 跑全套 (确保没破坏 M0/M1/M2a/b/c/M3)
@@ -227,10 +247,11 @@ npm run typecheck
 
 ---
 
-> **本模块版本**: v1.0 (2026-07-06)
+> **本模块版本**: v1.1 (2026-07-06) → v1.1.1 (2026-07-13 fallback)
 >
 > **M3 序列完成**: M3 + M3b — parser 全部到位
 >
 > **下一步**: M3b done 后,可开 M4 (storage, 优先接入 M3b cache stub + M3 classify 兜底) 或 M5 (UI: Intel) 或 M6 (UI: Weekly)
 >
 > **关联**: PRD v1.4 §4.4 · §10.5 调试/trace · §10.11 接口变更协议
+> **本次决策**: `docs/proposals/2026-07-13-weekly-default-fallback.md`

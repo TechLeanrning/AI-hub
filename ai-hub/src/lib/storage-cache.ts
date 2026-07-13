@@ -55,8 +55,14 @@ export async function setCachedIntel(
 
 /**
  * 按日期范围查 (by-date 索引)
- * @param start - ISO 8601 (e.g. '2026-06-29')
- * @param end - ISO 8601 (e.g. '2026-07-05')
+ *
+ * v1.1.1 修 (per proposal 2026-07-13-storage-cache-bound-fix):
+ *   - `end` 是 date-only 格式 (e.g. '2026-07-13') 时, 追加 '\uFFFF' 后缀
+ *     → IDB 字符串 lex: '2026-07-13\uFFFF' > '2026-07-13T08:05:53.069Z' (任何 full ISO)
+ *   - 修 date-only 范围漏掉 full ISO fetched_at 的 bug (M3b parser-weekly 之前 0 条)
+ *   - full ISO 端点 (intel.store 7d~now) 行为不变 (检测不命中, 走原路径)
+ * @param start - ISO 8601 date (e.g. '2026-06-29') 或 full ISO (e.g. '2026-06-29T00:00:00.000Z')
+ * @param end - ISO 8601 date (e.g. '2026-07-05') 或 full ISO
  */
 export async function getIntelItemsInRange(
   start: string,
@@ -64,9 +70,20 @@ export async function getIntelItemsInRange(
 ): Promise<IntelItem[]> {
   return safeCall('M4-cache', 'getIntelItemsInRange', async () => {
     const db = await openDB()
-    const range = IDBKeyRange.bound(start, end)
+    // v1.1.1 修: date-only end (len 10, no 'T') 追加 '\uFFFF' 兼容 full ISO fetched_at
+    //   lex: '2026-07-13\uFFFF' (0xFFFF) > '2026-07-13T08:05:53.069Z' (0x54 at pos 10) → 包含
+    const range = IDBKeyRange.bound(start, isDateOnly(end) ? end + '\uFFFF' : end)
     return await db.getAllFromIndex('intel', 'by-date', range)
   }, [])
+}
+
+/**
+ * 检测字符串是否是 date-only ISO (YYYY-MM-DD, 长度 10)
+ * v1.1.1 加 (per proposal 2026-07-13-storage-cache-bound-fix)
+ * @internal
+ */
+function isDateOnly(s: string): boolean {
+  return /^\d{4}-\d{2}-\d{2}$/.test(s)
 }
 
 /**

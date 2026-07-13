@@ -3,10 +3,10 @@ module: M2a
 name: 直接抓取数据源 (Hacker News / GitHub / arXiv / 官方博客)
 status: done
 completed_at: 2026-07-06
-version: 1.0.0
-ai_modified_count: 3
-last_ai_modified_at: 2026-07-08
-last_modified_by: Claude Opus 4.8
+version: 1.1.0
+ai_modified_count: 4
+last_ai_modified_at: 2026-07-10
+last_modified_by: Claude Sonnet 4.6
 ---
 
 # 模块交接: M2a-sources-direct (直接抓取数据源)
@@ -143,6 +143,7 @@ export function parseGenericRSS(xml: string): RssItem[]
 | 2026-07-06 | Claude Opus 4.8 | 修 CDATA 残尾: happy-dom 解析 `<![CDATA[<p>Hello <b>world</b></p>]]>` 后, description 文本残留 `]]>` 尾巴。`parseArxivRSS` 与博客 `rssItemToRawItem` 的 HTML strip regex 前先 strip `<![CDATA[` / `]]>` 边界 | npm test 还剩 1 个 fail (description 测试): expected "Hello world" received "Hello world]]>" | npm test | 否 (内部修复) |
 | 2026-07-08 | Claude Opus 4.8 | 1) Mistral RSS 路径 `https://mistral.ai/news/rss/` → `https://mistral.ai/rss.xml` (curl 验证 200 + 真 RSS 2.0); 2) Anthropic 源从 5 源数组移除 (其 RSS 全部下线: `news/rss.xml`/`feed.xml` 等 8 条路径均 404, Next.js 站点无 RSS 自发现); 3) `vite.config.ts` 同步移除 `/api/blogs/anthropic` proxy; 4) HN 关键词加 `RAG` / `MCP` / `LLM agent` 真实高频词, 移除 `diffusion` (太宽), 加 `points>10` 过滤低分冷门帖 | 跟踪日志 (ai-hub-logs-2026-07-08) 发现 mistral + anthropic 仍 404; HN count=0 关键词过滤过严; 4 源 (openai/google-ai/deepmind/mistral) 仍覆盖主流 LLM 厂商 | 单测 14/14 (blog) + 14/14 (hn) + 11/11 (github) + 15/15 (arxiv) 全绿; 待 dev 端到端验证 mistral 真的能拉到数据 | 否 (L1 内部修复, RSS URL 数组长度 5→4 + HN 关键词调整; 数据契约 / LLMProvider / ROUTE_TABLE 都不变) |
 | 2026-07-08 | Claude Opus 4.8 | 1) `sources-hn.ts:64` numericFilters 移除 `,points>10` (HN Algolia 索引仅开 created_at_i, 实测 `points>10`/`num_comments>10` 触发 400); 2) `vite.config.ts:42` mistral rewrite `/news/rss/` → `/rss.xml` (Part D 漏改同步, dev proxy 一直 404) | Part D 修复后日志仍报 HN 400 + mistral 404; py 模拟 curl 验证 query 拼装 OK 但 `points>10` 单独测 400; vite proxy rewrite 未跟 sources-blogs.ts 同步 | 待用户重跑 hn 单测 (line 116 断言不变, 应过) + dev 端到端验证 | 否 (L1 内部一致性修复, Part D 漏改的 bug 同步, 数据契约 / LLMProvider / ROUTE_TABLE 都不变) |
+| 2026-07-10 | Claude Sonnet 4.6 | **v1.1 Daily Pick 改造**: 4 个 SourceConfig 的 `maxItems` 常量统一 `30 → 8` (圣经 §B.4 大改): hn/github/arxiv/blogs 每源每轮 5-8 条, 4 源平分 2 条/源. 同步 `BLOG_FEEDS` perSource = ceil(8/4)=2 + `AI_TOPICS` perTopic = ceil(8/4)=2. 注释加 `v2.0: 圣经 Daily Pick 调整` 标注. 4 源 maxItems 总和从 120 → 32, 跟 M8 `consumeBatch(32)` 默认上限对齐. 单测无 hard-code "30" 断言, 只 mock fetch 返回值, 不影响测试. | 用户拍板 "Daily Brief → Today's Pick Top 1": 每源 5-8 条 + AI 全部打分 + 显示今日 Top 1; 根因 v1.0 consumeOne 每 fetch 只消费 1 条, HN/arXiv/blogs 入队但不被消费, FIFO 顺序导致 "只显示 GitHub". maxItems 改 8 是为了: 1) 4 源合计 32 条, M8 单次 consumeBatch 全消; 2) 配额成本可控 (200k/月 ≈ 10x 超火山方舟配额, 用户已接受); 3) Bible §B.4 1 条/天, AI 选 Top 1 不需要太多候选 | 待用户跑 vitest + dev 端到端 | 否 (L1 内部常量改, 数据契约 / LLMProvider / ROUTE_TABLE / types 都不变) |
 
 ## 7. 待办
 

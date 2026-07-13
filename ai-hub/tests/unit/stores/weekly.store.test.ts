@@ -85,6 +85,50 @@ describe('M8 weekly.store', () => {
       expect(loadingDuringLoad).toBe(true)
       expect(store.loading).toBe(false)
     })
+
+    // v1.1.1.2 修 (per bug 2026-07-13):
+    //   周一首次生成本周周报后, 重新进入 WeeklyView 看不到
+    //   根因: loadAll 只探 weekly:${monday}__${sunday}, 但 M3b fallback 本周 path 写 weekly:${monday}__${today}
+    //   修法: weekOffset=0 同时探 Monday-today key
+    it('本周 Monday-today key 命中 (v1.1.1.2 re-entry bug 修)', async () => {
+      // 复现 store weekOffset=0 的 ws/we/todayStr 计算逻辑
+      const now = new Date()
+      const dayOfWeek = now.getDay()
+      const mondayOffset = dayOfWeek === 0 ? -6 : 1 - dayOfWeek
+      const mondayRef = new Date(now.getTime() + mondayOffset * 24 * 60 * 60 * 1000)
+      const sundayRef = new Date(mondayRef.getTime() + 6 * 24 * 60 * 60 * 1000)
+      const ws = mondayRef.toISOString().slice(0, 10)
+      const we = sundayRef.toISOString().slice(0, 10)
+      const todayStr = now.toISOString().slice(0, 10)
+
+      // 模拟 M3b fallback 本周 path 写入 weekly:${ws}__${todayStr} (本周 Mon-Sat 动态 end)
+      const mondayToTodayInsight: WeeklyInsight = {
+        ...sampleInsight,
+        id: 'current-week-fallback',
+        weekStart: ws,
+        weekEnd: todayStr,
+        generated_at: '2026-07-13T08:06:06.000Z'
+      }
+      const probeCalls: string[] = []
+      mockGetMeta.mockImplementation(async (key: string) => {
+        probeCalls.push(key)
+        // 只在 Monday-today key 命中 (模拟 M3b 没写 Monday-Sunday)
+        if (key === `weekly:${ws}__${todayStr}`) return mondayToTodayInsight
+        return null
+      })
+
+      const store = useWeeklyStore()
+      await store.loadAll()
+
+      // 本周必探 Monday-Sunday (旧逻辑)
+      expect(probeCalls).toContain(`weekly:${ws}__${we}`)
+      // 本周必探 Monday-today (v1.1.1.2 修; Sunday 时 todayStr === we, 两者 key 重合, 跳过)
+      if (todayStr !== we) {
+        expect(probeCalls).toContain(`weekly:${ws}__${todayStr}`)
+      }
+      // insight 入 store (旧逻辑会丢失, 新逻辑命中)
+      expect(store.insights.some((i) => i.id === 'current-week-fallback')).toBe(true)
+    })
   })
 
   describe('generate', () => {

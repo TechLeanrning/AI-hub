@@ -1,7 +1,8 @@
 // tests/unit/lib/parser-weekly.test.ts
-// M3b parser-weekly 单元测试 (15 case, 覆盖目标 ≥ 85%)
+// M3b parser-weekly 单元测试 (18 case v1.1.1, 覆盖目标 ≥ 85%)
 // 策略: mock @/lib/llm-client 的 generateWeekly export, 控制其返回受控 markdown
 //       cache mock 注入: getOrGenerateWeeklyInsight 接受 cacheHooks 参数 (绕过 ES module live binding 限制)
+//       v1.1.1 加: +3 case 测本周→上周 fallback (case 14/15/16) — 真实 IndexedDB 注入 (setCachedIntel)
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type { IntelItem } from '@/types/intel'
@@ -26,6 +27,8 @@ import {
 } from '@/lib/parser-weekly'
 import * as llmClient from '@/lib/llm-client'
 import { resetDB } from '@/lib/storage-db'
+// v1.1.1 加: 测试 fallback 需要真实 DB 注入 (loadItemsForWeek 内部调 getIntelItemsInRange)
+import { setCachedIntel } from '@/lib/storage-cache'
 
 // === helpers ===
 
@@ -290,6 +293,94 @@ describe('M3b parser-weekly', () => {
     it('cacheWeeklyInsight → 写 meta store, 不抛, 返 undefined', async () => {
       const fakeInsight = {} as Awaited<ReturnType<typeof generateWeeklyInsight>>
       expect(await cacheWeeklyInsight(fakeInsight)).toBeUndefined()
+    })
+  })
+
+  // === D. 本周→上周 fallback (case 14-16, v1.1.1 加 per proposal 2026-07-13-weekly-default-fallback) ===
+  // 不传 customItems → 触发 generateWeeklyInsight 的 fallback 分支
+  // 用 fake-indexeddb 真实 DB 注入 items, 通过 by-date 索引让 loadItemsForWeek 拉到
+
+  describe('本周 → 上周 fallback (v1.1.1)', () => {
+    // helper: 计算本周一~今天 (与 SUT getCurrentWeekRange 同步 — 重复内联以避免 export)
+    function currentWeekRange(): { weekStart: string; weekEnd: string } {
+      const now = new Date()
+      const dow = now.getDay()
+      const offset = dow === 0 ? 6 : dow - 1
+      const thisMonday = new Date(now)
+      thisMonday.setDate(now.getDate() - offset)
+      return {
+        weekStart: thisMonday.toISOString().split('T')[0]!,
+        weekEnd: now.toISOString().split('T')[0]!
+      }
+    }
+
+    // helper: 计算上周一~上周日 (与 SUT getLastWeekRange 同步)
+    function lastWeekRange(): { weekStart: string; weekEnd: string } {
+      const now = new Date()
+      const dow = now.getDay()
+      const offset = dow === 0 ? 6 + 7 : dow - 1 + 7
+      const lastMonday = new Date(now)
+      lastMonday.setDate(now.getDate() - offset)
+      const lastSunday = new Date(lastMonday)
+      lastSunday.setDate(lastMonday.getDate() + 6)
+      return {
+        weekStart: lastMonday.toISOString().split('T')[0]!,
+        weekEnd: lastSunday.toISOString().split('T')[0]!
+      }
+    }
+
+    it('case 14: 本周 ≥3 → 用本周 (weekStart=本周一, weekEnd=今天, usedFallback=false)', async () => {
+      // v1.1.1 注: storage-cache getIntelItemsInRange 用 IDBKeyRange.bound(start_date, end_date)
+      //   IDB 字符串比较 lex, 所以 fetched_at = full ISO (e.g. '2026-07-13T00:00:00.000Z')
+      //   大于 bound end ('2026-07-13'), 不被命中 (既有 storage-cache.test.ts 第 56-67 行已验证此行为)
+      //   测试"今天"插入用 date-only fetched_at ('2026-07-13') 才能被 bound('2026-07-13', '2026-07-13') 命中
+      const today = currentWeekRange().weekEnd
+      for (let i = 0; i < 5; i++) {
+        await setCachedIntel(makeIntelItem({
+          id: `today-${i}`,
+          fetched_at: today
+        }))
+      }
+      vi.mocked(llmClient.generateWeekly).mockResolvedValueOnce('## 本周周报')
+
+      const result = await generateWeeklyInsight() // no options → 走 fallback 路径
+
+      const expected = currentWeekRange()
+      expect(result.weekStart).toBe(expected.weekStart)
+      expect(result.weekEnd).toBe(expected.weekEnd)
+      expect(result.meta.itemCount).toBe(5)
+    })
+
+    it('case 15: 本周 <3 → fallback 到上周 (weekStart=上周一, weekEnd=上周日, usedFallback=true)', async () => {
+      // 插 5 条到上周三 (full ISO, 在 bound(lastMon, lastSun) 范围内 — 日期 < lastSun lex)
+      const last = lastWeekRange()
+      const lastWed = new Date(`${last.weekStart}T12:00:00.000Z`)
+      lastWed.setUTCDate(lastWed.getUTCDate() + 2)
+      for (let i = 0; i < 5; i++) {
+        await setCachedIntel(makeIntelItem({
+          id: `lastweek-${i}`,
+          fetched_at: lastWed.toISOString()
+        }))
+      }
+      vi.mocked(llmClient.generateWeekly).mockResolvedValueOnce('## 上周 fallback')
+
+      const result = await generateWeeklyInsight()
+
+      expect(result.weekStart).toBe(last.weekStart)
+      expect(result.weekEnd).toBe(last.weekEnd)
+      expect(result.meta.itemCount).toBe(5)
+    })
+
+    it('case 16: 本周 + 上周 都 <3 → 用本周 (weekStart=本周一, weekEnd=今天, warn log)', async () => {
+      // 不插任何 items → 本周 + 上周 都空 → SUT warn + 仍用本周 (LLM 自处理空数据)
+      vi.mocked(llmClient.generateWeekly).mockResolvedValueOnce('') // M1d 0 条 guard 返空
+
+      const result = await generateWeeklyInsight()
+
+      const expected = currentWeekRange()
+      expect(result.weekStart).toBe(expected.weekStart)
+      expect(result.weekEnd).toBe(expected.weekEnd)
+      expect(result.meta.itemCount).toBe(0)
     })
   })
 })

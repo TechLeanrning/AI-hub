@@ -27,12 +27,19 @@ export const useWeeklyStore = defineStore('weekly', () => {
    * 加载最近 10 篇周报 (从 IndexedDB meta store 读)
    * 存储约定: 每次 generateWeeklyInsight 成功后, M3b cacheWeeklyInsight 写到 meta 'weekly:KEY'
    * 列表 = 扫描 meta store 所有 'weekly:*' key, 按 generated_at 倒序
+   *
+   * v1.1.1.2 修 (per bug 2026-07-13):
+   *   探本周 (weekOffset=0) 同时 probe `weekly:${thisMonday}__${today}` (Monday-to-today)
+   *   — M3b pickWeekRangeWithFallback 本周 path 写周一到今天 (动态 end), 不是周一到周日
+   *   — 不修这个 probe, 用户周一生成本周周报后, 重新进入 WeeklyView 看不到
+   *   — 用 Set<id> dedupe, 避免 Monday-Sunday + Monday-today 同 key 命中两次
    */
   async function loadAll(): Promise<void> {
     loading.value = true
     try {
       // v1 简化: M4 暂未提供 listMeta 接口, 先逐 key 试探 (最近 12 周 = 12 个 key)
       const candidates: WeeklyInsight[] = []
+      const seenIds = new Set<string>() // v1.1.1.2: dedupe 同 insight (Monday-Sunday vs Monday-today 同一份)
       const now = new Date()
       for (let weekOffset = 0; weekOffset < 12; weekOffset++) {
         const ref = new Date(now.getTime() - weekOffset * 7 * 24 * 60 * 60 * 1000)
@@ -44,8 +51,20 @@ export const useWeeklyStore = defineStore('weekly', () => {
         const ws = monday.toISOString().slice(0, 10)
         const we = sunday.toISOString().slice(0, 10)
         const meta = await getMeta(`weekly:${ws}__${we}`)
-        if (meta && typeof meta === 'object' && 'id' in meta) {
+        if (meta && typeof meta === 'object' && 'id' in meta && !seenIds.has((meta as WeeklyInsight).id)) {
           candidates.push(meta as WeeklyInsight)
+          seenIds.add((meta as WeeklyInsight).id)
+        }
+        // v1.1.1.2: 本周 (weekOffset=0) 同时探 Monday-today key (M3b fallback 本周 path)
+        if (weekOffset === 0) {
+          const todayStr = now.toISOString().slice(0, 10)
+          if (todayStr !== we) {
+            const todayMeta = await getMeta(`weekly:${ws}__${todayStr}`)
+            if (todayMeta && typeof todayMeta === 'object' && 'id' in todayMeta && !seenIds.has((todayMeta as WeeklyInsight).id)) {
+              candidates.push(todayMeta as WeeklyInsight)
+              seenIds.add((todayMeta as WeeklyInsight).id)
+            }
+          }
         }
       }
       // 按 generated_at 倒序

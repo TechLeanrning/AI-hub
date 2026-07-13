@@ -114,14 +114,19 @@ describe('M9 WeeklyDetailView', () => {
     expect(mocks.routerPush).toHaveBeenCalledWith('/weekly')
   })
 
-  it('返回按钮 → router.push /weekly', async () => {
+  // v1.1.1.2 修 (per bug 2026-07-13):
+  //   WeeklyDetail 的 sticky action bar 内嵌 ← 返回按钮, 原 emit('back') 但 WeeklyDetailView 没绑定
+  //   表现: 点内嵌按钮没反应 (用户能看到的"周报点击箭头返回没有用")
+  //   修法: WeeklyDetailView @back="goBack" 透传到 router.push('/weekly')
+  it('WeeklyDetail 内嵌 action-back 按钮 → router.push /weekly (@back 透传)', async () => {
     ;(mocks.insights as { value: WeeklyInsight[] }).value = [makeInsight('wi-123')]
     mocks.getById.mockReturnValueOnce(makeInsight('wi-123'))
 
     const w = mount(WeeklyDetailView)
     await flushPromises()
 
-    await w.find('[data-test="back-button"]').trigger('click')
+    // data-test="action-back" 是 WeeklyDetail sticky action bar 内的 ← 返回按钮 (与外层 back-button 区分)
+    await w.find('[data-test="action-back"]').trigger('click')
     expect(mocks.routerPush).toHaveBeenCalledWith('/weekly')
   })
 })

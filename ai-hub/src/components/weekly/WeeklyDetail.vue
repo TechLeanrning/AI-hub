@@ -295,7 +295,7 @@ function onTopItemClick(item: IntelItem) {
       <button
         type="button"
         class="rounded-full px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-700"
-        data-test="back-button"
+        data-test="action-back"
         @click="emit('back')"
       >
         ← 返回

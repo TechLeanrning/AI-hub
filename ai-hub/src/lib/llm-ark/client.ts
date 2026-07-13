@@ -12,7 +12,7 @@ import { ArkError, ARK_DEFAULTS, type ArkOptions } from './adapters/types'
 import { buildArkRequest } from './adapters/request'
 import { parseArkResponse } from './adapters/response'
 import { mapArkHttpError, mapArkNetworkError, mapArkTimeoutError } from './adapters/errors'
-import { searchWithArk, type ArkSearchInvoker } from './adapters/search'
+import { searchWithArk, buildArkSearchBody, type ArkSearchInvoker } from './adapters/search'
 
 const log = createLogger('M1a')
 
@@ -161,21 +161,7 @@ export function createArkSearchImpl(options: ArkOptions, envKey: string | undefi
       ? `/api/ark/search${ARK_DEFAULTS.searchPath}`
       : `${ARK_DEFAULTS.searchHost}${ARK_DEFAULTS.searchPath}`
 
-    const body = JSON.stringify({
-      Query: query,
-      SearchType: 'web',
-      Count: count,
-      Filter: {
-        NeedContent: true,
-        NeedUrl: true,
-        Sites: '',
-        BlockHosts: '',
-        AuthInfoLevel: 0
-      },
-      NeedSummary: true,
-      TimeRange: '',
-      QueryControl: { QueryRewrite: false }
-    })
+    const body = JSON.stringify(buildArkSearchBody(query, count))
 
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), timeoutMs)

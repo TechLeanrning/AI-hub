@@ -66,6 +66,63 @@ describe('M4 storage-cache', () => {
     expect(items.map((i) => i.id).sort()).toEqual(['a', 'b'])
   })
 
+  // v1.1.1 加 (per proposal 2026-07-13-storage-cache-bound-fix):
+  //   date-only 范围要兼容 full ISO fetched_at (M3 写 fetch_at = new Date().toISOString())
+  //   修前: 0 条 (lex: '2026-07-13' < '2026-07-13T...' → end 排除 full ISO)
+  //   修后: 全命中 (end + '\uFFFF' 包容所有 '2026-07-13T...' 分支)
+  it('getIntelItemsInRange 兼容 full ISO fetched_at (date-only 范围, v1.1.1)', async () => {
+    const a = makeIntelItem({ id: 'iso-1', fetched_at: '2026-07-13T08:05:53.069Z' })
+    const b = makeIntelItem({ id: 'iso-2', fetched_at: '2026-07-13T00:00:00.001Z' })
+    const c = makeIntelItem({ id: 'iso-3', fetched_at: '2026-07-13T23:59:59.999Z' })
+    // 范围外的 (前一天) 应当被排除
+    const d = makeIntelItem({ id: 'iso-4', fetched_at: '2026-07-12T23:59:59.999Z' })
+    // 范围外的 (后一天) 应当被排除
+    const e = makeIntelItem({ id: 'iso-5', fetched_at: '2026-07-14T00:00:00.000Z' })
+    await setCachedIntel(a)
+    await setCachedIntel(b)
+    await setCachedIntel(c)
+    await setCachedIntel(d)
+    await setCachedIntel(e)
+
+    // date-only 范围 (M3b parser-weekly 实际传参格式)
+    const items = await getIntelItemsInRange('2026-07-13', '2026-07-13')
+    expect(items.map((i) => i.id).sort()).toEqual(['iso-1', 'iso-2', 'iso-3'])
+  })
+
+  it('getIntelItemsInRange date-only 范围 跨日边界 (v1.1.1)', async () => {
+    // 跨日 date-only 范围 (M3b 本周一~今天, weekStart != today 时)
+    const mon = makeIntelItem({ id: 'mon', fetched_at: '2026-07-13T00:00:00.001Z' })
+    const wed = makeIntelItem({ id: 'wed', fetched_at: '2026-07-15T12:00:00.000Z' })
+    const fri = makeIntelItem({ id: 'fri', fetched_at: '2026-07-17T18:30:00.000Z' })
+    const beforeMon = makeIntelItem({ id: 'before', fetched_at: '2026-07-12T23:59:59.999Z' })
+    const afterFri = makeIntelItem({ id: 'after', fetched_at: '2026-07-18T00:00:00.000Z' })
+    await setCachedIntel(mon)
+    await setCachedIntel(wed)
+    await setCachedIntel(fri)
+    await setCachedIntel(beforeMon)
+    await setCachedIntel(afterFri)
+
+    const items = await getIntelItemsInRange('2026-07-13', '2026-07-17')
+    expect(items.map((i) => i.id).sort()).toEqual(['fri', 'mon', 'wed'])
+  })
+
+  it('getIntelItemsInRange full ISO 端点 行为不变 (回归保护, v1.1.1)', async () => {
+    // intel.store 传 full ISO 端点 (now-7d.toISOString() ~ now.toISOString())
+    // 行为应该不变 — isDateOnly 检测不命中, 走原 lex bound
+    const a = makeIntelItem({ id: 'a', fetched_at: '2026-07-06T08:06:05.000Z' })
+    const b = makeIntelItem({ id: 'b', fetched_at: '2026-07-10T12:00:00.000Z' })
+    const c = makeIntelItem({ id: 'c', fetched_at: '2026-07-13T08:06:04.999Z' }) // 边界前 1ms
+    const d = makeIntelItem({ id: 'd', fetched_at: '2026-07-13T08:06:06.000Z' }) // 边界后 1s
+    await setCachedIntel(a)
+    await setCachedIntel(b)
+    await setCachedIntel(c)
+    await setCachedIntel(d)
+
+    const items = await getIntelItemsInRange('2026-07-06T08:06:05.000Z', '2026-07-13T08:06:05.000Z')
+    // full ISO 端点 lex 严格, c (1ms 前) + a + b 命中, d (1s 后) 排除
+    expect(items.map((i) => i.id).sort()).toEqual(['a', 'b', 'c'])
+  })
+
   it('getIntelItemsByCategory 按 by-category 索引查', async () => {
     const a = makeIntelItem({ id: 'a', category: 'L0' })
     const b = makeIntelItem({ id: 'b', category: 'L0' })
