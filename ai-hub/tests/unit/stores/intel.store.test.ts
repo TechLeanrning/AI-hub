@@ -236,18 +236,26 @@ describe('M8 intel.store', () => {
   })
 
   describe('classifyPending', () => {
-    it('连续消费 5 条, 直到队列空', async () => {
-      // 第一次返 1 条, 之后返空
-      mocks.getNextQueued
-        .mockResolvedValueOnce([{ id: 'q-1', raw: sampleRaw }])
-        .mockResolvedValueOnce([{ id: 'q-2', raw: sampleRaw }])
-        .mockResolvedValueOnce([])
+    it('v1.1 改: 一次 consumeBatch(limit) 拉最多 limit 条 (不再循环 consumeOne)', async () => {
+      // 新行为: getNextQueued(5) 单次返 2 条, 不再循环到队列空
+      mocks.getNextQueued.mockResolvedValueOnce([
+        { id: 'q-1', raw: sampleRaw },
+        { id: 'q-2', raw: sampleRaw }
+      ])
+      // classify 对 2 条输入返 2 条 intel (默认 mock 只返 1 条, 这里覆盖)
+      mocks.classify.mockResolvedValueOnce({
+        intelItems: [sampleIntel, { ...sampleIntel, id: 'intel-2' }],
+        failed: []
+      })
 
       const store = useIntelStore()
       const count = await store.classifyPending(5)
 
       expect(count).toBe(2)
       expect(mocks.markDone).toHaveBeenCalledTimes(2)
+      // 只调一次 getNextQueued (v1.0 是 5 次循环)
+      expect(mocks.getNextQueued).toHaveBeenCalledTimes(1)
+      expect(mocks.getNextQueued).toHaveBeenCalledWith(5)
     })
   })
 

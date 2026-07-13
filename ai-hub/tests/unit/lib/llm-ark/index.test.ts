@@ -3,12 +3,12 @@ import { createArkProvider, arkProvider, ArkError } from '@/lib/llm-ark'
 import type { LLMProvider } from '@/types/llm'
 
 describe('llm-ark/index 模块形态', () => {
-  it('arkProvider 是合法 LLMProvider (name=ark, 含 chat, 无 search)', () => {
+  it('arkProvider 是合法 LLMProvider (name=ark, 含 chat + search)', () => {
     expect(arkProvider).toBeDefined()
     expect(arkProvider.name).toBe('ark')
     expect(typeof arkProvider.chat).toBe('function')
-    // M1a 不实现 search (Ark 不支持原生联网, 走 Minimax; 故 module-spec §6 不强制)
-    expect(arkProvider.search).toBeUndefined()
+    // v1.1.1: 豆包 web search 端点共用 ark apiKey, 始终有 search 方法
+    expect(typeof arkProvider.search).toBe('function')
   })
 
   it('createArkProvider 不传参 → 仍返回 LLMProvider (不抛)', () => {
@@ -23,6 +23,8 @@ describe('llm-ark/index 模块形态', () => {
       apiKey: 'k'
     })
     expect(p.name).toBe('ark')
+    // search 仍是方法 (与 chat 同 apiKey, 无 botId 之类额外配置)
+    expect(typeof p.search).toBe('function')
   })
 
   it('ArkError 可独立导入 (公开错误类型)', () => {

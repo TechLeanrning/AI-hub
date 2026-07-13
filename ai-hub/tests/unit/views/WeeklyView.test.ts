@@ -14,7 +14,8 @@ const mocks = vi.hoisted(() => ({
   loadAll: vi.fn(),
   generate: vi.fn(),
   getById: vi.fn(),
-  getOrGenerate: vi.fn()
+  getOrGenerate: vi.fn(),
+  routerPush: vi.fn()
 }))
 
 vi.mock('@/composables/useWeekly', () => ({
@@ -30,6 +31,12 @@ vi.mock('@/composables/useWeekly', () => ({
     getById: mocks.getById,
     getOrGenerate: mocks.getOrGenerate
   })
+}))
+
+// v1.1.1 加: router mock (WeeklyView.onOpen 调 router.push, 不再是 no-op stub)
+vi.mock('vue-router', () => ({
+  useRouter: () => ({ push: mocks.routerPush }),
+  useRoute: () => ({ params: {} })
 }))
 
 mocks.insights = ref<WeeklyInsight[]>([])
@@ -98,11 +105,11 @@ describe('M7 WeeklyView', () => {
     expect(cards).toHaveLength(1)
   })
 
-  it('WeeklyList open 事件 → 不抛错 (M9 才实装路由)', async () => {
+  it('WeeklyList open 事件 → router.push 到 /weekly/:id (v1.1.1 改: 之前是 no-op stub)', async () => {
     const w = mount(WeeklyView)
     const inner = w.find('[data-test="weekly-list"]')
     const weeklyList = inner.findComponent({ name: 'WeeklyList' })
-    await weeklyList.vm.$emit('open', 'wi-1')
-    expect(true).toBe(true)
+    await weeklyList.vm.$emit('open', 'wi-123')
+    expect(mocks.routerPush).toHaveBeenCalledWith({ name: 'weekly-detail', params: { id: 'wi-123' } })
   })
 })

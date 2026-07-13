@@ -25,6 +25,7 @@ import {
   cacheWeeklyInsight
 } from '@/lib/parser-weekly'
 import * as llmClient from '@/lib/llm-client'
+import { resetDB } from '@/lib/storage-db'
 
 // === helpers ===
 
@@ -50,8 +51,10 @@ function makeIntelItem(over: Partial<IntelItem> = {}): IntelItem {
   }
 }
 
-beforeEach(() => {
+beforeEach(async () => {
   vi.mocked(llmClient.generateWeekly).mockReset()
+  // v1.1.1 加: 每个 case 前重置 fake-indexeddb (之前 generateWeeklyInsight 内部写缓存, 跨 case 污染 meta store)
+  await resetDB()
 })
 
 // === A. generateWeeklyInsight 主体 (case 1-10) ===
@@ -219,21 +222,29 @@ describe('M3b parser-weekly', () => {
   // 解法: getOrGenerateWeeklyInsight 接受 cacheHooks 参数, 测试直接传 mock 函数
 
   describe('getOrGenerateWeeklyInsight + cache', () => {
-    it('case 11: cache miss → cacheHooks.get 返 null → 走 generate + cacheHooks.set no-op → 返新 WeeklyInsight', async () => {
+    it('case 11: cache miss → cacheHooks.get 返 null → 走 generate + 内部写缓存 → 返新 WeeklyInsight', async () => {
+      // v1.1.1 改: generateWeeklyInsight 内部已调 cacheWeeklyInsight 写 meta store (修复 store.loadAll 空问题)
+      //   这里不再通过 cacheHooks.set 验证, 而是验 cache 真的被写入 (第二次调用返相同结果)
+      //   用 2026-01-01 范围避开后续 cache helper test (用 2026-06-29) 的污染
       const getCache = vi.fn().mockResolvedValueOnce(null)
-      const setCache = vi.fn().mockResolvedValueOnce(undefined)
       vi.mocked(llmClient.generateWeekly).mockResolvedValueOnce('## 新生成')
 
       const result = await getOrGenerateWeeklyInsight(
-        '2026-06-29',
-        '2026-07-05',
+        '2026-01-01',
+        '2026-01-07',
         { customItems: [makeIntelItem()] },
-        { get: getCache, set: setCache }
+        { get: getCache }
       )
 
-      expect(getCache).toHaveBeenCalledWith('2026-06-29', '2026-07-05')
+      expect(getCache).toHaveBeenCalledWith('2026-01-01', '2026-01-07')
       expect(llmClient.generateWeekly).toHaveBeenCalledTimes(1)
-      expect(setCache).toHaveBeenCalledTimes(1)
+      // 真实 cacheWeeklyInsight 内部 → setMeta 写 fake-indexeddb; 二次 getCache (用真 get) 应能命中
+      const hit = await getOrGenerateWeeklyInsight(
+        '2026-01-01',
+        '2026-01-07',
+        { customItems: [makeIntelItem()] }
+      )
+      expect(hit.markdown).toBe('## 新生成')
       expect(result.markdown).toBe('## 新生成')
     })
 
@@ -248,18 +259,16 @@ describe('M3b parser-weekly', () => {
         traceId: 'tr-cached'
       }
       const getCache = vi.fn().mockResolvedValueOnce(cached)
-      const setCache = vi.fn().mockResolvedValueOnce(undefined)
 
       const result = await getOrGenerateWeeklyInsight(
         '2026-06-29',
         '2026-07-05',
         { customItems: [makeIntelItem()] },
-        { get: getCache, set: setCache }
+        { get: getCache }
       )
 
       expect(getCache).toHaveBeenCalledWith('2026-06-29', '2026-07-05')
       expect(llmClient.generateWeekly).not.toHaveBeenCalled()
-      expect(setCache).not.toHaveBeenCalled()
       expect(result).toEqual(cached)
     })
   })

@@ -2,14 +2,16 @@
 // M6 周报业务封装: 包装 weekly.store, 透传所有方法
 // PRD §4.4 + M6-ui-weekly §4.4
 
-import { computed } from 'vue'
+import { computed, type ComputedRef } from 'vue'
 import type { WeeklyInsight } from '@/types/intel'
 import { useWeeklyStore } from '@/stores/weekly.store'
 
 export interface UseWeeklyReturn {
-  insights: ReturnType<typeof computed<WeeklyInsight[]>>
-  current: ReturnType<typeof computed<WeeklyInsight | null>>
-  loading: ReturnType<typeof computed<boolean>>
+  // v1.1.1 改: 之前用 ReturnType<typeof computed<T>> 推导出 WritableComputedRef, 但实际返 ComputedRef (只读)
+  //   直接用 ComputedRef<T> 显式标注, 避免 TS2741
+  insights: ComputedRef<WeeklyInsight[]>
+  current: ComputedRef<WeeklyInsight | null>
+  loading: ComputedRef<boolean>
   loadAll: () => Promise<void>
   generate: () => Promise<WeeklyInsight>
   getById: (id: string) => WeeklyInsight | null

@@ -73,10 +73,10 @@ describe('ROUTE_TABLE_PUBLIC', () => {
     }
   })
 
-  it('路由策略符合 PRD §7.1 (量大走 Minimax, 质高留 Ark)', () => {
+  it('路由策略符合 PRD §7.1 (量大走 Minimax, 质高留 Ark; v1.1.1 weekly 改走 Minimax 因为 ArkCli 浏览器不可用)', () => {
     expect(ROUTE_TABLE_PUBLIC.summary.provider).toBe('minimax')
     expect(ROUTE_TABLE_PUBLIC.score.provider).toBe('ark')
-    expect(ROUTE_TABLE_PUBLIC.weekly.provider).toBe('ark')
+    expect(ROUTE_TABLE_PUBLIC.weekly.provider).toBe('minimax')
     expect(ROUTE_TABLE_PUBLIC.code.provider).toBe('minimax')
     expect(ROUTE_TABLE_PUBLIC.search.provider).toBe('minimax')
     expect(ROUTE_TABLE_PUBLIC.fallback.provider).toBe('ark')
@@ -98,10 +98,10 @@ describe('pickRoute', () => {
     expect(d.model).toBe('glm-5.2')
   })
 
-  it('weekly → ark:glm-5.2 (v1.5 升级)', () => {
+  it('weekly → minimax:MiniMax-M3 (v1.1.1 改: ArkCli 浏览器不可用, 走 Minimax + search 联网补 context)', () => {
     const d = pickRoute('weekly')
-    expect(d.provider).toBe('ark')
-    expect(d.model).toBe('glm-5.2')
+    expect(d.provider).toBe('minimax')
+    expect(d.model).toBe('MiniMax-M3')
   })
 
   it('code → minimax:MiniMax-M3 (v1.5 升级)', () => {
@@ -182,11 +182,11 @@ describe('UnifiedLLM.chat', () => {
     expect(spy.chatCalls[0]!.model).toBe('glm-5.2')
   })
 
-  it('weekly 路由到 ark provider', async () => {
-    const spy = createSpyProvider('ark')
-    const u = new UnifiedLLM(spy, undefined)
+  it('weekly 路由到 minimax provider (v1.1.1 改)', async () => {
+    const spy = createSpyProvider('minimax')
+    const u = new UnifiedLLM(undefined, spy)
     await u.chat('weekly', { system: 'sys', messages: [{ role: 'user', content: 'x' }] })
-    expect(spy.chatCalls[0]!.model).toBe('glm-5.2')
+    expect(spy.chatCalls[0]!.model).toBe('MiniMax-M3')
   })
 
   it('code 路由到 minimax provider', async () => {
@@ -243,6 +243,19 @@ describe('UnifiedLLM.chat', () => {
     expect(res).toBeDefined()
     expect(spy.chatCalls).toHaveLength(1)
   })
+
+  it('v1.1.1 改: req.timeoutMs 从 UnifiedLLM.chat 透传到 provider.chat (周报大 prompt 走 90s)', async () => {
+    const spy = createSpyProvider('minimax')
+    const u = new UnifiedLLM(undefined, spy)
+    await u.chat('weekly', {
+      system: 'sys',
+      messages: [{ role: 'user', content: 'x' }],
+      timeoutMs: 90000
+    })
+    expect(spy.chatCalls).toHaveLength(1)
+    expect(spy.chatCalls[0]!.req.timeoutMs).toBe(90000)
+    expect(spy.chatCalls[0]!.model).toBe('MiniMax-M3')
+  })
 })
 
 describe('UnifiedLLM.search', () => {
@@ -281,14 +294,14 @@ describe('UnifiedLLM.getUsageStats', () => {
     expect(u.getUsageStats()).toEqual({ ark: 0, minimax: 0 })
   })
 
-  it('chat() 累加对应 provider 计数', async () => {
+  it('chat() 累加对应 provider 计数 (v1.1.1: weekly 改 minimax)', async () => {
     const arkSpy = createSpyProvider('ark')
     const mmSpy = createSpyProvider('minimax')
     const u = new UnifiedLLM(arkSpy, mmSpy)
     await u.chat('score', { system: 's', messages: [{ role: 'user', content: 'x' }] })
     await u.chat('weekly', { system: 's', messages: [{ role: 'user', content: 'x' }] })
     await u.chat('summary', { system: 's', messages: [{ role: 'user', content: 'x' }] })
-    expect(u.getUsageStats()).toEqual({ ark: 2, minimax: 1 })
+    expect(u.getUsageStats()).toEqual({ ark: 1, minimax: 2 })
   })
 
   it('search() 累加 minimax 计数', async () => {

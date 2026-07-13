@@ -173,3 +173,131 @@ describe('llm-ark/client 集成', () => {
     expect(logs.some((l) => l.level === 'warn')).toBe(true)
   })
 })
+
+// === v1.1.1: createArkSearchImpl (豆包 web_search 端点) ===
+
+describe('llm-ark/client search (豆包 web_search)', () => {
+  beforeEach(() => {
+    localStorage.clear()
+  })
+
+  it('始终有 search 方法 (无需 botId, 共用 ark apiKey)', () => {
+    const p = createArkProvider({ apiKey: 'k', baseUrl: 'https://x' })
+    expect(typeof p.search).toBe('function')
+  })
+
+  it('POST /search_api/web_search 带 Bearer auth + Query/SearchType/Count body', async () => {
+    const fetchImpl = vi.fn(async () =>
+      jsonResponse({
+        results: [
+          { title: 'r1', url: 'https://r1.com', content: 's1' }
+        ]
+      }, { status: 200 })
+    )
+    const p = createArkProvider({
+      apiKey: 'k',
+      baseUrl: 'https://x',
+      fetchImpl,
+      timeoutMs: 500
+    })
+    expect(typeof p.search).toBe('function')
+    const res = await p.search!({ query: 'GPT-5', maxResults: 5 })
+    expect(res).toHaveLength(1)
+    expect(res[0]).toEqual({ title: 'r1', url: 'https://r1.com', snippet: 's1' })
+
+    const call = fetchImpl.mock.calls[0]
+    expect(call[0]).toContain('/search_api/web_search')
+    const init = call[1] as RequestInit
+    expect(init.method).toBe('POST')
+    expect((init.headers as Record<string, string>)['Authorization']).toBe('Bearer k')
+    expect((init.headers as Record<string, string>)['Content-Type']).toBe('application/json')
+    const body = JSON.parse(init.body as string)
+    expect(body['Query']).toBe('GPT-5')
+    expect(body['SearchType']).toBe('web')
+    expect(body['Count']).toBe(10)  // 默认 10
+    expect(body['Filter']['NeedContent']).toBe(true)
+    expect(body['Filter']['NeedUrl']).toBe(true)
+    expect(body['NeedSummary']).toBe(true)
+    expect(body['QueryControl']['QueryRewrite']).toBe(false)
+  })
+
+  it('dev 模式 → URL 走 vite proxy /api/ark/search/...', async () => {
+    const fetchImpl = vi.fn(async () =>
+      jsonResponse({ results: [] }, { status: 200 })
+    )
+    const p = createArkProvider({
+      apiKey: 'k',
+      baseUrl: '/api/ark/api/plan/v3',  // dev 路径
+      fetchImpl
+    })
+    await p.search!({ query: 'q' })
+    const call = fetchImpl.mock.calls[0]
+    expect(call[0]).toBe('/api/ark/search/search_api/web_search')
+  })
+
+  it('prod 模式 → URL 直连 open.feedcoopapi.com', async () => {
+    const fetchImpl = vi.fn(async () =>
+      jsonResponse({ results: [] }, { status: 200 })
+    )
+    const p = createArkProvider({
+      apiKey: 'k',
+      baseUrl: 'https://ark.cn-beijing.volces.com/api/plan/v3',  // prod
+      fetchImpl
+    })
+    await p.search!({ query: 'q' })
+    const call = fetchImpl.mock.calls[0]
+    expect(call[0]).toBe('https://open.feedcoopapi.com/search_api/web_search')
+  })
+
+  it('search invoker 抛 AUTH (缺 apiKey) → search 返回 [] (兜底契约)', async () => {
+    const p = createArkProvider({
+      apiKey: '',
+      baseUrl: 'https://x',
+      fetchImpl: vi.fn(async () => new Response('ok'))
+    })
+    const res = await p.search!({ query: 'q' })
+    expect(res).toEqual([])
+  })
+
+  it('search HTTP 5xx → search 返回 [] (safeCall-style 兜底)', async () => {
+    const fetchImpl = vi.fn(async () =>
+      jsonResponse({ error: { message: 'oops' } }, { status: 500 })
+    )
+    const p = createArkProvider({
+      apiKey: 'k',
+      baseUrl: 'https://x',
+      fetchImpl
+    })
+    const res = await p.search!({ query: 'q' })
+    expect(res).toEqual([])
+  })
+
+  it('response 0 搜索结果 → 返 []', async () => {
+    const fetchImpl = vi.fn(async () =>
+      jsonResponse({ results: [] }, { status: 200 })
+    )
+    const p = createArkProvider({
+      apiKey: 'k',
+      baseUrl: 'https://x',
+      fetchImpl
+    })
+    const res = await p.search!({ query: 'q' })
+    expect(res).toEqual([])
+  })
+
+  it('maxResults 截断到上限', async () => {
+    const items = Array.from({ length: 10 }, (_, i) => ({
+      title: `t${i}`, url: `https://x${i}.com`, content: `s${i}`
+    }))
+    const fetchImpl = vi.fn(async () =>
+      jsonResponse({ results: items }, { status: 200 })
+    )
+    const p = createArkProvider({
+      apiKey: 'k',
+      baseUrl: 'https://x',
+      fetchImpl
+    })
+    const res = await p.search!({ query: 'q', maxResults: 3 })
+    expect(res).toHaveLength(3)
+  })
+})

@@ -48,6 +48,14 @@ export default defineConfig({
         target: 'https://ark.cn-beijing.volces.com',
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/api\/ark/, '')
+      },
+      // v1.1.1: 豆包 web search 端点 (open.feedcoopapi.com) dev 也走 vite proxy
+      //   - 浏览器 CORS 友好但保留 proxy, 让 prod baseUrl 切换逻辑保持一致
+      //   - 路径: /api/ark/search/search_api/web_search → https://open.feedcoopapi.com/search_api/web_search
+      '/api/ark/search': {
+        target: 'https://open.feedcoopapi.com',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/api\/ark\/search/, '')
       }
     }
   }

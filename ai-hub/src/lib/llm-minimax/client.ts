@@ -76,7 +76,11 @@ async function doChat(
   const httpReq = buildMinimaxRequest(req, options.defaultModel, options.maxTokensDefault)
 
   const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), options.timeoutMs)
+  // v1.1.1 改: 单次请求可覆盖 provider 默认 (chatWithRetry → UnifiedLLM.chat 透传 req.timeoutMs)
+  //   - 不传 → options.timeoutMs (Minimax 默认 30000)
+  //   - weekly 大 prompt 走 90000 避免 timeout 重试风暴
+  const effectiveTimeoutMs = req.timeoutMs ?? options.timeoutMs
+  const timer = setTimeout(() => controller.abort(), effectiveTimeoutMs)
 
   try {
     const response = await options.fetchImpl(`${options.baseUrl}${httpReq.url}`, {
@@ -115,9 +119,9 @@ async function doChat(
       log.warn('Minimax request aborted (timeout)', {
         traceId,
         fn: 'doChat',
-        meta: { timeoutMs: options.timeoutMs }
+        meta: { timeoutMs: effectiveTimeoutMs }
       })
-      throw mapMinimaxTimeoutError(options.timeoutMs, traceId)
+      throw mapMinimaxTimeoutError(effectiveTimeoutMs, traceId)
     }
     throw mapMinimaxNetworkError(err, traceId)
   } finally {

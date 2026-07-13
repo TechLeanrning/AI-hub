@@ -6,8 +6,11 @@
 import type { ChatResponse, LLMTask, SearchRequest, SearchResult } from '@/types/llm'
 import type { IntelItem, RawItem } from '@/types/intel'
 import { llm } from './llm-router'
+// v1.1.1: arkProvider 直接从 llm-ark 模块导入, 拿 search() 方法 (v1.1.1 加, 豆包 bot 真实联网)
+import { arkProvider } from './llm-ark'
 import { createLogger } from './debug-logger'
 import { newTraceId, withTrace } from './debug-trace'
+import { safeCall } from './debug-error-boundary'
 
 const log = createLogger('M1d')
 
@@ -42,12 +45,17 @@ async function chatWithRetry(
   task: LLMTask,
   req: Parameters<typeof llm.chat>[1],
   traceId: string,
-  maxRetries = 2
+  opts: { maxRetries?: number; timeoutMs?: number } = {}
 ): Promise<ChatResponse> {
+  const maxRetries = opts.maxRetries ?? 2
+  // v1.1.1 改: opts.timeoutMs 注入 req, 走 UnifiedLLM.chat spread → provider.chat(req.timeoutMs ?? provider default)
+  //   - 不传 → 用 provider 默认 (Ark/Minimax 都是 30000)
+  //   - weekly 大 prompt 走 90000 避免 timeout 重试风暴
+  const reqWithTimeout = opts.timeoutMs !== undefined ? { ...req, timeoutMs: opts.timeoutMs } : req
   let lastErr: unknown
   for (let i = 0; i <= maxRetries; i++) {
     try {
-      return await llm.chat(task, req)
+      return await llm.chat(task, reqWithTimeout)
     } catch (err) {
       lastErr = err
       const { retryable, retryAfter } = isRetryable(err)
@@ -97,7 +105,50 @@ async function batchedLLMCall<T, R>(items: T[], fn: (item: T) => Promise<R>, opt
 
 export const SUMMARY_PROMPT = '你是 AI 情报分类助手。对每条输入返回 JSON: { category: "L0"|"L1"|"L2"|"L3"|"L4", summary: "≤80字中文摘要" }。只返回 JSON, 不要 markdown。'
 export const SCORE_PROMPT = '你是 AI 情报评分助手。对已分类的输入返回 JSON: { impact_area: ["model"|"tool"|"cost"|"ecosystem"][], time_sensitivity: "short"|"medium"|"long", score: 0-10, why_it_matters: "≤100字" }。只返回 JSON。'
-const WEEKLY_PROMPT = '你是 AI 行业周报编辑。基于本周情报生成 800-1500 字 markdown, 含: 本周要点 Top 5 / 趋势分析 / 值得关注的下周。直接输出 markdown, 不用 ``` 包裹。'
+// v1.1.1 改: 加联网搜索结果参考段 (Prompt 1 段)
+//   searchContext 为空时模型自动忽略该段, 不阻塞
+// v1.1.1 加: 强化长度约束 (历史: 输出常 < 800 字; MiniMax-M3 不强约束字数, 必须显式 prompt)
+//   "严格" + "下限" + "必须 ≥ X 字" 三重措辞, 配合 maxTokens=6144 给足输出空间
+// v1.1.1 改: 加事实锚定 (基于联网结果, 无证据的陈述必须标 [待核实])
+//   避免"AI 一本正经编造"幻觉, 用户能看到哪里缺证据
+const WEEKLY_PROMPT = `你是 AI 行业周报编辑。基于本周情报 + (可选) 联网搜索补充, 严格生成 800-1500 字 markdown 周报 (下限 800 字, 不要短于 800 字)。
+必须包含 3 个段落:
+1. 本周要点 Top 5 (按重要性排序, 每条 1-2 句)
+2. 趋势分析 (3-5 条, 每条 ≥ 80 字)
+3. 值得关注的下周 (2-3 个方向, 每方向 ≥ 60 字)
+
+【事实锚定要求】严格基于下方"联网搜索结果"提供的事实陈述, 每条要点/趋势尽量引用 1 条结果作为佐证。
+若某条要点在"联网搜索结果"中找不到直接证据, 必须在该条末尾标注 [待核实]。
+"联网搜索结果"为空时, 完全基于"本周情报"生成, 不强制 [待核实] (但仍需保证每条要点都能从内部情报找到依据)。
+
+联网搜索结果 (可能为空, 表示搜索失败或本周无重大行业事件, 此时完全基于内部情报):
+{searchContext}
+
+直接输出 markdown, 不用 \`\`\` 包裹。不要过短, 不要省略段落。`
+
+// v1.1.1 改: dynamic queries (替代 v1.0 固定 3 模板)
+//   - 用 top 5 情报标题 + 时间范围生成, 比 "AI industry major news" 命中率更高
+//   - 同时跑 1-2 个兜底模板 (行业面), 防止 top items 全是技术细节而漏掉大事件
+//   - 失败/全空 → prompt 里 searchContext 段为空字符串, 主流程不阻塞
+function buildWeeklyQueries(items: IntelItem[], startDate: string, endDate: string): string[] {
+  const top = items
+    .slice()
+    .sort((a, b) => (b.user_score_override ?? b.score) - (a.user_score_override ?? a.score))
+    .slice(0, 5)
+
+  const dynamic = top
+    .map((it) => it.title?.trim())
+    .filter((t): t is string => Boolean(t))
+    .map((title) => `${title} ${startDate} ~ ${endDate}`)
+
+  const fallback = [
+    `AI industry major news ${startDate} ${endDate}`,
+    `new AI model release this week ${endDate}`
+  ]
+
+  // 动态 query 优先 (命中率更高), 没有 top items 时退到 fallback
+  return dynamic.length > 0 ? [...dynamic, ...fallback.slice(0, 1)] : fallback
+}
 
 interface SummaryResult { category: IntelItem['category']; summary: string }
 interface ScoreResult {
@@ -177,13 +228,87 @@ export async function generateWeekly(req: WeeklyRequest): Promise<string> {
       log.warn('weekly skipped: no items', { traceId, fn: 'generateWeekly' })
       return ''
     }
+
+    // v1.1.1 改: 拆 search + chat 两步, 取代 v1.0 单次 Ark chat (ArkCli 浏览器不可用 → 30s timeout 重试风暴)
+    //   Step 1: fetchWeeklySearchContext 跑动态 query (top 5 标题 + 兜底模板)
+    //           优先 Ark 豆包 web_search (真实联网), 失败 → 兜底 Minimax 搜索
+    //   Step 2: chat 'weekly' 拿 items + searchContext 一起出 markdown (走 Minimax per ROUTE_TABLE)
+    const searchContext = await fetchWeeklySearchContext(req.items, req.startDate, req.endDate, traceId)
+
     const prompt = `本周 (${req.startDate} ~ ${req.endDate}) 情报 ${req.items.length} 条:\n${req.items.map((i) => JSON.stringify(i)).join('\n')}`
+    // v1.1.1 改: maxTokens 4096 → 6144 (历史: 输出常 < 800 字, 部分因 maxTokens 截断)
+    //   配合 prompt 强化长度约束 (800-1500 字强制)
     const res = await chatWithRetry('weekly', {
-      system: WEEKLY_PROMPT, messages: [{ role: 'user', content: prompt }],
-      maxTokens: 4096, temperature: 0.5
-    }, traceId)
+      system: WEEKLY_PROMPT.replace('{searchContext}', searchContext),
+      messages: [{ role: 'user', content: prompt }],
+      maxTokens: 6144, temperature: 0.5
+    }, traceId, { timeoutMs: 90000 })
     return res.content
   })
+}
+
+/**
+ * v1.1.1 重写: 拉 weekly 联网搜索 context
+ * - 输入 top items + 时间范围, 动态生成 query (top 5 标题 + 兜底模板)
+ * - 优先 Ark 豆包 web_search (真实 URL + citations), Ark 未配置/失败 → 兜底 Minimax
+ * - 每 query 走 searchIntel (默认路由 = minimax); 单独尝试 ark.search (绕过路由, 调豆包)
+ * - 整体失败 (全部抛错 / 全空) → 返 '' (markdown 段填空, 不阻塞主流程)
+ * - 拼装 markdown link 列表, 按 URL 去重 (Ark + Minimax 同源结果合并)
+ * - 不走 M2b llmSearchSource 的 weekly 配额 (此处是 chat 上下文, 不是 source fetch)
+ */
+async function fetchWeeklySearchContext(
+  items: IntelItem[],
+  startDate: string,
+  endDate: string,
+  traceId: string
+): Promise<string> {
+  return safeCall('M1d', 'fetchWeeklySearchContext', async () => {
+    const queries = buildWeeklyQueries(items, startDate, endDate)
+    const arkSearch = arkProvider?.search
+
+    log.info('weekly search queries', {
+      traceId,
+      fn: 'fetchWeeklySearchContext',
+      meta: { queryCount: queries.length, hasArkSearch: Boolean(arkSearch) }
+    })
+
+    // 每 query 并发跑两个 provider, 合并去重
+    // 任一失败用 safeCall 兜底返 [], 不影响其他
+    const perQuery = queries.map(async (q) => {
+      const [arkResults, minimaxResults] = await Promise.all([
+        arkSearch
+          ? safeCall('M1d', 'weeklySearch.ark', () => arkSearch({ query: q, maxResults: 5 }), [])
+          : Promise.resolve([] as SearchResult[]),
+        safeCall('M1d', 'weeklySearch.minimax', () => searchIntel({ query: q, maxResults: 5 }), [])
+      ])
+      return dedupeByUrl([...arkResults, ...minimaxResults])
+    })
+
+    const all = (await Promise.all(perQuery)).flat()
+    log.info('weekly search context', {
+      traceId,
+      fn: 'fetchWeeklySearchContext',
+      meta: { queries: queries.length, results: all.length, arkEnabled: Boolean(arkSearch) }
+    })
+    if (all.length === 0) return ''
+    // 截到 15 条避免 prompt 过长
+    return all
+      .slice(0, 15)
+      .map((r) => `- [${r.title}](${r.url}) ${r.snippet}`)
+      .join('\n')
+  }, '')
+}
+
+/** 按 URL 去重, 同 URL 保留第一个 (Ark 优先, 因 URL 真实) */
+function dedupeByUrl(results: SearchResult[]): SearchResult[] {
+  const seen = new Set<string>()
+  const out: SearchResult[] = []
+  for (const r of results) {
+    if (!r.url || seen.has(r.url)) continue
+    seen.add(r.url)
+    out.push(r)
+  }
+  return out
 }
 
 export async function searchIntel(req: SearchRequest): Promise<SearchResult[]> {

@@ -33,6 +33,13 @@ const routes: RouteRecordRaw[] = [
     meta: { title: 'Weekly Insight' }
   },
   {
+    // v1.1.1 新增: 周报详情 (M9 spec only 提前实装, 修复 WeeklyView.onOpen 是 no-op 的 UX bug)
+    path: '/weekly/:id',
+    name: 'weekly-detail',
+    component: () => import('@/views/WeeklyDetailView.vue'),
+    meta: { title: 'Weekly 详情' }
+  },
+  {
     path: '/infra',
     name: 'infra',
     component: () => import('@/views/InfraView.vue'),

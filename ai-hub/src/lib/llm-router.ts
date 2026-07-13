@@ -46,15 +46,19 @@ export interface RouterOptions {
 /**
  * PRD v1.4 §7.1 双源均衡路由表
  * - summary / code / search 走 Minimax (量大 + 联网)
- * - score / weekly 走 Ark (质高)
+ * - score 走 Ark (质高, 单次短 prompt, Ark 可用)
+ * - weekly 走 Minimax (周报 prompt 长 + 需联网搜索补 context, Ark 浏览器 ArkCli 不可用)
  * - fallback 走 Ark auto (智能调度兜底)
  *
  * ⚠️ 这是路由策略的"宪法", 改这里之前必须走 PRD §10.11 接口变更协议
+ * v1.1.1 改: weekly ark → minimax (2026-07-13, §10.11 记录见 handoff)
+ *   原因: Ark 走 runArkCli, 浏览器环境不可用 (fixture 兜底不满足周报 prompt 长度)
+ *   缓解: 配套 generateWeekly 加 search step, Minimax search + chat 都能用
  */
 const ROUTE_TABLE: Record<LLMTask, RouteDecision> = {
   summary:  { provider: 'minimax', model: 'MiniMax-M3',         reasoning: '量大, 迁到 Minimax' },
   score:    { provider: 'ark',     model: 'glm-5.2', reasoning: '质高, 留火山方舟' },
-  weekly:   { provider: 'ark',     model: 'glm-5.2', reasoning: '质高, 留火山方舟' },
+  weekly:   { provider: 'minimax', model: 'MiniMax-M3',         reasoning: '周报 + 联网, ArkCli 浏览器不可用, 走 Minimax' },
   code:     { provider: 'minimax', model: 'MiniMax-M3',         reasoning: '代码解析, 迁到 Minimax' },
   search:   { provider: 'minimax', model: 'MiniMax-M3',         reasoning: '联网搜索, 只能用 Minimax' },
   fallback: { provider: 'ark',     model: 'auto',                 reasoning: '智能调度兜底' }

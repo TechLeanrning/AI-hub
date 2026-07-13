@@ -27,3 +27,18 @@ export interface IntelItem extends RawItem {
   fetched_at: string
   ai_processed_at: string
 }
+
+/** 周报 (Weekly Insight) — v1.1.1 移入 types/ (之前误放在 lib/parser-weekly, 修复全项目 import path) */
+export interface WeeklyInsight {
+  id: string // UUID
+  weekStart: string // ISO date YYYY-MM-DD, 周一
+  weekEnd: string // ISO date YYYY-MM-DD, 周日
+  markdown: string // 800-1500 字
+  meta: {
+    itemCount: number
+    byCategory: Record<IntelCategory, number> // L0-L4 计数
+    topItems: IntelItem[] // 分数 Top 5
+  }
+  generated_at: string // ISO 8601
+  traceId: string
+}

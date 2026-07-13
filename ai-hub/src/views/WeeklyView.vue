@@ -9,11 +9,13 @@
 // - 卡片 click 暂不跳 /insight/:id (宽 M9 阶段实装)
 
 import { onMounted } from 'vue'
+import { useRouter } from 'vue-router'
 import WeeklyList from '@/components/weekly/WeeklyList.vue'
 import { useWeekly } from '@/composables/useWeekly'
 import { createLogger } from '@/lib/debug-logger'
 
 const log = createLogger('M7-weekly')
+const router = useRouter()
 
 const { insights, loading, loadAll, generate } = useWeekly()
 
@@ -22,9 +24,10 @@ onMounted(() => {
   loadAll()
 })
 
+// v1.1.1 改: 之前是 no-op stub (M9 才实装), 现在跳到 /weekly/:id 详情页 (WeeklyDetailView 渲染完整 markdown)
 function onOpen(id: string) {
-  // M9 InsightDetailView 未实装, 暂记日志留接口
   log.info('open weekly', { meta: { id } })
+  router.push({ name: 'weekly-detail', params: { id } })
 }
 </script>
 

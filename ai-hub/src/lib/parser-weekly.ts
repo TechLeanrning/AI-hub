@@ -3,7 +3,7 @@
 // 单文件 ~140 行: 包装 M1d `generateWeekly` + 周范围计算 + Top 5 排序 + cache stub (M4 待接入)
 // 不引入新依赖 (M0 锁包); 失败不静默 (周报失败用户必须知道)
 
-import type { IntelCategory, IntelItem } from '@/types/intel'
+import type { IntelCategory, IntelItem, WeeklyInsight } from '@/types/intel'
 import { generateWeekly, WEEKLY_MIN_ITEMS } from '@/lib/llm-client'
 import { createLogger } from '@/lib/debug-logger'
 import { newTraceId, withTrace } from '@/lib/debug-trace'
@@ -16,19 +16,9 @@ const log = createLogger('M3b')
 
 // === 对外接口 (spec §2 + 用户 2026-07-06 拍板 B 方案) ===
 
-export interface WeeklyInsight {
-  id: string // UUID
-  weekStart: string // ISO date YYYY-MM-DD, 周一
-  weekEnd: string // ISO date YYYY-MM-DD, 周日
-  markdown: string // 800-1500 字
-  meta: {
-    itemCount: number
-    byCategory: Record<IntelCategory, number> // L0-L4 计数
-    topItems: IntelItem[] // 分数 Top 5
-  }
-  generated_at: string // ISO 8601
-  traceId: string
-}
+// v1.1.1 改: WeeklyInsight 移到 src/types/intel.ts (全项目 import path 统一)
+//   这里 re-export 保持旧代码 (lib/parser-weekly) 的 import 不破
+export type { WeeklyInsight }
 
 export interface GenerateWeeklyOptions {
   weekStart?: string // 默认上周一
@@ -101,16 +91,24 @@ export async function generateWeeklyInsight(
       meta: { itemCount: insight.meta.itemCount, markdownLen: markdown.length }
     })
 
+    // v1.1.1 改: 每个 generate 都写缓存 (之前只 getOrGenerate 写, 导致 store.generate 后
+    //   loadAll 读不到 → 默认视图空, 必须再点一次生成才看到 — 见 handoff M8-stores §3)
+    //   safeCall 兜底, 写失败不影响主流程 (用户已拿到本周报)
+    await cacheWeeklyInsight(insight)
+
     return insight
   })
 }
 
 /**
  * 缓存命中 → 直接返; miss → 调 generateWeeklyInsight + 写缓存
+ *
+ * v1.1.1 改: generateWeeklyInsight 内部已写缓存 (修复 loadAll 空问题),
+ *   这里不再重复 setFn 调用 — 保留 cacheHooks.get 仅用于"预注入缓存"测试场景
  * @param weekStart - 周一 ISO date
  * @param weekEnd - 周日 ISO date
  * @param options - traceId + customItems (不含 week 范围, 已由参数传入)
- * @param cacheHooks - (测试用) 覆盖 getCachedWeeklyInsight / cacheWeeklyInsight,绕过 ES module live binding 限制
+ * @param cacheHooks - (测试用) 覆盖 getCachedWeeklyInsight (绕过 ES module live binding 限制)
  */
 export async function getOrGenerateWeeklyInsight(
   weekStart: string,
@@ -118,14 +116,12 @@ export async function getOrGenerateWeeklyInsight(
   options: Omit<GenerateWeeklyOptions, 'weekStart' | 'weekEnd'> = {},
   cacheHooks?: {
     get?: typeof getCachedWeeklyInsight
-    set?: typeof cacheWeeklyInsight
   }
 ): Promise<WeeklyInsight> {
   const cacheKey = weeklyCacheKey(weekStart, weekEnd)
   log.debug('cache lookup', { fn: 'getOrGenerateWeeklyInsight', meta: { cacheKey } })
 
   const getFn = cacheHooks?.get ?? getCachedWeeklyInsight
-  const setFn = cacheHooks?.set ?? cacheWeeklyInsight
 
   const cached = await getFn(weekStart, weekEnd)
   if (cached) {
@@ -134,8 +130,8 @@ export async function getOrGenerateWeeklyInsight(
   }
 
   log.info('cache miss', { fn: 'getOrGenerateWeeklyInsight', meta: { cacheKey } })
+  // v1.1.1 改: generateWeeklyInsight 内部已写缓存 (修复 loadAll 空问题), 这里不再 setFn 避免重复写
   const fresh = await generateWeeklyInsight({ ...options, weekStart, weekEnd })
-  await setFn(fresh)
   return fresh
 }
 
@@ -155,10 +151,11 @@ export async function getCachedWeeklyInsight(
   weekEnd: string
 ): Promise<WeeklyInsight | null> {
   return safeCall('M3b', 'getCachedWeeklyInsight', async () => {
-    const stored = await getMeta<WeeklyInsight>(
+    // v1.1.1 改: getMeta 没泛型, cast 收窄 (getMeta 返 unknown → WeeklyInsight)
+    const stored = await getMeta(
       `weekly:${weeklyCacheKey(weekStart, weekEnd)}`
     )
-    return stored ?? null
+    return (stored as WeeklyInsight | null) ?? null
   }, null)
 }
 

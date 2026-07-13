@@ -9,12 +9,12 @@ import type { WeeklyInsight } from '@/types/intel'
 // === Mock 依赖 ===
 const mockGenerate = vi.fn()
 const mockGetOrGenerate = vi.fn()
+const mockGetMeta = vi.fn()
 vi.mock('@/lib/parser-weekly', () => ({
   generateWeeklyInsight: (...args: unknown[]) => mockGenerate(...args),
   getOrGenerateWeeklyInsight: (...args: unknown[]) => mockGetOrGenerate(...args)
 }))
 
-const mockGetMeta = vi.fn()
 vi.mock('@/lib/storage-queue', () => ({
   getMeta: (...args: unknown[]) => mockGetMeta(...args)
 }))

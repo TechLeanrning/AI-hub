@@ -38,7 +38,7 @@ export class ArkError extends Error {
 
 /** createArkProvider 配置 (module-specs/M1a §2) */
 export interface ArkOptions {
-  /** API key; 缺省从 import.meta.env.VITE_ARK_API_KEY 读 */
+  /** API key; 缺省从 import.meta.env.VITE_ARK_API_KEY 读 (与 chat 同一个 key) */
   apiKey?: string
   /** 网关 base URL; 缺省为 Ark 公网 */
   baseUrl?: string
@@ -57,5 +57,9 @@ export const ARK_DEFAULTS = {
   baseUrl: import.meta.env.DEV ? '/api/ark/api/plan/v3' : 'https://ark.cn-beijing.volces.com/api/plan/v3',
   defaultModel: 'auto',
   timeoutMs: 30000,
-  chatPath: '/chat/completions'
+  chatPath: '/chat/completions',
+  // v1.1.1 加: 豆包 web search 端点 (FeedCoop 通用搜索 API, 与 ark 共用 API key)
+  // 注: 走独立域名 open.feedcoopapi.com, dev 走 vite proxy /api/ark/search → 该域名
+  searchPath: '/search_api/web_search',
+  searchHost: 'https://open.feedcoopapi.com'
 } as const
