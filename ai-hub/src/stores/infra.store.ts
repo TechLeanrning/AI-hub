@@ -1,145 +1,129 @@
 // src/stores/infra.store.ts
-// M8: 价格监控 + 配额 store (PRD v1.4 §4.4 §9.5 + module-specs/M8-stores.md §4.3)
-// 包装 M2c: fetchArkPricing / fetchMinimaxPricing / detectPriceChanges
-// 配额: 走 config store (M0 已建), 不存 IndexedDB (v1 简化)
+// M8: 模型市场 dashboard store (PRD v1.4 §4.4 §9.5 + module-specs/M8-stores.md §4.3)
+//
+// v1.1.3 改造 (proposal 2026-07-14-infra-ranking-v3 §2.2):
+//   - 砍 5 旧 state: arkPricing / minimaxPricing / lastChanges / arkQuota / minimaxQuota
+//   - 砍 4 旧 action: refresh / refreshQuotas / getPriceChanges / bumpWeeklySearch
+//   - ranking: VendorRanking[] → ModelRanking[] (per-dim, 10 model × 8 dim = 80 entries)
+//   - campaigns: 加 group 字段 (UI 分桶), type 自由 string
+//   - 保留 3 维度刷新: refreshRanking / refreshCampaigns / refreshLlmPricing
+//   - refreshAll = 并行 3 维度 (scheduler 凌晨 3 点定时 + 手动)
+//   - 配额: dailyLlmCallCount (M2c-llm-ranking 自管)
 
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
-import type { PricingRecord } from '@/types/source'
+import type { ModelRanking, VendorCampaign, PricingRecord } from '@/types/source'
 import { createLogger } from '@/lib/debug-logger'
-import { getArkPricing } from '@/lib/sources-pricing-ark'
-import { getMinimaxPricing } from '@/lib/sources-pricing-minimax'
-import {
-  savePricingRecord,
-  getLatestPricingForModel
-} from '@/lib/storage-cache'
-import { detectPriceChanges } from '@/lib/sources-pricing-utils'
-import { getWeeklySearchCount, incrementWeeklySearchCount, resetWeeklyCountersIfNeeded } from '@/lib/storage-queue'
-import { useConfigStore } from './config.store'
+import { getLlmRanking, getLlmCampaigns, getLlmPricing, resetDailyQuota, getDailyQuotaStatus } from '@/lib/sources-ranking-llm'
 
 const log = createLogger('M8-infra')
 
 /**
- * 配额状态 (简化版, v1 走 M0 config store + 读 M2b 周搜索次数)
- */
-export interface QuotaStatus {
-  used: number
-  total: number
-  resetAt?: string
-  warningThreshold?: number
-}
-
-/**
- * Infra store: 价格列表 + 配额 + 变化检测
- * - refresh: 拉 Ark + Minimax 价格 → 入库 → 检测变化 → log
- * - getPriceChanges: 内存中 N 天的变化记录 (v1 简化为最近一次刷新结果)
- * - arkQuota / minimaxQuota: 读 config + 联网搜索次数
+ * v1.1.3 Infra store: 模型市场 dashboard
+ * - refreshRanking: LLM 推断 Top 10 模型 × 8 维度排名 (动态 vendor)
+ * - refreshCampaigns: LLM 联网抓活动 (group 分桶)
+ * - refreshLlmPricing: LLM 联网抓价格 (动态 vendor)
+ * - refreshAll: 凌晨 3 点定时 + 手动 "全部刷新"
  */
 export const useInfraStore = defineStore('infra', () => {
-  const arkPricing = ref<PricingRecord[]>([])
-  const minimaxPricing = ref<PricingRecord[]>([])
   const loading = ref(false)
-  const lastChanges = ref<PricingRecord[]>([])
 
-  // 配额: 火山方舟 small = 20000 单位/月 (M0 已知)
-  // Minimax Plus 月配额约 6 亿, 但 v1 显示 5h 剩余百分比 (无总数)
-  const arkQuota = ref<QuotaStatus>({
-    used: 0,
-    total: 20000,
-    resetAt: undefined
-  })
-  const minimaxQuota = ref<QuotaStatus>({
-    used: 0,
-    total: 100, // 占位: 实际无总数, v1 显示百分比
-    warningThreshold: 0.2
-  })
+  // v1.1.3 state: 3 维度
+  const modelRanking = ref<ModelRanking[]>([])
+  const campaigns = ref<VendorCampaign[]>([])
+  const llmPricing = ref<PricingRecord[]>([])
+  const lastAutoRefresh = ref<string | null>(null)
 
   /**
-   * 刷新价格: 拉 Ark + Minimax → 入库 → 检测变化
+   * v1.1.3: 刷新模型多维排名 (LLM 实时搜 Top 10 × 8 维)
+   * - 调 M2c-llm-ranking.getLlmRanking (内部有 quota + cache fallback)
+   * - 失败 → ranking 保持上次 (不抛)
    */
-  async function refresh(): Promise<void> {
+  async function refreshRanking(): Promise<void> {
     loading.value = true
     try {
-      log.info('refresh start')
-
-      // 1. 拉两边
-      const [arkRaw, minimaxRaw] = await Promise.all([
-        getArkPricing(),
-        getMinimaxPricing()
-      ])
-
-      // 2. 入库 + 检测变化
-      const allChanges: PricingRecord[] = []
-      for (const record of [...arkRaw, ...minimaxRaw]) {
-        const previous = await getLatestPricingForModel(record.vendor, record.model)
-        await savePricingRecord(record)
-        if (previous) {
-          const diffs = await detectPriceChanges([record], [previous], log)
-          allChanges.push(...diffs)
-        }
-      }
-
-      // 3. 更新内存
-      arkPricing.value = arkRaw
-      minimaxPricing.value = minimaxRaw
-      lastChanges.value = allChanges
-
-      // 4. 刷新配额 (走 storage-queue meta store)
-      await refreshQuotas()
-
-      log.info('refresh done', {
-        meta: { arkCount: arkRaw.length, minimaxCount: minimaxRaw.length, changes: allChanges.length }
-      })
+      log.info('refreshRanking start')
+      const fresh = await getLlmRanking()
+      modelRanking.value = fresh
+      log.info('refreshRanking done', { meta: { count: fresh.length } })
+    } catch (err) {
+      log.warn('refreshRanking failed', { meta: { error: String(err) } })
     } finally {
       loading.value = false
     }
   }
 
   /**
-   * 刷新配额: 火山方舟 + Minimax 周搜索次数
-   * v1 简化: 火山方舟配额走 config store importanceThreshold 作为代理
-   * 真实生产: 应走 arkcli / mmx quota show 命令
+   * v1.1.3: 刷新活动 (LLM 联网抓, group 分桶)
    */
-  async function refreshQuotas(): Promise<void> {
-    await resetWeeklyCountersIfNeeded()
-    const used = await getWeeklySearchCount()
-    // Minimax Plus 5h 配额按"本周使用次数"显示 (v1 简化为搜索调用次数)
-    minimaxQuota.value = {
-      ...minimaxQuota.value,
-      used
+  async function refreshCampaigns(): Promise<void> {
+    loading.value = true
+    try {
+      log.info('refreshCampaigns start')
+      const fresh = await getLlmCampaigns()
+      campaigns.value = fresh
+      log.info('refreshCampaigns done', { meta: { count: fresh.length } })
+    } catch (err) {
+      log.warn('refreshCampaigns failed', { meta: { error: String(err) } })
+    } finally {
+      loading.value = false
     }
   }
 
   /**
-   * 取最近 N 天的价格变化 (v1 简化为最近一次 refresh 的结果)
+   * v1.1.3: 刷新 LLM 抓取的价格 (vendor 动态)
    */
-  function getPriceChanges(days = 7): PricingRecord[] {
-    void days // v1 暂忽略, v2 走 IndexedDB 查时间范围
-    return lastChanges.value
+  async function refreshLlmPricing(): Promise<void> {
+    loading.value = true
+    try {
+      log.info('refreshLlmPricing start')
+      const fresh = await getLlmPricing()
+      llmPricing.value = fresh
+      log.info('refreshLlmPricing done', { meta: { count: fresh.length } })
+    } catch (err) {
+      log.warn('refreshLlmPricing failed', { meta: { error: String(err) } })
+    } finally {
+      loading.value = false
+    }
   }
 
   /**
-   * 主动 bump 一次搜索 (给 Settings 调试按钮用, 走 M2b 配额)
-   * v1 简化: 直接调 incrementWeeklySearchCount, 实际应走 searchByTemplate
+   * v1.1.3: orchestrator — 凌晨 3 点定时 + 手动 "全部刷新" 按钮用
+   * - 并行 3 个 refresh, 任一失败不影响其他 (各 refresh 内部有 try/catch)
+   * - lastAutoRefresh 记时间戳
    */
-  async function bumpWeeklySearch(): Promise<number> {
-    return await incrementWeeklySearchCount()
+  async function refreshAll(): Promise<void> {
+    loading.value = true
+    try {
+      log.info('refreshAll start')
+      await Promise.all([refreshRanking(), refreshCampaigns(), refreshLlmPricing()])
+      lastAutoRefresh.value = new Date().toISOString()
+      log.info('refreshAll done', {
+        meta: {
+          rankingCount: modelRanking.value.length,
+          campaignsCount: campaigns.value.length,
+          llmPricingCount: llmPricing.value.length
+        }
+      })
+    } finally {
+      loading.value = false
+    }
   }
 
-  // 暴露 config (供后续 v2 启用主题/默认模型设置关联)
-  const _config = useConfigStore()
-  void _config
-
   return {
-    arkPricing,
-    minimaxPricing,
-    arkQuota,
-    minimaxQuota,
     loading,
-    lastChanges,
-    refresh,
-    refreshQuotas,
-    getPriceChanges,
-    bumpWeeklySearch
+    // v1.1.3 state
+    modelRanking,
+    campaigns,
+    llmPricing,
+    lastAutoRefresh,
+    // v1.1.3 actions
+    refreshRanking,
+    refreshCampaigns,
+    refreshLlmPricing,
+    refreshAll,
+    // v1.1.3 dev 工具: 重置每日 LLM 配额 (测试期被锁后用)
+    resetDailyQuota,
+    getDailyQuotaStatus
   }
 })

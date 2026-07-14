@@ -14,6 +14,31 @@ import { safeCall } from './debug-error-boundary'
 
 const log = createLogger('M1d')
 
+/**
+ * 判断 LLM 错误是否可重试 + 重试间隔 (秒)
+ * - AUTH: 凭证错, 不重试 (重试也 401)
+ * - RATE_LIMIT: 限流, 用 err.retryAfter 等待
+ * - SERVER: 5xx, 退避重试 (chatWithRetry 内 Math.pow(2,i))
+ * - NETWORK: 网络/超时, 退避重试
+ * - PARSE: JSON 解析失败, 不重试 (同 prompt 同错)
+ * - 未知: 默认重试 (保守策略, 不轻易丢)
+ *
+ * 不依赖具体 ProviderError 类型, 走结构化 { code?, retryAfter? } 适配所有 provider
+ */
+function isRetryable(err: unknown): { retryable: boolean; retryAfter?: number } {
+  const e = err as { code?: string; retryAfter?: number }
+  const code = e?.code
+  if (code === 'AUTH' || code === 'PARSE') return { retryable: false }
+  if (code === 'RATE_LIMIT') return { retryable: true, retryAfter: e.retryAfter }
+  if (code === 'SERVER' || code === 'NETWORK') return { retryable: true }
+  return { retryable: true }
+}
+
+/** sleep ms — chatWithRetry 退避重试用, 不引新依赖 */
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
 // === 对外接口 (spec §2) ===
 
 export interface ClassifyRequest { items: RawItem[]; traceId?: string }
@@ -27,21 +52,10 @@ export interface WeeklyRequest { items: IntelItem[]; startDate: string; endDate:
 export { pickRoute, getProvider, llm } from './llm-router'
 export type { LLMTask }
 
-// === 内部: 重试 + JSON + 并发 ===
-
-const RETRYABLE = new Set(['RATE_LIMIT', 'SERVER', 'NETWORK'])
-const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
-
-interface ProviderError { code?: string; retryAfter?: number }
-function isRetryable(err: unknown): { retryable: boolean; retryAfter?: number } {
-  if (typeof err !== 'object' || err === null) return { retryable: false }
-  const e = err as ProviderError
-  return e.code && RETRYABLE.has(e.code)
-    ? { retryable: true, retryAfter: e.retryAfter }
-    : { retryable: false }
-}
-
-async function chatWithRetry(
+// v1.1.2: chatWithRetry 改 export, 给 sources-ranking-llm 用 (需要 timeoutMs 注入 + retry 行为)
+//   - 之前是 internal, 仅 classifyIntel / generateWeekly 内部用
+//   - 走 §10.11 L3 扩展: 对外暴露一个新 export, 不破旧调用方
+export async function chatWithRetry(
   task: LLMTask,
   req: Parameters<typeof llm.chat>[1],
   traceId: string,
@@ -61,7 +75,7 @@ async function chatWithRetry(
       const { retryable, retryAfter } = isRetryable(err)
       if (!retryable || i === maxRetries) throw err
       const waitSec = retryAfter ?? Math.pow(2, i)
-      log.warn(`retry ${i + 1}/${maxRetries}`, { traceId, fn: 'chatWithRetry', meta: { task, code: (err as ProviderError).code, waitSec } })
+      log.warn(`retry ${i + 1}/${maxRetries}`, { traceId, fn: 'chatWithRetry', meta: { task, code: (err as { code?: string }).code, waitSec } })
       await sleep(waitSec * 1000)
     }
   }

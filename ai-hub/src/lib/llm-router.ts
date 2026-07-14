@@ -61,7 +61,11 @@ const ROUTE_TABLE: Record<LLMTask, RouteDecision> = {
   weekly:   { provider: 'minimax', model: 'MiniMax-M3',         reasoning: '周报 + 联网, ArkCli 浏览器不可用, 走 Minimax' },
   code:     { provider: 'minimax', model: 'MiniMax-M3',         reasoning: '代码解析, 迁到 Minimax' },
   search:   { provider: 'minimax', model: 'MiniMax-M3',         reasoning: '联网搜索, 只能用 Minimax' },
-  fallback: { provider: 'ark',     model: 'auto',                 reasoning: '智能调度兜底' }
+  fallback: { provider: 'ark',     model: 'auto',                 reasoning: '智能调度兜底' },
+  // v1.1.2 扩: ranking/campaigns/pricing 走 minimax (类似 weekly: 长输出 + 联网)
+  ranking:  { provider: 'minimax', model: 'MiniMax-M3',         reasoning: 'v1.1.2 ranking LLM 推断, 长输出走 minimax' },
+  campaigns:{ provider: 'minimax', model: 'MiniMax-M3',         reasoning: 'v1.1.2 campaigns LLM 联网抓, 走 minimax' },
+  pricing:  { provider: 'minimax', model: 'MiniMax-M3',         reasoning: 'v1.1.2 pricing LLM 联网抓, 走 minimax' }
 }
 
 /** 暴露给测试 + 调试 UI 的路由表 (不可变快照) */

@@ -5,9 +5,13 @@
 //
 // 设计要点:
 // - 4 router-link 按"今天 (Daily) / 本周 (Weekly) / 行动 (Infra) / 设置"四问对应 (K.5a)
-// - 3 store 状态摘要 (items / insights / arkQuota.used), 反映"今天跑没跑"
+// - 3 store 状态摘要 (items / insights / llmPricing), 反映"今天跑没跑"
 // - 只读 store 当前内存态, 不在 onMounted 触发 fetch/loadFromStorage/refresh
 //   (避免首次进首页就拉 4 个 source + 价格刷新, R41 决策)
+//
+// v1.1.3 改造 (per 用户 2026-07-14 决策):
+//   - arkQuota 已砍 (v1.1.3 重构砍掉 ark/minimax pricing + quota, 改 LLM 抓取)
+//   - 第三张状态卡改 llmPricing.length (LLM 抓取的实时价格记录数)
 
 import { computed } from 'vue'
 import { useIntel } from '@/composables/useIntel'
@@ -16,15 +20,11 @@ import { useInfra } from '@/composables/useInfra'
 
 const { items: intelItems } = useIntel()
 const { insights: weeklyInsights } = useWeekly()
-const { arkQuota } = useInfra()
+const { llmPricing } = useInfra()
 
 const intelCount = computed(() => intelItems.value.length)
 const weeklyCount = computed(() => weeklyInsights.value.length)
-const quotaUsedLabel = computed(() => {
-  const q = arkQuota.value
-  if (q.total <= 0) return '未配置'
-  return `${q.used.toLocaleString()} / ${q.total.toLocaleString()}`
-})
+const llmPricingCount = computed(() => llmPricing.value.length)
 </script>
 
 <template>
@@ -154,10 +154,17 @@ const quotaUsedLabel = computed(() => {
         </div>
         <div>
           <div class="text-gray-500 dark:text-gray-400">
-            火山方舟 配额
+            LLM 抓取价格
           </div>
           <div class="mt-1 font-mono text-lg text-gray-900 dark:text-gray-100">
-            {{ quotaUsedLabel }}
+            {{ llmPricingCount }}
+            <span class="text-xs text-gray-500">条</span>
+          </div>
+          <div
+            v-if="llmPricingCount === 0"
+            class="mt-1 text-gray-400"
+          >
+            进入 Infra 抓取
           </div>
         </div>
       </div>

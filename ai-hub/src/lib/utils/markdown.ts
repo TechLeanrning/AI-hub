@@ -42,3 +42,82 @@ md.renderer.rules.link_open = customLinkOpen
 export function renderMarkdown(text: string): string {
   return md.render(text)
 }
+
+/**
+ * v1.1.3: 从 markdown 表格抽出对象数组
+ *
+ * 输入示例 (M3 输出):
+ * ```
+ * | vendor | model | coding |
+ * |---|---|---|
+ * | deepseek | v3.1 | 1 |
+ * | qwen | max | 2 |
+ * ```
+ *
+ * 输出: `[{vendor: 'deepseek', model: 'v3.1', coding: '1'}, {vendor: 'qwen', model: 'max', coding: '2'}]`
+ *
+ * 容错:
+ * - 找首个 `|` 起始的非空行作为 header
+ * - 跳过 `|---|---|` separator
+ * - 容忍前后空行 / 前言
+ * - trim 每个 cell
+ * - 自动剥除首尾空 cell (split 后第一个和最后是空)
+ *
+ * @param raw - LLM 响应原文 (可能含前后非表格内容)
+ * @returns Record<string, string>[] — header 名 → cell 文本
+ */
+export function parseMarkdownTable(raw: string): Record<string, string>[] {
+  const lines = raw.split('\n')
+
+  // 找首个 | 起始行作为 header
+  let headerIdx = -1
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i]?.trim() ?? ''
+    if (l.startsWith('|') && l.endsWith('|') && l.includes('|')) {
+      headerIdx = i
+      break
+    }
+  }
+  if (headerIdx === -1) return []
+
+  const headerLine = lines[headerIdx] ?? ''
+  const headers = splitTableRow(headerLine)
+  if (headers.length === 0) return []
+
+  // 收集后续 | ... | 行, 跳过 separator (匹配 |---| 或 | :---: | 等)
+  const dataLines: string[] = []
+  for (let i = headerIdx + 1; i < lines.length; i++) {
+    const l = lines[i]?.trim() ?? ''
+    if (!l.startsWith('|') || !l.endsWith('|')) {
+      // 表格结束 (空行 / 非 | 行)
+      if (dataLines.length > 0) break
+      continue
+    }
+    if (/^\|[\s:|-]+\|$/.test(l)) {
+      // separator 行, 跳过
+      continue
+    }
+    dataLines.push(l)
+  }
+
+  return dataLines.map((line) => {
+    const cells = splitTableRow(line)
+    const obj: Record<string, string> = {}
+    headers.forEach((h, i) => {
+      obj[h] = cells[i] ?? ''
+    })
+    return obj
+  })
+}
+
+/**
+ * 内部: split `| a | b | c |` → ['a', 'b', 'c']
+ * 自动剥首尾空 cell (来自首尾 |)
+ */
+function splitTableRow(line: string): string[] {
+  // 切 | 后会有首尾空字符串
+  const parts = line.split('|').map((s) => s.trim())
+  if (parts[0] === '') parts.shift()
+  if (parts[parts.length - 1] === '') parts.pop()
+  return parts
+}

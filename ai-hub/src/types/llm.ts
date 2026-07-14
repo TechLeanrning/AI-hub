@@ -1,7 +1,10 @@
 // src/types/llm.ts
 // LLM 调用类型 (PRD v1.4 §12.3)
 
-export type LLMTask = 'summary' | 'score' | 'weekly' | 'code' | 'search' | 'fallback'
+// v1.1.2 扩: ranking (LLM 推断 Top 8) / campaigns (LLM 联网抓活动) / pricing (LLM 联网抓价格)
+//   - 路由都走 minimax (类似 weekly: 长输出 + 需联网)
+//   - 走 §10.11 L3 扩展, 不破旧 ROUTE_TABLE 6 个 entry
+export type LLMTask = 'summary' | 'score' | 'weekly' | 'code' | 'search' | 'fallback' | 'ranking' | 'campaigns' | 'pricing'
 export type Provider = 'ark' | 'minimax'
 
 export interface ChatRequest {

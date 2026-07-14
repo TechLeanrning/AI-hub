@@ -1,22 +1,23 @@
 // tests/unit/composables/useInfra.test.ts
-// M7 useInfra composable: 包装 infra.store, 验证 6 state + 4 action 透传
+// M7 useInfra composable: v1.1.3 砍 9 旧 passthrough, 只剩 4 state + 4 action
 // 全部 mock infra.store (跟 M5/M6 同款模式)
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
-import type { PricingRecord } from '@/types/source'
+import type { ModelRanking, VendorCampaign, PricingRecord } from '@/types/source'
 
 const mockStore = {
-  arkPricing: [] as PricingRecord[],
-  minimaxPricing: [] as PricingRecord[],
-  arkQuota: { used: 0, total: 20000 },
-  minimaxQuota: { used: 0, total: 100, warningThreshold: 0.2 },
-  lastChanges: [] as PricingRecord[],
+  // v1.1.3: 砍 arkPricing / minimaxPricing / arkQuota / minimaxQuota / lastChanges
+  modelRanking: [] as ModelRanking[],
+  campaigns: [] as VendorCampaign[],
+  llmPricing: [] as PricingRecord[],
+  lastAutoRefresh: null as string | null,
   loading: false,
-  refresh: vi.fn(),
-  refreshQuotas: vi.fn(),
-  getPriceChanges: vi.fn(),
-  bumpWeeklySearch: vi.fn()
+  // v1.1.3: 砍 refresh / refreshQuotas / getPriceChanges / bumpWeeklySearch
+  refreshRanking: vi.fn(),
+  refreshCampaigns: vi.fn(),
+  refreshLlmPricing: vi.fn(),
+  refreshAll: vi.fn()
 }
 
 vi.mock('@/stores/infra.store', () => ({
@@ -25,79 +26,72 @@ vi.mock('@/stores/infra.store', () => ({
 
 import { useInfra } from '@/composables/useInfra'
 
-describe('M7 useInfra composable', () => {
+describe('M7 useInfra composable (v1.1.3)', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     vi.clearAllMocks()
-    mockStore.arkPricing = []
-    mockStore.minimaxPricing = []
-    mockStore.arkQuota = { used: 0, total: 20000 }
-    mockStore.minimaxQuota = { used: 0, total: 100, warningThreshold: 0.2 }
-    mockStore.lastChanges = []
+    mockStore.modelRanking = []
+    mockStore.campaigns = []
+    mockStore.llmPricing = []
+    mockStore.lastAutoRefresh = null
     mockStore.loading = false
   })
 
-  it('exposes 6 store state as computed refs', () => {
-    const ark: PricingRecord = { vendor: 'ark', model: 'doubao-pro', changedAt: '2026-07-07T00:00:00Z' }
-    const minimax: PricingRecord = { vendor: 'minimax', model: 'M2.7', changedAt: '2026-07-07T00:00:00Z' }
-    mockStore.arkPricing = [ark]
-    mockStore.minimaxPricing = [minimax]
-    mockStore.arkQuota = { used: 5000, total: 20000 }
-    mockStore.minimaxQuota = { used: 30, total: 100, warningThreshold: 0.2 }
-    mockStore.lastChanges = [ark]
+  it('exposes 4 store state as computed refs (modelRanking / campaigns / llmPricing / lastAutoRefresh / loading)', () => {
+    const ranking: ModelRanking = { vendor: 'deepseek', model: 'v3.1', dimension: 'coding', position: 1, reason: '强', source: 'llm', confidence: 0.9, generated_at: '2026-07-14T00:00:00Z' }
+    const campaign: VendorCampaign = { vendor: 'deepseek', title: '送 $100', summary: '注册即送', audience: 'developer', link: 'https://x.com', type: 'credits', group: 'pricing', source: 'auto', confidence: 0.9, fetched_at: '2026-07-14T00:00:00Z' }
+    const pricing: PricingRecord = { vendor: 'qwen', model: 'qwen-plus', inputPrice: 0.004, outputPrice: 0.012, changedAt: '2026-07-14T00:00:00Z' }
+    mockStore.modelRanking = [ranking]
+    mockStore.campaigns = [campaign]
+    mockStore.llmPricing = [pricing]
+    mockStore.lastAutoRefresh = '2026-07-14T03:00:00Z'
     mockStore.loading = true
 
     const r = useInfra()
 
-    expect(r.arkPricing.value).toEqual([ark])
-    expect(r.minimaxPricing.value).toEqual([minimax])
-    expect(r.arkQuota.value).toEqual({ used: 5000, total: 20000 })
-    expect(r.minimaxQuota.value).toEqual({ used: 30, total: 100, warningThreshold: 0.2 })
-    expect(r.lastChanges.value).toEqual([ark])
+    expect(r.modelRanking.value).toEqual([ranking])
+    expect(r.campaigns.value).toEqual([campaign])
+    expect(r.llmPricing.value).toEqual([pricing])
+    expect(r.lastAutoRefresh.value).toBe('2026-07-14T03:00:00Z')
     expect(r.loading.value).toBe(true)
   })
 
-  it('refresh → 透传 store.refresh', async () => {
+  it('refreshRanking → 透传 store.refreshRanking', async () => {
     const r = useInfra()
-    await r.refresh()
-    expect(mockStore.refresh).toHaveBeenCalledOnce()
+    await r.refreshRanking()
+    expect(mockStore.refreshRanking).toHaveBeenCalledOnce()
   })
 
-  it('refreshQuotas → 透传 store.refreshQuotas', async () => {
+  it('refreshCampaigns → 透传 store.refreshCampaigns', async () => {
     const r = useInfra()
-    await r.refreshQuotas()
-    expect(mockStore.refreshQuotas).toHaveBeenCalledOnce()
+    await r.refreshCampaigns()
+    expect(mockStore.refreshCampaigns).toHaveBeenCalledOnce()
   })
 
-  it('getPriceChanges(days=7) → 透传 days 参数', () => {
-    mockStore.getPriceChanges.mockReturnValueOnce([])
+  it('refreshLlmPricing → 透传 store.refreshLlmPricing', async () => {
     const r = useInfra()
-    r.getPriceChanges(7)
-    expect(mockStore.getPriceChanges).toHaveBeenCalledWith(7)
+    await r.refreshLlmPricing()
+    expect(mockStore.refreshLlmPricing).toHaveBeenCalledOnce()
   })
 
-  it('getPriceChanges() 不传 days → 透传 undefined', () => {
-    mockStore.getPriceChanges.mockReturnValueOnce([])
+  it('refreshAll → 透传 store.refreshAll', async () => {
     const r = useInfra()
-    r.getPriceChanges()
-    expect(mockStore.getPriceChanges).toHaveBeenCalledWith(undefined)
+    await r.refreshAll()
+    expect(mockStore.refreshAll).toHaveBeenCalledOnce()
   })
 
-  it('bumpWeeklySearch → 透传 + 返 number', async () => {
-    mockStore.bumpWeeklySearch.mockResolvedValueOnce(3)
-    const r = useInfra()
-    const result = await r.bumpWeeklySearch()
-    expect(mockStore.bumpWeeklySearch).toHaveBeenCalledOnce()
-    expect(result).toBe(3)
-  })
-
-  it('arkQuota 默认 total=20000 (火山方舟 small 月配额)', () => {
-    const r = useInfra()
-    expect(r.arkQuota.value.total).toBe(20000)
-  })
-
-  it('minimaxQuota.warningThreshold 默认 0.2 (20% 剩余阈值, PRD §9.4)', () => {
-    const r = useInfra()
-    expect(r.minimaxQuota.value.warningThreshold).toBe(0.2)
+  it('v1.1.3 砍: useInfra 返回对象上没有 9 个旧字段', () => {
+    const r = useInfra() as Record<string, unknown>
+    // 旧 state
+    expect(r.arkPricing).toBeUndefined()
+    expect(r.minimaxPricing).toBeUndefined()
+    expect(r.arkQuota).toBeUndefined()
+    expect(r.minimaxQuota).toBeUndefined()
+    expect(r.lastChanges).toBeUndefined()
+    // 旧 actions
+    expect(r.refresh).toBeUndefined()
+    expect(r.refreshQuotas).toBeUndefined()
+    expect(r.getPriceChanges).toBeUndefined()
+    expect(r.bumpWeeklySearch).toBeUndefined()
   })
 })

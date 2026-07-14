@@ -40,10 +40,11 @@ const routes: RouteRecordRaw[] = [
     meta: { title: 'Weekly 详情' }
   },
   {
+    // v1.1.2 改 title (proposal 子决策 7): 'Infra Watch' → 'AI 模型决策'
     path: '/infra',
     name: 'infra',
     component: () => import('@/views/InfraView.vue'),
-    meta: { title: 'Infra Watch' }
+    meta: { title: 'AI 模型决策' }
   },
   {
     path: '/insight/:id',

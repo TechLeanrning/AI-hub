@@ -1,17 +1,17 @@
-# 模块规格: M7-ui-infra (Infra Watch UI 组件)
+# 模块规格: M7-ui-infra (Infra Watch UI 组件, v1.1.5)
 
 > **模块**: M7-ui-infra
 > **依赖**: M2c (pricing sources) + M4 (storage) + Vue 3
-> **预估工期**: 0.5 天
-> **关联**: PRD v1.4 §4.4 §8.3 §9.5
+> **预估工期**: 0.5 天 (v1.1.5 微调 ~30 行)
+> **关联**: PRD v1.4 §4.4 §8.3 §9.5 · proposal `2026-07-14-infra-ranking-v4.md` v1.1.5 (supersedes v3)
 
 ---
 
 ## 1. 输入依赖
 
-- **M2c-sources-pricing** — `fetchArkPricing`, `fetchMinimaxPricing`
-- **M4-storage** — `savePricingRecord`, `getLatestPricingForModel`
-- **types/source.ts** — `PricingRecord`
+- **M2c-sources-ranking-llm** (v1.1.5) — `getLlmRanking` / `getLlmCampaigns` / `getLlmPricing`
+- **M4-storage** — IndexedDB meta store
+- **types/source.ts** (v1.1.5) — `ModelRanking` (字段 `score` 替代 `position`) + `VendorCampaign` (link 校验放宽) + `PricingRecord` (meta.source v1.1.5)
 - **M9-views** 提供路由 `/infra`
 
 ---
@@ -19,369 +19,188 @@
 ## 2. 对外接口 (本模块的"宪法")
 
 ```typescript
-// === src/components/infra/PricingCard.vue ===
-interface PricingCardProps {
-  record: PricingRecord
-  previous?: PricingRecord        // 上次记录 (用于显示 delta)
-  showDelta?: boolean             // 默认 true
+// === src/components/infra/RankingList.vue (v1.1.5 score 语义反转) ===
+interface RankingListProps {
+  items: ModelRanking[]            // 期望 10 model × 8 dim = 80 entries
+  loading?: boolean
 }
+defineEmits<{ (e: 'refresh'): void }>()
 
-// === src/components/infra/PricingTimeline.vue ===
-defineProps<{
-  vendor: 'ark' | 'minimax' | 'openai' | 'anthropic'
-  history: PricingRecord[]        // 按时间倒序
-}>()
-
-// === src/components/infra/QuotaCard.vue ===
-interface QuotaCardProps {
-  provider: 'ark' | 'minimax'
-  used: number
-  total: number
-  resetAt?: string
-  warningThreshold?: number        // 默认 0.2 (20%)
+// === src/components/infra/CampaignList.vue (v1.1.3 group 分桶) ===
+interface CampaignListProps {
+  items: VendorCampaign[]
+  loading?: boolean
 }
+defineEmits<{ (e: 'refresh'): void }>()
 
-// === src/components/infra/RefreshPricingButton.vue ===
-defineEmits<{
-  (e: 'refresh'): void
-}>()
+// === src/components/infra/PricingBoard.vue (v1.1.5 加 refresh 按钮) ===
+interface PricingBoardProps {
+  llmPricing: PricingRecord[]      // 只显示 LLM 抓取
+  loading?: boolean                // v1.1.5 新增
+}
+defineEmits<{ (e: 'refresh'): void }>()  // v1.1.5 新增
 
-// === src/composables/useInfra.ts ===
+// === src/lib/utils/vendorColor.ts ===
+export function getVendorColor(vendor: string): { bg: string; text: string; label: string }
+export function getVendorLabel(vendor: string): string
+
+// === src/composables/useInfra.ts (v1.1.3 4 state + 4 action) ===
 export interface UseInfraReturn {
-  arkPricing: Ref<PricingRecord[]>
-  minimaxPricing: Ref<PricingRecord[]>
-  arkQuota: Ref<{ used: number; total: number; resetAt?: string }>
-  minimaxQuota: Ref<{ used: number; total: number }>
-  refresh: () => Promise<void>
-  loading: Ref<boolean>
+  loading: ComputedRef<boolean>
+  modelRanking: ComputedRef<ModelRanking[]>
+  campaigns: ComputedRef<VendorCampaign[]>
+  llmPricing: ComputedRef<PricingRecord[]>
+  lastAutoRefresh: ComputedRef<string | null>
+  refreshRanking: () => Promise<void>
+  refreshCampaigns: () => Promise<void>
+  refreshLlmPricing: () => Promise<void>
+  refreshAll: () => Promise<void>
 }
 export function useInfra(): UseInfraReturn
 ```
 
 ---
 
-## 3. 文件结构
+## 3. 文件结构 (v1.1.5)
 
 ```
 src/components/infra/
-├── PricingCard.vue           # 单个模型价格卡片
-├── PricingTimeline.vue       # 价格时间线 (自写 SVG)
-├── PricingComparisonTable.vue # 多 vendor 对比表
-├── QuotaCard.vue             # 配额卡片 (Ark / Minimax)
-├── RefreshPricingButton.vue  # "刷新价格"按钮
-└── PricingChangeAlert.vue    # 价格变化提醒 (banner)
+├── RankingList.vue           # v1.1.5 score 语义反转 + tool 维度
+├── CampaignList.vue          # v1.1.3 group 分桶
+└── PricingBoard.vue          # v1.1.5 加 refresh 按钮
+
+src/composables/useInfra.ts
 ```
 
-`src/composables/useInfra.ts`
+v1.1.3 砍的 5 旧组件 (PricingCard / PricingTimeline / PricingChangeAlert / RefreshPricingButton / QuotaCard) 不再存在; v1.0 spec 里 §3 / §4.1 / §4.2 / §4.3 / §4.4 (vendor `union` 10 / arkcli 调用 / delta 字段) 全作废。
 
 ---
 
-## 4. 关键实现细节
+## 4. 关键实现细节 (v1.1.5)
 
-### 4.1 PricingCard.vue
+### 4.1 RankingList.vue 关键改造 (v1.1.5)
 
-```vue
-<template>
-  <article class="pricing-card border rounded-lg p-4 hover:shadow-md">
-    <header class="flex items-center justify-between mb-3">
-      <h3 class="font-semibold text-base">{{ record.model }}</h3>
-      <VendorBadge :vendor="record.vendor" />
-    </header>
-    
-    <dl class="grid grid-cols-2 gap-2 text-sm">
-      <div>
-        <dt class="text-gray-500 text-xs">输入</dt>
-        <dd class="font-mono">
-          {{ formatPrice(record.inputPrice) }}
-          <span v-if="showDelta && delta?.input" 
-                :class="delta.input > 0 ? 'text-red-500' : 'text-green-500'">
-            {{ delta.input > 0 ? '↑' : '↓' }} {{ Math.abs(delta.input * 100).toFixed(1) }}%
-          </span>
-        </dd>
-      </div>
-      <div>
-        <dt class="text-gray-500 text-xs">输出</dt>
-        <dd class="font-mono">
-          {{ formatPrice(record.outputPrice) }}
-          <span v-if="showDelta && delta?.output"
-                :class="delta.output > 0 ? 'text-red-500' : 'text-green-500'">
-            {{ delta.output > 0 ? '↑' : '↓' }} {{ Math.abs(delta.output * 100).toFixed(1) }}%
-          </span>
-        </dd>
-      </div>
-    </dl>
-    
-    <footer class="mt-3 pt-3 border-t border-gray-100 text-xs text-gray-500">
-      上下文: {{ formatContext(record.contextWindow) }}
-      · 更新于 {{ formatRelative(record.changedAt) }}
-    </footer>
-  </article>
-</template>
+**A. `position` → `score` 语义反转**:
+- 旧: `position: 1-10, 1=最强, 排序 asc`
+- 新: `score: 1-10, 10=最强, 排序 desc`
 
-<script setup lang="ts">
-import { computed } from 'vue'
-import type { PricingRecord } from '@/types/source'
+**B. 8 维度 `cost` → `tool`**:
+- `RankingDimension` 末位 `'cost'` → `'tool'`
+- `DIMENSION_LABELS.cost` '性价比' → `DIMENSION_LABELS.tool` '工具调用'
+- `VALID_DIMENSIONS` 同步更新
 
-const props = defineProps<PricingCardProps>()
-
-const delta = computed(() => {
-  if (!props.previous) return null
-  const inDelta = props.record.inputPrice && props.previous.inputPrice
-    ? (props.record.inputPrice - props.previous.inputPrice) / props.previous.inputPrice
-    : undefined
-  const outDelta = props.record.outputPrice && props.previous.outputPrice
-    ? (props.record.outputPrice - props.previous.outputPrice) / props.previous.outputPrice
-    : undefined
-  return { input: inDelta, output: outDelta }
-})
-
-function formatPrice(price?: number): string {
-  if (price === undefined) return '-'
-  return `¥${price}/千tokens`
-}
-
-function formatContext(ctx?: number): string {
-  if (!ctx) return '-'
-  return ctx >= 1000 ? `${ctx / 1000}K` : `${ctx}`
-}
-
-function formatRelative(iso: string): string {
-  const d = new Date(iso)
-  const days = Math.floor((Date.now() - d.getTime()) / (24 * 60 * 60 * 1000))
-  if (days === 0) return '今天'
-  if (days === 1) return '昨天'
-  return `${days} 天前`
-}
-</script>
-```
-
-### 4.2 QuotaCard.vue (含预警)
-
-```vue
-<template>
-  <article :class="['quota-card', 'border', 'rounded-lg', 'p-4', cardBorderClass]">
-    <header class="flex items-center justify-between mb-2">
-      <h3 class="font-semibold">{{ providerLabel }}</h3>
-      <span :class="['text-xs', 'px-2', 'py-0.5', 'rounded', badgeClass]">
-        {{ statusLabel }}
-      </span>
-    </header>
-    
-    <div class="mb-2">
-      <div class="text-2xl font-mono">{{ used.toLocaleString() }} / {{ total.toLocaleString() }}</div>
-      <div class="text-xs text-gray-500">
-        {{ percentUsed.toFixed(1) }}% 使用
-        <span v-if="resetAt"> · {{ resetAtLabel }} 重置</span>
-      </div>
-    </div>
-    
-    <div class="h-2 bg-gray-200 rounded">
-      <div :class="['h-2', 'rounded', barClass]" :style="{ width: `${percentUsed}%` }" />
-    </div>
-    
-    <p v-if="isWarning" class="mt-2 text-xs text-yellow-700">
-      ⚠️ 剩余不足 {{ ((1 - warningThreshold) * 100) }}%,建议减少调用
-    </p>
-    <p v-if="isCritical" class="mt-2 text-xs text-red-700">
-      🚨 剩余不足 10%,已降级为只缓存不解析
-    </p>
-  </article>
-</template>
-
-<script setup lang="ts">
-import { computed } from 'vue'
-import dayjs from 'dayjs'
-
-const props = withDefaults(defineProps<QuotaCardProps>(), {
-  warningThreshold: 0.2
-})
-
-const percentUsed = computed(() => (props.used / props.total) * 100)
-const remainingPercent = computed(() => 1 - percentUsed.value / 100)
-
-const isWarning = computed(() => remainingPercent.value < props.warningThreshold && remainingPercent.value > 0.1)
-const isCritical = computed(() => remainingPercent.value <= 0.1)
-
-const cardBorderClass = computed(() => 
-  isCritical.value ? 'border-red-500' :
-  isWarning.value ? 'border-yellow-500' : 'border-gray-200'
-)
-
-const barClass = computed(() =>
-  isCritical.value ? 'bg-red-500' :
-  isWarning.value ? 'bg-yellow-500' : 'bg-blue-500'
-)
-
-const badgeClass = computed(() =>
-  isCritical.value ? 'bg-red-100 text-red-900' :
-  isWarning.value ? 'bg-yellow-100 text-yellow-900' : 'bg-green-100 text-green-900'
-)
-
-const statusLabel = computed(() =>
-  isCritical.value ? '严重' :
-  isWarning.value ? '警告' : '正常'
-)
-
-const providerLabel = computed(() => 
-  props.provider === 'ark' ? '火山方舟 Agent Plan' : 'Minimax Plus'
-)
-
-const resetAtLabel = computed(() => {
-  if (!props.resetAt) return ''
-  return dayjs(props.resetAt).format('MM-DD')
-})
-</script>
-```
-
-### 4.3 PricingTimeline.vue (自写 SVG)
-
-```vue
-<template>
-  <div class="pricing-timeline">
-    <h3 class="text-sm font-semibold mb-2">{{ vendor }} 价格时间线</h3>
-    <svg :width="width" :height="height" class="bg-gray-50 rounded">
-      <!-- y 轴:价格 -->
-      <line x1="40" :y1="20" x2="40" :y2="height - 20" stroke="gray" />
-      <!-- x 轴:时间 -->
-      <line x1="40" :y1="height - 20" :x2="width - 10" :y2="height - 20" stroke="gray" />
-      
-      <!-- 数据点 + 折线 -->
-      <polyline :points="linePoints" fill="none" stroke="blue" stroke-width="2" />
-      <circle 
-        v-for="(p, i) in history" 
-        :key="i"
-        :cx="40 + (i / (history.length - 1)) * (width - 50)"
-        :cy="20 + (1 - p.outputPrice! / maxPrice) * (height - 40)"
-        r="3" 
-        fill="blue"
-      >
-        <title>{{ p.model }}: ¥{{ p.outputPrice }} ({{ p.changedAt }})</title>
-      </circle>
-    </svg>
-  </div>
-</template>
-
-<script setup lang="ts">
-import { computed } from 'vue'
-import type { PricingRecord } from '@/types/source'
-
-const props = defineProps<{ vendor: PricingRecord['vendor']; history: PricingRecord[] }>()
-
-const width = 400
-const height = 150
-const maxPrice = computed(() => Math.max(...props.history.map(h => h.outputPrice ?? 0), 1))
-
-const linePoints = computed(() =>
-  props.history
-    .map((p, i) => {
-      const x = 40 + (i / (props.history.length - 1)) * (width - 50)
-      const y = 20 + (1 - (p.outputPrice ?? 0) / maxPrice.value) * (height - 40)
-      return `${x},${y}`
-    })
-    .join(' ')
-)
-</script>
-```
-
-### 4.4 useInfra.ts (调用 arkcli / mmx quota)
-
+**C. cell 颜色按 score 区间** (1-3 绿 / 4-6 黄 / 7-10 灰, 不变):
 ```typescript
-import { ref, computed } from 'vue'
-import { fetchArkPricing, fetchMinimaxPricing } from '@/lib/sources-pricing'
-import { savePricingRecord, getLatestPricingForModel } from '@/lib/storage-cache'
-import { createLogger } from '@/lib/debug-logger'
-
-const log = createLogger('M7')
-
-export function useInfra() {
-  const arkPricing = ref<PricingRecord[]>([])
-  const minimaxPricing = ref<PricingRecord[]>([])
-  const arkQuota = ref({ used: 0, total: 20000, resetAt: undefined as string | undefined })
-  const minimaxQuota = ref({ used: 0, total: 100 })
-  const loading = ref(false)
-  
-  const refresh = async () => {
-    loading.value = true
-    try {
-      // 抓取
-      const [ark, minimax] = await Promise.all([
-        fetchArkPricing(),
-        fetchMinimaxPricing()
-      ])
-      
-      // 入库 + 检测变化
-      for (const r of [...ark, ...minimax]) {
-        const previous = await getLatestPricingForModel(r.vendor, r.model)
-        await savePricingRecord(r)
-        if (previous && hasPriceChanged(previous, r)) {
-          log.info('price changed', { model: r.model, vendor: r.vendor })
-        }
-      }
-      
-      // 加载所有
-      arkPricing.value = ark
-      minimaxPricing.value = minimax
-      
-      // 拉配额
-      await refreshQuotas()
-    } finally {
-      loading.value = false
-    }
-  }
-  
-  const refreshQuotas = async () => {
-    // v1: 通过 settings 调试按钮手动拉 (arkcli / mmx 命令是后端)
-    // v2: 走 HTTP API 直连
-  }
-  
-  return {
-    arkPricing,
-    minimaxPricing,
-    arkQuota,
-    minimaxQuota,
-    refresh,
-    loading
-  }
-}
-
-function hasPriceChanged(a: PricingRecord, b: PricingRecord): boolean {
-  return a.inputPrice !== b.inputPrice || a.outputPrice !== b.outputPrice
+function cellColor(score: number): string {
+  if (score >= 8) return 'bg-green-100 text-green-900 dark:bg-green-900/40 dark:text-green-200'
+  if (score >= 5) return 'bg-yellow-100 text-yellow-900 dark:bg-yellow-900/40 dark:text-yellow-200'
+  return 'bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300'
 }
 ```
 
+**D. 排序 desc**:
+```typescript
+const sortedRanking = computed(() =>
+  [...props.items].sort((a, b) => b.score - a.score)  // v1.1.5: 旧 a.position - b.position
+)
+```
+
+### 4.2 CampaignList.vue (v1.1.3 不变)
+
+- 6 group 分桶 (plan / pricing / event / education / community / other)
+- audience 过滤 (developer / user / all)
+- 低置信度 < 0.6 标 "⚠️ 低置信度"
+- 7 天内过期 deadline 红边框
+- v1.1.5: link 校验只检查 `https://` (放宽), 非法 group 降级 'other'
+
+### 4.3 PricingBoard.vue 关键改造 (v1.1.5)
+
+**A. 加 `loading?: boolean` prop** (默认 false):
+```typescript
+const props = withDefaults(defineProps<PricingBoardProps>(), { loading: false })
+```
+
+**B. 加 `refresh` emit**:
+```typescript
+const emit = defineEmits<{ (e: 'refresh'): void }>()
+```
+
+**C. 加 "刷新价格" / "刷新中..." 按钮**:
+```vue
+<button
+  type="button"
+  class="rounded bg-blue-500 px-3 py-1 text-xs text-white hover:bg-blue-600 disabled:opacity-50"
+  :disabled="props.loading"
+  data-test="pricing-refresh-btn"
+  @click="emit('refresh')"
+>
+  {{ props.loading ? '刷新中...' : '刷新价格' }}
+</button>
+```
+
+**D. sourceLabel 扩展** (识别 'llm-fetched-v1.1.5'):
+```typescript
+function sourceLabel(record: PricingRecord): { text: string; cls: string } {
+  const src = (record.meta?.source as string | undefined) ?? 'unknown'
+  if (src === 'llm-fetched-v1.1.5' || src === 'llm-fetched-v1.1.3' || src === 'llm-fetched-v1.1.2') return { text: 'LLM 抓取', cls: 'bg-blue-200 text-blue-900 ...' }
+  if (src === 'hardcoded-v1') return { text: '硬编码', cls: 'bg-gray-200 text-gray-700 ...' }
+  return { text: src, cls: 'bg-gray-200 text-gray-700 ...' }
+}
+```
+
+**E. empty state 引导文案** (v1.1.5):
+"暂无价格数据, 点击 '刷新价格' 或页面 '刷新全部' 加载"
+
+### 4.4 useInfra composable (v1.1.3 不变)
+
+- 4 state (computed 透传) + 4 action (1:1 透传 store)
+- v1.1.5: 无变化 (接口稳定)
+- v1.1.3 砍 9 旧 passthrough: arkPricing / minimaxPricing / arkQuota / minimaxQuota / lastChanges + refresh / refreshQuotas / getPriceChanges / bumpWeeklySearch
+
+### 4.5 M9 InfraView 装配 (v1.1.5 新增 "刷新全部" 按钮)
+
+- header 加 "🔄 刷新全部" 按钮 (`data-test="refresh-all-btn"`, `:disabled="loading"`)
+- 调 `useInfra().refreshAll` 并行刷 3 section
+- 解决 user 反馈 "厂商活动与计划与 LLM 价格市场 (实时抓取) 没有同步刷新"
+- 单 section refresh 按钮保留 (省配额场景)
+
 ---
 
-## 5. 测试要求
+## 5. 测试要求 (v1.1.5)
 
 | 文件 | 测试点 |
 |---|---|
-| `PricingCard.test.ts` | 渲染 / delta 计算 (涨/跌/无变化) / 显示原价 |
-| `QuotaCard.test.ts` | 正常/警告/严重 三种状态样式 |
-| `PricingTimeline.test.ts` | 单点/多点/单点也能渲染 (边界) |
-| `useInfra.test.ts` | mock M2c → refresh / 价格变化检测 |
+| `RankingList.test.ts` (6 case) | 二维表格 (rows/cols/cell color 按 score 区间/tooltip); v1.1.5: 末位 dim header '工具调用' (旧 '性价比') |
+| `CampaignList.test.ts` (6 case) | group 分桶 (6 group + 空隐藏 + audience + 低置信度) |
+| `PricingBoard.test.ts` (9 case, 旧 6 + 新 3) | 渲染 refresh 按钮 / emit refresh / loading 禁用 + 来源 chip (含 'llm-fetched-v1.1.5') |
+| `useInfra.test.ts` (7 case) | 4 state + 4 action 透传 |
+| `vendorColor.test.ts` (6 case) | 11 vendor + UNKNOWN_COLOR fallback |
+| `InfraView.test.ts` (8 case, 旧 5 + 新 3) | header "刷新全部" 按钮 / loading 禁用 / PricingBoard refresh 按钮触发 refreshLlmPricing |
 
-**覆盖目标**: 组件 ≥ 70%,composable ≥ 85%
-
----
-
-## 6. 已知坑
-
-- **arkcli 配额需后端调用** v1 在 Settings 调试面板手动触发,不能自动定时
-- **价格变化 banner** v1 实现简单版本,只在 console 打印
-- **时区** changedAt 用本地时间,可能跨时区显示不一致
-- **空历史** Timeline 不能除零,要 fallback
-- **多 vendor 对比** 同模型不同 vendor,需对齐模型名 (v1 简化)
+**覆盖目标**: 组件 ≥ 70%, composable ≥ 85%
 
 ---
 
-## 7. 自检清单
+## 6. 已知坑 (v1.1.5 新增)
+
+- **`position` 改 `score` 语义反转**: 测试期望 `score` 值, 不是 `position`; 历史 v1.1.3 cache 走 stale fallback
+- **8 维度 `cost` 改 `tool`**: 旧 v1.1.3 cache 里 `dimension: 'cost'` 会被 filter 掉
+- **PricingBoard v1.1.5 `props.loading` vs 解构 loading**: 模板用 `props.loading` (不解构), 避免 lint `props is assigned a value but never used`
+- **PricingBoard empty state 文案 v1.1.5**: 引导用户从 0 数据时知道如何触发刷新
+- **M9 "刷新全部" 按钮**: 一次点击 3 section 同步; loading 状态共享 store.loading
+
+---
+
+## 7. 自检清单 (v1.1.5)
 
 ```
-□ 6 个组件 + 1 个 composable 按 §3 布局
-□ QuotaCard 3 状态 (正常/警告/严重) 样式正确
-□ PricingCard delta 计算 3 种 case 正确
-□ 单测覆盖
-□ docs/handoff/M7-ui-infra.md 写完
+✅ §2 对外接口 与 5 个文件 export 一致 (3 组件 + 1 helper + 1 composable)
+✅ §3 实现摘要 概述 v1.1.5 关键技术决策 (score 语义反转 / tool 维度 / PricingBoard refresh)
+✅ §4 已知坑 列 5 大类 (RankingList / CampaignList / PricingBoard / useInfra / vitest / v1.1.5)
+✅ §5 调试入口 路径齐全 (?debug=M7 / 6 套测试文件)
+✅ §6 已知坑 与 §4 同步
+✅ 单测覆盖: RankingList 6 / CampaignList 6 / PricingBoard 9 / useInfra 7 / vendorColor 6 + InfraView 8 = 42 case
+✅ 单文件 ≤ 200 行
 ```
 
 ---
@@ -390,14 +209,15 @@ function hasPriceChanged(a: PricingRecord, b: PricingRecord): boolean {
 
 | 类型 | 路径 |
 |---|---|
-| 代码 | `src/components/infra/*.vue` (6 个) + `composables/useInfra.ts` |
-| 测试 | `tests/unit/components/infra/*.test.ts` |
-| Handoff | `docs/handoff/M7-ui-infra.md` |
+| 代码 | `src/components/infra/*.vue` (3 个) + `composables/useInfra.ts` |
+| 测试 | `tests/unit/components/infra/*.test.ts` + `tests/unit/views/InfraView.test.ts` |
+| Handoff | `docs/handoff/M7-ui-infra.md` v1.1.5 |
+| Proposal | `docs/proposals/2026-07-14-infra-ranking-v4.md` v1.1.5 (supersedes v3) |
 
 ---
 
-> **本规格版本**: v1.0 (2026-07-03)
+> **本规格版本**: v1.1.5 (2026-07-14, supersedes v1.1.3 2026-07-14)
 >
-> **关联**: PRD v1.4 §4.4 Infra Watch 展示、§8.3 L2 pricing
+> **关联**: PRD v1.4 §4.4 Infra Watch 展示、§8.3 L2 pricing · §10.11 接口变更协议
 >
-> **下一步**: M5 + M6 + M7 都完成后,才能开 M9 (views)
+> **下一步**: M9 v1.1.5 装配已 OK (含 "刷新全部" 按钮), 等用户拍板下一个模块

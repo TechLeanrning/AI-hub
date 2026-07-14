@@ -1,98 +1,130 @@
 // tests/unit/views/InfraView.test.ts
-// M9 InfraView: 装配 5 个 M7 组件 + 接 useInfra composable
-// smoke 测试: mount + 5 组件 data-test + refresh 触发 + changes 空时不渲染 alert
+// M9 InfraView: v1.1.3 只装配 3 个新组件 (RankingList / CampaignList / PricingBoard)
+// smoke 测试: mount + 3 组件 data-test + onMounted 调 refreshAll
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { ref } from 'vue'
 import { setActivePinia, createPinia } from 'pinia'
-import type { PricingRecord } from '@/types/source'
+import type { ModelRanking, VendorCampaign, PricingRecord } from '@/types/source'
 
 const mocks = vi.hoisted(() => ({
-  arkPricing: null as unknown,
-  minimaxPricing: null as unknown,
-  arkQuota: null as unknown,
-  minimaxQuota: null as unknown,
-  lastChanges: null as unknown,
+  // v1.1.3 砍 arkPricing / minimaxPricing / arkQuota / minimaxQuota / lastChanges
+  // v1.1.3 砍 refresh / refreshQuotas / getPriceChanges / bumpWeeklySearch
   loading: null as unknown,
-  refresh: vi.fn(),
-  refreshQuotas: vi.fn(),
-  getPriceChanges: vi.fn(),
-  bumpWeeklySearch: vi.fn()
+  // v1.1.3 state
+  modelRanking: null as unknown,
+  campaigns: null as unknown,
+  llmPricing: null as unknown,
+  lastAutoRefresh: null as unknown,
+  // v1.1.3 actions
+  refreshRanking: vi.fn(),
+  refreshCampaigns: vi.fn(),
+  refreshLlmPricing: vi.fn(),
+  refreshAll: vi.fn(),
+  // v1.1.3 dev 工具
+  resetDailyQuota: vi.fn(),
+  getDailyQuotaStatus: vi.fn().mockResolvedValue({ used: 0, limit: 30, resetAt: '2026-07-15T00:00:00Z' })
 }))
 
 vi.mock('@/composables/useInfra', () => ({
   useInfra: () => ({
-    arkPricing: mocks.arkPricing,
-    minimaxPricing: mocks.minimaxPricing,
-    arkQuota: mocks.arkQuota,
-    minimaxQuota: mocks.minimaxQuota,
-    lastChanges: mocks.lastChanges,
     loading: mocks.loading,
-    refresh: mocks.refresh,
-    refreshQuotas: mocks.refreshQuotas,
-    getPriceChanges: mocks.getPriceChanges,
-    bumpWeeklySearch: mocks.bumpWeeklySearch
+    // v1.1.3
+    modelRanking: mocks.modelRanking,
+    campaigns: mocks.campaigns,
+    llmPricing: mocks.llmPricing,
+    lastAutoRefresh: mocks.lastAutoRefresh,
+    refreshRanking: mocks.refreshRanking,
+    refreshCampaigns: mocks.refreshCampaigns,
+    refreshLlmPricing: mocks.refreshLlmPricing,
+    refreshAll: mocks.refreshAll,
+    resetDailyQuota: mocks.resetDailyQuota,
+    getDailyQuotaStatus: mocks.getDailyQuotaStatus
   })
 }))
 
-mocks.arkPricing = ref<PricingRecord[]>([])
-mocks.minimaxPricing = ref<PricingRecord[]>([])
-mocks.arkQuota = ref({ used: 0, total: 20000, resetAt: undefined, warningThreshold: 0.2 })
-mocks.minimaxQuota = ref({ used: 0, total: 100, warningThreshold: 0.2 })
-mocks.lastChanges = ref<PricingRecord[]>([])
 mocks.loading = ref(false)
+mocks.modelRanking = ref<ModelRanking[]>([])
+mocks.campaigns = ref<VendorCampaign[]>([])
+mocks.llmPricing = ref<PricingRecord[]>([])
+mocks.lastAutoRefresh = ref<string | null>(null)
 
 import InfraView from '@/views/InfraView.vue'
 
-const sampleRecord = (vendor: 'ark' | 'minimax', model: string): PricingRecord => ({
-  vendor,
-  model,
-  inputPrice: 0.001,
-  outputPrice: 0.002,
-  contextWindow: 128000,
-  changedAt: new Date().toISOString()
-})
-
-describe('M9 InfraView', () => {
+describe('M9 InfraView (v1.1.3)', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
-    ;(mocks.arkPricing as { value: PricingRecord[] }).value = []
-    ;(mocks.minimaxPricing as { value: PricingRecord[] }).value = []
-    ;(mocks.lastChanges as { value: PricingRecord[] }).value = []
     ;(mocks.loading as { value: boolean }).value = false
-    mocks.refresh.mockReset()
+    ;(mocks.modelRanking as { value: ModelRanking[] }).value = []
+    ;(mocks.campaigns as { value: VendorCampaign[] }).value = []
+    ;(mocks.llmPricing as { value: PricingRecord[] }).value = []
+    ;(mocks.lastAutoRefresh as { value: string | null }).value = null
+    mocks.refreshAll.mockReset()
+    mocks.refreshRanking.mockReset()
+    mocks.refreshCampaigns.mockReset()
+    mocks.refreshLlmPricing.mockReset()
   })
 
-  it('渲染根节点 + 2 QuotaCard + Timeline + RefreshButton 存在', () => {
+  it('渲染根节点 + RankingList + CampaignList + PricingBoard 3 个 section 都存在', () => {
     const w = mount(InfraView)
     expect(w.find('[data-test="infra-view"]').exists()).toBe(true)
-    const quotaCards = w.findAll('[data-test="quota-card"]')
-    expect(quotaCards.length).toBe(2)
-    expect(w.find('[data-test="pricing-timeline"]').exists()).toBe(true)
-    expect(w.find('[data-test="refresh-pricing-button"]').exists()).toBe(true)
+    expect(w.find('[data-test="ranking-section"]').exists()).toBe(true)
+    expect(w.find('[data-test="campaigns-section"]').exists()).toBe(true)
+    expect(w.find('[data-test="pricing-board-section"]').exists()).toBe(true)
   })
 
-  it('onMounted → 自动调 refresh', () => {
-    mount(InfraView)
-    expect(mocks.refresh).toHaveBeenCalledOnce()
-  })
-
-  it('lastChanges=[] → 不渲染 PricingChangeAlert', () => {
+  it('v1.1.3 砍: 不再有 quota-card / pricing-timeline / refresh-pricing-button / change-alert', () => {
     const w = mount(InfraView)
+    expect(w.find('[data-test="quota-card"]').exists()).toBe(false)
+    expect(w.find('[data-test="pricing-timeline"]').exists()).toBe(false)
+    expect(w.find('[data-test="refresh-pricing-button"]').exists()).toBe(false)
     expect(w.find('[data-test="change-alert"]').exists()).toBe(false)
   })
 
-  it('lastChanges 非空 → 渲染 PricingChangeAlert', () => {
-    ;(mocks.lastChanges as { value: PricingRecord[] }).value = [sampleRecord('ark', 'm1')]
-    const w = mount(InfraView)
-    expect(w.find('[data-test="change-alert"]').exists()).toBe(true)
+  it('v1.1.4: 不再 onMounted 自动 refreshAll — 进页面默认不调 LLM', () => {
+    mount(InfraView)
+    expect(mocks.refreshAll).not.toHaveBeenCalled()
+    expect(mocks.refreshRanking).not.toHaveBeenCalled()
+    expect(mocks.refreshCampaigns).not.toHaveBeenCalled()
+    expect(mocks.refreshLlmPricing).not.toHaveBeenCalled()
   })
 
-  it('有 ark pricing 数据 → 渲染 PricingCard', () => {
-    ;(mocks.arkPricing as { value: PricingRecord[] }).value = [sampleRecord('ark', 'doubao-pro')]
+  // v1.1.5: 页面级 "刷新全部" 按钮 — 一次点击并行刷 3 section (解决 "没有同步刷新" 反馈)
+  it('v1.1.5: header 有 "刷新全部" 按钮 → 点击触发 refreshAll', async () => {
+    mocks.refreshAll.mockResolvedValue(undefined)
     const w = mount(InfraView)
-    expect(w.text()).toContain('火山方舟 价格')
-    expect(w.text()).toContain('doubao-pro')
+    const btn = w.find('[data-test="refresh-all-btn"]')
+    expect(btn.exists()).toBe(true)
+    expect(btn.text()).toContain('刷新全部')
+
+    await btn.trigger('click')
+    expect(mocks.refreshAll).toHaveBeenCalledOnce()
+  })
+
+  it('v1.1.5: loading=true → "刷新全部" 按钮禁用', async () => {
+    ;(mocks.loading as { value: boolean }).value = true
+    const w = mount(InfraView)
+    const btn = w.find('[data-test="refresh-all-btn"]')
+    expect(btn.attributes('disabled')).toBeDefined()
+    expect(btn.text()).toContain('刷新中...')
+  })
+
+  // v1.1.5: PricingBoard 绑了 refresh → click 应触发 refreshLlmPricing
+  it('v1.1.5: PricingBoard refresh 按钮 → 触发 refreshLlmPricing', async () => {
+    mocks.refreshLlmPricing.mockResolvedValue(undefined)
+    const w = mount(InfraView)
+    const btn = w.find('[data-test="pricing-refresh-btn"]')
+    expect(btn.exists()).toBe(true)
+
+    await btn.trigger('click')
+    expect(mocks.refreshLlmPricing).toHaveBeenCalledOnce()
+  })
+
+  it('lastAutoRefresh 非空 → header 显示时间', () => {
+    ;(mocks.lastAutoRefresh as { value: string | null }).value = '2026-07-14T03:00:00Z'
+    const w = mount(InfraView)
+    expect(w.text()).toContain('上次自动刷新')
+    expect(w.text()).toContain('2026-07-14T03:00:00Z')
   })
 })

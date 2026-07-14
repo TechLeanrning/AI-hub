@@ -42,20 +42,21 @@ export default defineConfig({
         // v1.5: 改 /rss.xml (Part D 同步修, 原 /news/rss/ 实测 404)
         rewrite: (path) => path.replace(/^\/api\/blogs\/mistral/, '/rss.xml')
       },
+      // v1.1.5: 豆包 web search 端点 (open.feedcoopapi.com) dev 也走 vite proxy
+      //   - 必须在 /api/ark 之前声明! 否则 /api/ark 会先匹配上 /api/ark/search/...
+      //     重写成 /search/search_api/web_search → ark.cn-beijing.volces.com/search/search_api/web_search → 404
+      //   - 路径: /api/ark/search/search_api/web_search → https://open.feedcoopapi.com/search_api/web_search
+      '/api/ark/search': {
+        target: 'https://open.feedcoopapi.com',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/api\/ark\/search/, '')
+      },
       // v1.5: 火山方舟 chat API 无 CORS 头, dev 走 vite proxy 中转
       // prod 需 Vercel/Netlify 配等价 proxy, baseUrl 在 import.meta.env.DEV 时走相对路径
       '/api/ark': {
         target: 'https://ark.cn-beijing.volces.com',
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/api\/ark/, '')
-      },
-      // v1.1.1: 豆包 web search 端点 (open.feedcoopapi.com) dev 也走 vite proxy
-      //   - 浏览器 CORS 友好但保留 proxy, 让 prod baseUrl 切换逻辑保持一致
-      //   - 路径: /api/ark/search/search_api/web_search → https://open.feedcoopapi.com/search_api/web_search
-      '/api/ark/search': {
-        target: 'https://open.feedcoopapi.com',
-        changeOrigin: true,
-        rewrite: (path) => path.replace(/^\/api\/ark\/search/, '')
       }
     }
   }

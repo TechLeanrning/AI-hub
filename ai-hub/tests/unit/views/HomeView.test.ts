@@ -1,6 +1,8 @@
 // tests/unit/views/HomeView.test.ts
 // M9 HomeView: 欢迎页 (圣经 §A 定位 + K.5a 四问入口)
 // smoke 测试: mount + 4 router-link + 系统状态摘要 (3 store 摘要数)
+//
+// v1.1.3 改造: arkQuota 已砍, 第 3 张状态卡改 llmPricing (LLM 抓取价格记录数)
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount } from '@vue/test-utils'
@@ -11,7 +13,7 @@ import { routerStubs } from '../../helpers/vue-router-stub'
 const mocks = vi.hoisted(() => ({
   items: null as unknown,
   insights: null as unknown,
-  arkQuota: null as unknown
+  llmPricing: null as unknown
 }))
 
 vi.mock('@/composables/useIntel', () => ({
@@ -28,13 +30,13 @@ vi.mock('@/composables/useWeekly', () => ({
 
 vi.mock('@/composables/useInfra', () => ({
   useInfra: () => ({
-    arkQuota: mocks.arkQuota
+    llmPricing: mocks.llmPricing
   })
 }))
 
 mocks.items = ref<Array<{ id: string }>>([])
 mocks.insights = ref<Array<{ id: string }>>([])
-mocks.arkQuota = ref({ used: 0, total: 20000, resetAt: undefined })
+mocks.llmPricing = ref<Array<{ id: string }>>([])
 
 import HomeView from '@/views/HomeView.vue'
 
@@ -43,10 +45,7 @@ describe('M9 HomeView', () => {
     setActivePinia(createPinia())
     ;(mocks.items as { value: Array<{ id: string }> }).value = []
     ;(mocks.insights as { value: Array<{ id: string }> }).value = []
-    ;(mocks.arkQuota as { value: { used: number; total: number } }).value = {
-      used: 0,
-      total: 20000
-    }
+    ;(mocks.llmPricing as { value: Array<{ id: string }> }).value = []
   })
 
   it('渲染根节点 + 4 个 router-link 入口卡片', () => {

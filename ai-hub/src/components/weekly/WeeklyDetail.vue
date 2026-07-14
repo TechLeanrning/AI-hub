@@ -181,7 +181,10 @@ function onTopItemClick(item: IntelItem) {
           <span class="rounded-full bg-white/15 px-3 py-1 backdrop-blur">
             🕒 {{ generatedDate }} 生成
           </span>
-          <span class="rounded-full bg-white/15 px-3 py-1 font-mono text-xs backdrop-blur" :title="`trace: ${insight.traceId}`">
+          <span
+            class="rounded-full bg-white/15 px-3 py-1 font-mono text-xs backdrop-blur"
+            :title="`trace: ${insight.traceId}`"
+          >
             🔍 {{ insight.traceId.slice(0, 12) }}
           </span>
         </div>
@@ -248,16 +251,28 @@ function onTopItemClick(item: IntelItem) {
         </h3>
         <dl class="space-y-2 text-sm">
           <div class="flex justify-between">
-            <dt class="text-gray-500 dark:text-gray-400">情报总数</dt>
-            <dd class="font-mono font-semibold text-gray-900 dark:text-gray-100">{{ insight.meta.itemCount }}</dd>
+            <dt class="text-gray-500 dark:text-gray-400">
+              情报总数
+            </dt>
+            <dd class="font-mono font-semibold text-gray-900 dark:text-gray-100">
+              {{ insight.meta.itemCount }}
+            </dd>
           </div>
           <div class="flex justify-between">
-            <dt class="text-gray-500 dark:text-gray-400">生成 trace</dt>
-            <dd class="font-mono text-xs text-gray-700 dark:text-gray-300">{{ insight.traceId }}</dd>
+            <dt class="text-gray-500 dark:text-gray-400">
+              生成 trace
+            </dt>
+            <dd class="font-mono text-xs text-gray-700 dark:text-gray-300">
+              {{ insight.traceId }}
+            </dd>
           </div>
           <div class="flex justify-between">
-            <dt class="text-gray-500 dark:text-gray-400">生成时间</dt>
-            <dd class="font-mono text-xs text-gray-700 dark:text-gray-300">{{ insight.generated_at }}</dd>
+            <dt class="text-gray-500 dark:text-gray-400">
+              生成时间
+            </dt>
+            <dd class="font-mono text-xs text-gray-700 dark:text-gray-300">
+              {{ insight.generated_at }}
+            </dd>
           </div>
         </dl>
       </div>

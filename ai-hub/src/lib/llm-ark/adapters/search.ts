@@ -16,11 +16,18 @@
 //     QueryControl: { QueryRewrite: boolean }
 //   }
 //
-// Response (假设, 待实测后可能调整):
-//   { results: [{ title, url, content/snippet, summary }] }
-//   兜底路径: data.results / data.data.results / 顶层 results
-//
-// ⚠️ 真实字段名以实际接口为准. 已加 type guard 兜底, 字段缺失返 []
+// 真实响应 (v1.1.3 实测 2026-07-14):
+//   {
+//     ResponseMetadata: { RequestId, ... },
+//     Result: {
+//       ResultCount: number,
+//       WebResults: [
+//         { Id, SortId, Title, SiteName, Url, Snippet, Summary, Content }
+//       ]
+//     }
+//   }
+//   ⚠️ 字段名是 PascalCase (Title/Url/Snippet/Summary/Content), 不是小写
+//   兜底路径: 也接受 results / data.results / data.data.results + 小写字段 (向后兼容)
 
 import type { SearchResult } from '@/types/llm'
 import type { Logger } from '@/lib/debug-logger'
@@ -57,25 +64,34 @@ export function buildArkSearchBody(query: string, count: number): unknown {
 
 /**
  * type guard: 校验条目是不是合规 SearchResult
- * 需要 title + url + 任意 snippet 类字段 (content / snippet / summary)
+ * 兼容两种字段命名: PascalCase (Title/Url/Snippet) 和 lowercase (title/url/snippet)
  * @internal
  */
 function isSearchResultLike(item: unknown): item is SearchResult {
   if (item === null || typeof item !== 'object') return false
   const obj = item as Record<string, unknown>
-  if (typeof obj['title'] !== 'string' || typeof obj['url'] !== 'string') return false
-  // snippet 类字段: 兼容 content / snippet / summary / description
+  // 兼容 PascalCase + lowercase
+  const title = (typeof obj['Title'] === 'string' ? obj['Title'] : null) ??
+                (typeof obj['title'] === 'string' ? obj['title'] : null)
+  const url = (typeof obj['Url'] === 'string' ? obj['Url'] : null) ??
+              (typeof obj['url'] === 'string' ? obj['url'] : null)
+  if (typeof title !== 'string' || typeof url !== 'string') return false
+  // snippet 类字段: PascalCase (Snippet/Content/Summary) + lowercase (snippet/content/summary/description)
   const snippet =
+    obj['Snippet'] ?? obj['Content'] ?? obj['Summary'] ??
     obj['snippet'] ?? obj['content'] ?? obj['summary'] ?? obj['description']
   return typeof snippet === 'string'
 }
 
 /**
- * 抠 snippet 字段 (兼容多种命名)
+ * 抠 snippet 字段 (兼容 PascalCase + lowercase)
  * @internal
  */
 function pickSnippet(item: Record<string, unknown>): string {
   return (
+    (typeof item['Snippet'] === 'string' ? item['Snippet'] : null) ??
+    (typeof item['Content'] === 'string' ? item['Content'] : null) ??
+    (typeof item['Summary'] === 'string' ? item['Summary'] : null) ??
     (typeof item['snippet'] === 'string' ? item['snippet'] : null) ??
     (typeof item['content'] === 'string' ? item['content'] : null) ??
     (typeof item['summary'] === 'string' ? item['summary'] : null) ??
@@ -85,41 +101,82 @@ function pickSnippet(item: Record<string, unknown>): string {
 }
 
 /**
+ * 抠 title/url 字段 (兼容 PascalCase + lowercase)
+ * @internal
+ */
+function pickTitleUrl(item: Record<string, unknown>): { title: string; url: string } {
+  const title = (typeof item['Title'] === 'string' ? item['Title'] : null) ??
+                (typeof item['title'] === 'string' ? item['title'] : '')
+  const url = (typeof item['Url'] === 'string' ? item['Url'] : null) ??
+              (typeof item['url'] === 'string' ? item['url'] : '')
+  return { title, url }
+}
+
+/**
  * 从 web search 响应中抠出 results 数组 (兼容多种返回结构)
- * - 路径 1: { results: [...] }
- * - 路径 2: { data: { results: [...] } }
- * - 路径 3: { data: { data: { results: [...] } } }
+ * - 路径 1: Result.WebResults (真实 API, v1.1.3 实测)
+ * - 路径 2: 顶层 results (向后兼容)
+ * - 路径 3: data.results (向后兼容)
+ * - 路径 4: data.data.results (向后兼容)
  */
 function extractResults(raw: unknown): SearchResult[] {
   if (raw === null || typeof raw !== 'object') return []
   const root = raw as Record<string, unknown>
 
-  // 路径 1: 顶层 results
+  // 路径 1: Result.WebResults (真实 API 响应, PascalCase 字段)
+  const result = root['Result']
+  if (result !== null && typeof result === 'object') {
+    const resultObj = result as Record<string, unknown>
+    if (Array.isArray(resultObj['WebResults'])) {
+      return (resultObj['WebResults'] as unknown[])
+        .filter(isSearchResultLike)
+        .map((r) => {
+          const obj = r as Record<string, unknown>
+          const { title, url } = pickTitleUrl(obj)
+          return { title, url, snippet: pickSnippet(obj) }
+        })
+        .slice(0, 50)
+    }
+  }
+
+  // 路径 2: 顶层 results
   if (Array.isArray(root['results'])) {
     return (root['results'] as unknown[])
       .filter(isSearchResultLike)
-      .map((r) => ({ title: r.title, url: r.url, snippet: pickSnippet(r as Record<string, unknown>) }))
+      .map((r) => {
+        const obj = r as Record<string, unknown>
+        const { title, url } = pickTitleUrl(obj)
+        return { title, url, snippet: pickSnippet(obj) }
+      })
       .slice(0, 50)
   }
 
-  // 路径 2: data.results
+  // 路径 3: data.results
   const data = root['data']
   if (data !== null && typeof data === 'object') {
     const dataObj = data as Record<string, unknown>
     if (Array.isArray(dataObj['results'])) {
       return (dataObj['results'] as unknown[])
         .filter(isSearchResultLike)
-        .map((r) => ({ title: r.title, url: r.url, snippet: pickSnippet(r as Record<string, unknown>) }))
+        .map((r) => {
+          const obj = r as Record<string, unknown>
+          const { title, url } = pickTitleUrl(obj)
+          return { title, url, snippet: pickSnippet(obj) }
+        })
         .slice(0, 50)
     }
-    // 路径 3: data.data.results
+    // 路径 4: data.data.results
     const data2 = dataObj['data']
     if (data2 !== null && typeof data2 === 'object') {
       const data2Obj = data2 as Record<string, unknown>
       if (Array.isArray(data2Obj['results'])) {
         return (data2Obj['results'] as unknown[])
           .filter(isSearchResultLike)
-          .map((r) => ({ title: r.title, url: r.url, snippet: pickSnippet(r as Record<string, unknown>) }))
+          .map((r) => {
+            const obj = r as Record<string, unknown>
+            const { title, url } = pickTitleUrl(obj)
+            return { title, url, snippet: pickSnippet(obj) }
+          })
           .slice(0, 50)
       }
     }

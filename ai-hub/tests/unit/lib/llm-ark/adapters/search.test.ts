@@ -1,6 +1,7 @@
 // tests/unit/lib/llm-ark/adapters/search.test.ts
 // v1.1.1: 豆包 web search 端点 (open.feedcoopapi.com/search_api/web_search)
-// 覆盖: extractResults 3 种响应路径 + 4 种 snippet 命名 + searchWithArk 错误兜底 + count 透传
+// v1.1.3 扩: 加 Result.WebResults 真实路径 + PascalCase 字段兼容 (实测 2026-07-14)
+// 覆盖: extractResults 4 种响应路径 + 4 种 snippet 命名 + searchWithArk 错误兜底 + count 透传
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type { Logger } from '@/lib/debug-logger'
@@ -16,6 +17,40 @@ const noopLogger: Logger = {
 describe('llm-ark/adapters/search — searchWithArk (豆包 web_search)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+  })
+
+  // v1.1.3: 真实 API 响应结构 (PascalCase 字段)
+  it('路径 0 (v1.1.3 真实): Result.WebResults[] PascalCase → 抠出 (Title/Url/Snippet)', async () => {
+    const invoker = vi.fn(async () => ({
+      ResponseMetadata: { RequestId: 'abc' },
+      Result: {
+        ResultCount: 2,
+        WebResults: [
+          { Id: '1', SortId: 1, Title: 'DeepSeek', SiteName: 'DeepSeek', Url: 'https://www.deepseek.com', Snippet: '官方主页', Summary: '深度求索' },
+          { Id: '2', SortId: 2, Title: 'OpenAI', SiteName: 'OpenAI', Url: 'https://openai.com', Snippet: 'AI 研究', Summary: 'GPT 团队' }
+        ]
+      }
+    }))
+    const r = await searchWithArk('DeepSeek V3', 10, invoker, noopLogger)
+    expect(r).toHaveLength(2)
+    expect(r[0]).toEqual({ title: 'DeepSeek', url: 'https://www.deepseek.com', snippet: '官方主页' })
+    expect(r[1]).toEqual({ title: 'OpenAI', url: 'https://openai.com', snippet: 'AI 研究' })
+  })
+
+  // v1.1.3: PascalCase 兼容 - Content/Summary 也可作 snippet
+  it('路径 0: PascalCase 字段 Content/Summary 也可作 snippet (兼容)', async () => {
+    const invoker = vi.fn(async () => ({
+      Result: {
+        WebResults: [
+          { Title: 'A', Url: 'https://a.com', Content: 'via content' },
+          { Title: 'B', Url: 'https://b.com', Summary: 'via summary' }
+        ]
+      }
+    }))
+    const r = await searchWithArk('q', 10, invoker, noopLogger)
+    expect(r).toHaveLength(2)
+    expect(r[0]!.snippet).toBe('via content')
+    expect(r[1]!.snippet).toBe('via summary')
   })
 
   it('路径 1: 顶层 results[] → 抠出 (title + url + content/snippet)', async () => {
@@ -88,7 +123,7 @@ describe('llm-ark/adapters/search — searchWithArk (豆包 web_search)', () => 
     expect(r[0]!.title).toBe('valid')
   })
 
-  it('3 种路径都没 results → 返 [], 走 warn 日志', async () => {
+  it('所有路径都没 results → 返 [], 走 warn 日志', async () => {
     const invoker = vi.fn(async () => ({
       message: 'no results'
     }))

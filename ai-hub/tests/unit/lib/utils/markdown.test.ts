@@ -1,8 +1,9 @@
 // tests/unit/lib/utils/markdown.test.ts
 // M6 markdown utility: 安全渲染 + 链接 target=_blank
+// v1.1.3 扩: parseMarkdownTable — MiniMax-M3 LLM 响应解析
 
 import { describe, it, expect } from 'vitest'
-import { renderMarkdown } from '@/lib/utils/markdown'
+import { renderMarkdown, parseMarkdownTable } from '@/lib/utils/markdown'
 
 describe('M6 markdown', () => {
   it('纯文本 → <p>', () => {
@@ -52,5 +53,67 @@ describe('M6 markdown', () => {
 
   it('空字符串 → 空字符串', () => {
     expect(renderMarkdown('')).toBe('')
+  })
+})
+
+describe('M2c-llm parseMarkdownTable (v1.1.3)', () => {
+  it('基本表格: 2 行 × 2 列 → 2 obj', () => {
+    const t = `| name | age |
+|---|---|
+| Alice | 30 |
+| Bob | 25 |`
+    expect(parseMarkdownTable(t)).toEqual([
+      { name: 'Alice', age: '30' },
+      { name: 'Bob', age: '25' }
+    ])
+  })
+
+  it('M3 真实输出 (含中文 + 长 reason) → 完整解析', () => {
+    const t = `| vendor | model | coding | reason |
+|---|---|---|---|
+| deepseek | deepseek-v3.1 | 1 | 开源旗舰, 编程强 |
+| anthropic | claude-opus-4.1 | 2 | 推理强, 价高 |`
+    expect(parseMarkdownTable(t)).toEqual([
+      { vendor: 'deepseek', model: 'deepseek-v3.1', coding: '1', reason: '开源旗舰, 编程强' },
+      { vendor: 'anthropic', model: 'claude-opus-4.1', coding: '2', reason: '推理强, 价高' }
+    ])
+  })
+
+  it('容忍前后非表格内容 (前言/总结)', () => {
+    const t = `以下是排名分析:
+
+| vendor | model |
+|---|---|
+| deepseek | v3.1 |
+
+总结: 仅供参考.`
+    expect(parseMarkdownTable(t)).toEqual([
+      { vendor: 'deepseek', model: 'v3.1' }
+    ])
+  })
+
+  it('separator 容忍 :---: / --- / :--- 等变体', () => {
+    const t = `| a | b |
+|:---:|---:|
+| 1 | 2 |`
+    expect(parseMarkdownTable(t)).toEqual([{ a: '1', b: '2' }])
+  })
+
+  it('空表格 (只有 header, 没数据行) → []', () => {
+    const t = `| vendor | title |
+|---|---|`
+    expect(parseMarkdownTable(t)).toEqual([])
+  })
+
+  it('找不到表格 → []', () => {
+    expect(parseMarkdownTable('纯文本, 无表格')).toEqual([])
+    expect(parseMarkdownTable('')).toEqual([])
+  })
+
+  it('cell 缺位 (列数不足) → 填空字符串', () => {
+    const t = `| a | b | c |
+|---|---|---|
+| 1 | 2 |`
+    expect(parseMarkdownTable(t)).toEqual([{ a: '1', b: '2', c: '' }])
   })
 })

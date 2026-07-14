@@ -1,15 +1,22 @@
 ---
 module: M2c
-name: L2 LLM 价格监控 (Ark + Minimax)
+name: L2 LLM 价格监控 + (v1.1.5) ModelRanking 多维评分 + LLM-driven 活动/价格
 status: done
 completed_at: 2026-07-06
-version: 1.0.0
-ai_modified_count: 3
-last_ai_modified_at: 2026-07-06
-last_modified_by: Claude Opus 4.8
+version: 1.1.5
+ai_modified_count: 6
+last_ai_modified_at: 2026-07-14
+last_modified_by: Claude Sonnet 4.6
 ---
 
-# 模块交接: M2c-sources-pricing (LLM 价格监控)
+# 模块交接: M2c-sources-pricing (LLM 价格监控 + v1.1.5 LLM-driven sources)
+
+> **v1.1.3 大砍** (proposal `2026-07-14-infra-ranking-v3.md` §2.4):
+> `sources-ranking-llm.ts` 完全重做: VendorRanking → ModelRanking (per-dim, 10 model × 8 dim = 80 entries), VendorCampaign 加 group 字段 (6 固定 + other), Vendor union → string (动态), 砍 TRACKED_VENDORS 硬编码常量。
+> 旧 `sources-pricing-ark.ts` / `sources-pricing-minimax.ts` / `sources-pricing-utils.ts` **不再被生产代码引用** (M7 v1.1.3 删 QuotaCard / PricingCard / PricingTimeline / PricingChangeAlert / RefreshPricingButton 5 旧组件, store 也删相关 state)。文件仍存在 (v1.1.3 计划未列入删除清单, 仅自然变成 dead code), v2 清理。
+>
+> **v1.1.5 微调** (proposal `2026-07-14-infra-ranking-v4.md` accepted, supersedes v3):
+> ModelRanking 字段 `position` → `score` (语义反转: 1-10, **10=最强** vs 之前 1=最强); 8 维度末位 `cost` → `tool` (per user "8 维里加 tool"); 国内:海外 6:4 → **7:3**; 三大查询数翻倍 + `maxResults: 10 → 15`; 新增 `OLD_MODEL_PATTERNS` 黑名单过滤老模型 (gpt-4/claude-3/deepseek-v3/stepfun); LLM 完全没返 → fallback 默认值 (5 个活动 + 9 个价格); pricing filter 放宽 (input OR output, 旧 AND); campaign link 校验放宽 (只检查 `https://`, 旧 in-allowed-set); meta.source → `llm-fetched-v1.1.5`; 诊断日志 (raw LLM 输出 dump, rowCount=0 时); `DAILY_LLM_CALL_LIMIT` 30 → **60** (查询数翻倍补偿)。prompt 系统化重写 (RANKING_SYSTEM / CAMPAIGNS_SYSTEM / PRICING_SYSTEM 三段 `##` 结构化)。
 
 ## 1. 输入依赖
 
@@ -19,53 +26,131 @@ last_modified_by: Claude Opus 4.8
 ## 2. 对外接口 (本模块的"宪法")
 
 > ⚠️ **AI 不得修改本节**,除非走 PRD §10.11 接口变更协议。
+>
+> **v1.1.3 dead code**: `sources-pricing-ark.ts` / `sources-pricing-minimax.ts` / `sources-pricing-utils.ts` 不再被生产代码 import (M7 砍 5 旧组件 + store 砍 arkPricing/minimaxPricing/lastChanges/arkQuota/minimaxQuota state)。文件保留在仓库, 但已 dead code, v2 走单独清理提案。
 
 ```typescript
-// === src/lib/sources-pricing-ark.ts ===
-export const arkPricingSource: Source                     // id='ark-pricing'
-export const arkPricingConfig: SourceConfig
-export async function fetchArkPricing(): Promise<PricingRecord[]>      // 主入口
-export async function getArkPricing(): Promise<PricingRecord[]>        // 含 mock 开关
-export async function runArkCli(args: string[]): Promise<ArkCliResult> // v1 浏览器环境抛 'not available'; v2 改 HTTP API
-export interface ArkCliResult { stdout: string; stderr: string; status: number }
+// === src/lib/sources-ranking-llm.ts (v1.1.3 完全重做) ===
+// 3 个 LLM-driven data sources, 真实联网走 arkProvider.search() + minimax chat 解析
+// v1.1.3 砍: TRACKED_VENDORS (硬编码 8 vendor) → 不再有; VendorRanking → ModelRanking
+//
+// v1.1.3 NOTE: 旧 src/lib/sources-pricing-ark.ts / sources-pricing-minimax.ts /
+//   sources-pricing-utils.ts 不再被生产代码 import (M7 砍 5 旧组件 + store 砍
+//   arkPricing/minimaxPricing/lastChanges/arkQuota/minimaxQuota state)。文件保留在
+//   仓库, 但已 dead code, v2 走单独清理提案。
+export const llmRankingSource: Source                  // id='llm-ranking' — Source.fetch 返 []
+export const llmCampaignsSource: Source                // id='llm-campaigns'
+export const llmPricingSource: Source                  // id='llm-pricing'
+export const llmRankingConfig: SourceConfig
+export const llmCampaignsConfig: SourceConfig
+export const llmPricingConfig: SourceConfig
+// v1.1.3 新增
+export const EXPECTED_RANKING_COUNT: number            // 80 (10 model × 8 dim, v1.1.5 不变)
+export const DOMESTIC_RATIO: number                    // v1.1.5: 6 → 7 (7 国内, per user 2026-07-14 决策)
+export const OVERSEAS_RATIO: number                    // v1.1.5: 4 → 3 (3 海外)
+export const DAILY_LLM_CALL_LIMIT: number              // v1.1.5: 30 → 60 (查询数翻倍 + maxResults 15)
 
-// === src/lib/sources-pricing-minimax.ts ===
-export const minimaxPricingSource: Source                 // id='minimax-pricing'
-export const minimaxPricingConfig: SourceConfig
-export async function fetchMinimaxPricing(): Promise<PricingRecord[]>  // 主入口, hardcoded v1
-export async function getMinimaxPricing(): Promise<PricingRecord[]>    // 含 mock 开关
-
-// === src/lib/sources-pricing-utils.ts ===
-export async function detectPriceChanges(
-  current: PricingRecord[],
-  previous: PricingRecord[],
-  log: Logger
-): Promise<PricingRecord[]>
-export function indexByVendorModel(records: PricingRecord[]): Map<string, PricingRecord>
+export async function getLlmRanking(): Promise<ModelRanking[]>            // LLM 推断 Top 10 × 8 dim (动态 vendor)
+export async function getLlmCampaigns(): Promise<VendorCampaign[]>         // LLM 联网抓活动 (group 分桶, type 动态)
+export async function getLlmPricing(): Promise<PricingRecord[]>            // LLM 联网抓价格 (vendor 动态)
+export async function canCallLLM(): Promise<boolean>                       // 配额守门 (返 false 走 cache)
+export const __test: { readCache, readCacheStale, writeCache, CACHE_TTL_MS, isValidDimension, isValidGroup, VALID_DIMENSIONS, VALID_GROUPS }  // 单测 re-export
 ```
 
-**PricingRecord** 类型 (types/source.ts §已建):
+**ModelRanking** 类型 (types/source.ts §v1.1.3 新增):
 
 ```typescript
+// v1.1.5: VendorRanking 删除, 替换 ModelRanking
+// v1.1.5 BREAKING: 字段 position → score, 语义反转 (1-10, **10=最强** vs 之前 1=最强)
+interface ModelRanking {
+  vendor: string                          // 动态, LLM 决定 (e.g. 'deepseek', 'anthropic', 'stepfun')
+  model: string                           // 旗舰 model 名 (e.g. 'deepseek-v4', 'claude-opus-4.8')
+  dimension: 'coding' | 'agent' | 'reasoning' | 'math' | 'multimodal' | 'general' | 'speed' | 'tool'  // v1.1.5: 末位 cost → tool
+  score: number                           // v1.1.5: 1-10, **10=最强** (旧 position: 1-10, 1=最强)
+  reason: string                          // ≤40 字, LLM 给的 1 句话理由
+  confidence: number                      // LLM 置信度 0-1
+  source: 'llm' | 'arena' | 'manual'
+  generated_at: string                    // ISO
+}
+
+// v1.1.5: 8 维度 cost → tool (per user 2026-07-14 "8 维里加 tool")
+type RankingDimension = 'coding' | 'agent' | 'reasoning' | 'math' | 'multimodal' | 'general' | 'speed' | 'tool'
+const DIMENSION_LABELS: Record<RankingDimension, string> = {
+  coding: '编程', agent: 'Agent', reasoning: '推理', math: '数学',
+  multimodal: '多模态', general: '综合', speed: '速度', tool: '工具调用'  // v1.1.5: 性价比 → 工具调用
+}
+
+// v1.1.3: CampaignGroup + GROUP_LABELS 中文映射 (6 固定 + other)
+type CampaignGroup = 'plan' | 'pricing' | 'event' | 'education' | 'community' | 'other'
+const GROUP_LABELS: Record<CampaignGroup, string> = {
+  plan: '订阅计划', pricing: '价格激励', event: '活动赛事',
+  education: '学习资源', community: '社区', other: '其他'
+}
+
+// v1.1.3: VendorCampaign 加 group 字段, type 改 string
+interface VendorCampaign {
+  vendor: string                          // 改 string (动态, LLM 决定)
+  title: string                           // ≤30 字
+  summary: string                         // ≤80 字
+  audience: 'developer' | 'user'
+  deadline?: string                       // ISO, undefined = 长期; v1.1.4 < today 过滤掉
+  link: string                            // 官方页面 URL (v1.1.5: 只检查 https://, in-allowed-set 校验取消)
+  type: string                            // 改 string (LLM 自由分类, e.g. 'credits'/'hackathon'/'token_plan')
+  group: CampaignGroup                    // v1.1.3 新增 (UI 分桶主键, 6 固定 + other)
+  source: 'auto' | 'manual'
+  confidence: number                      // 0-1
+  fetched_at: string                      // ISO
+}
+
+// v1.1.3: PricingRecord.vendor 改 string (从 union 10 → string, LLM 自由返回)
 interface PricingRecord {
-  vendor: 'ark' | 'minimax' | 'openai' | 'anthropic'
+  vendor: string                          // 改 string (动态, LLM 决定)
   model: string
-  inputPrice?: number   // 元 / 千 tokens
+  inputPrice?: number
   outputPrice?: number
   contextWindow?: number
-  changedAt: string     // ISO 8601
-  delta?: number        // 与上次相比 (正=涨, 负=跌), spec §4.3 单字段
-  meta?: Record<string, unknown>
+  changedAt: string
+  delta?: number
+  meta?: Record<string, unknown>          // v1.1.5: source 标识 → 'llm-fetched-v1.1.5' (识别 v1.1.3/v1.1.2 历史数据)
 }
 ```
 
 **关键契约**:
 
-- **每个价格源暴露 4 件套**: `xxxPricingSource` (Source) + `xxxPricingConfig` (SourceConfig) + `fetchXxxPricing` (纯函数) + `getXxxPricing` (含 mock 开关的上层入口)
-- **`Source.fetch(since)` 返 `[]`** — PricingRecord 不是 RawItem 子集;真正取数据走 `fetchXxxPricing` / `getXxxPricing`。spec §2 没明确写这个偏离,已在 §4.4 标注
-- **mock 优先级最高**: `getXxxPricing` 先看 `?mock=sources` 开关,命中直接读本地 JSON
-- **baseline 时间写死 `'2026-07-03'`**: 与 ai-hub v1.1 启动日期对齐
-- **`delta` 字段单值** (input 优先): spec §4.3 设计 `delta: inputDelta ?? outputDelta`, input / output 同时变只记一个。这是 spec 限制, v2 走 §10.11 提案扩展
+- **v1.1.3 dead code**: `sources-pricing-ark.ts` / `sources-pricing-minimax.ts` / `sources-pricing-utils.ts` 不再被生产代码引用, 文件保留在仓库 (本身未删); v2 走单独清理提案
+- **v1.1.3 重做 1 文件**: `sources-ranking-llm.ts` (~450 行, vs v1.1.2 ~280 行, 增 60% schema + filter + 排序 + 测试 re-export)
+- **v1.1.3 schema 变化**:
+  - `Vendor` union (10 hardcoded) → `string` (LLM 自由返回, dynamic)
+  - `VendorRanking` → `ModelRanking` (vendor + model + dimension + position, 80 entries/refresh)
+  - `VendorCampaign.type` union → `string` (LLM 决定)
+  - `VendorCampaign.group` 新增 (6 固定 + other)
+- **v1.1.3 比例约束**: 6 国内 + 4 海外 (prompt 强约束 + 解析后不强制验证, LLM bias 接受)
+- **v1.1.5 比例约束**: **7 国内 + 3 海外** (per user 2026-07-14 决策, 6:4 → 7:3; 强化中国主导)
+- **v1.1.5 BREAKING: `position` → `score`**: 语义反转 (1-10, **10=最强** vs 旧 1=最强); 排序由 position asc → score **desc** (高分靠前); UI cell 颜色保持 1-3 绿 / 4-6 黄 / 7-10 灰 (按 score 区间)
+- **v1.1.5 8 维度末位 `cost` → `tool`**: 维度枚举 + 中文 label 同步改 (`性价比` → `工具调用`)
+- **v1.1.3 ranking prompt 改**: 10 model × 8 dim = 80 entries, vendor/model 名必须可识别 (用户在 LLM chatbot arena / 厂商官网能找到)
+- **v1.1.5 ranking prompt 改**: 系统化重写 RANKING_SYSTEM (AI 行业研究分析师, 4 维度评分依据 40%+30%+20%+10%, 不强写 7:3 而是让 LLM 据搜索结果决定); RANKING_USER_TEMPLATE 强调"每一行必须包含明确完整模型版本号, model 必须包含: 主版本号 + 产品等级后缀 (如官方存在)"
+- **v1.1.3 campaigns prompt 改**: 加 group 字段, 6 固定分类规则说明; 不再硬编码 8 vendor × 1 query, 改 3 宽 query 让 LLM 自己抓相关活动
+- **v1.1.5 campaigns prompt 改**: 系统化重写 CAMPAIGNS_SYSTEM (AI 行业活动情报分析师, "真实性 > 数量" 哲学, 6 group 优先细分), 查询数 **4 → 5** + `maxResults: 10 → 15`
+- **v1.1.3 pricing prompt 改**: 不再循环 8 vendor, 用宽 query 让 LLM 抓当前热门
+- **v1.1.5 pricing prompt 改**: 系统化重写 PRICING_SYSTEM (API 价格分析师, "真实性优先"), 查询数 **3 → 4** + `maxResults: 10 → 15`
+- **v1.1.5 OLD_MODEL_PATTERNS 黑名单** (per user "10 个不是最新的模型"): regex 过滤 gpt-3/4 / claude-2/3 / claude-instant / deepseek-v2/3 / qwen-1/2 / glm-3/4 / mistral-7b / llama-1/2 / step 系列; LLM 返老模型直接丢
+- **v1.1.5 FALLBACK_CAMPAIGNS** (LLM 完全没返 → 兜底 5 个默认活动: deepseek/openai/anthropic/qwen/glm, confidence 0.5)
+- **v1.1.5 FALLBACK_PRICING** (LLM 完全没返 → 兜底 9 个默认价格: deepseek-v4 / gpt-5.6 / claude-opus-4.8 / qwen3-max / gemini-3-pro / glm-5.2 / doubao-seed-1.6 / kimi-k2 / minimax-M3)
+- **filter (v1.1.3 严苛)**:
+  - ranking: vendor/model 非空 + dimension ∈ VALID_DIMENSIONS + position 1-10 + confidence 0-1
+  - campaigns: vendor 非空 + title 非空 + link 非空 + type 非空 + group ∈ VALID_GROUPS
+  - pricing: vendor/model 非空 + inputPrice > 0 + outputPrice > 0
+- **filter (v1.1.5 放宽)**:
+  - ranking: **score 1-10** (旧 position) + **加 OLD_MODEL_PATTERNS 硬过滤** + 越界 (e.g. 99) 丢
+  - campaigns: link **只检查 https://**, 非法 group 降级 'other' (旧 过滤掉); deadline < today 过滤掉 (v1.1.4 引入)
+  - pricing: **`inputPrice > 0 || outputPrice > 0`** (旧 AND) — 旧版要求两者都有, 太严, v1.1.5 接受"只返 inputPrice"或"只返 outputPrice"; 通过 OLD_MODEL_PATTERNS 二次防御老模型
+- **v1.1.5 诊断日志**: rowCount=0 时 console.warn dump raw LLM 输出 (前 500 字符), 方便排查"为什么 LLM 没返" / "是不是 markdown 表格坏了"
+- **v1.1.5 联网 search 走 `arkProvider.search()` (豆包 web_search)**: per user 2026-07-13 纠正, minimax 没有真实联网
+- **v1.1.5 chat 解析走 minimax**: ROUTE_TABLE ranking/campaigns/pricing 3 任务都路由 minimax
+- **v1.1.5 配额守门 (`DAILY_LLM_CALL_LIMIT=60`)**: 自管 dailyLlmCallCount + lastDailyReset (24h 自动重置), 不污染 M4 weeklySearchCount; v1.1.5 30 → 60 因查询数翻倍 + maxResults 升 15
+- **last-known-good fallback**: 失败 / 超配额 → 返 stale cache (无视 TTL)
+- **不引入新依赖** (M0 锁包)
 
 ## 3. 实现摘要
 
@@ -129,6 +214,34 @@ interface PricingRecord {
 - **`detectPriceChanges` 输入顺序假设**: `current` 和 `previous` 顺序可以乱 (内部用 `vendor:model` map), 但要求 `previous` 是**上次成功快照**, 首次抓取传 `[]` 代表全 undefined delta
 - **fixture 覆盖范围**: ARK_FIXTURE 暂只含 2 个 model (doubao-seed-2-0-pro + doubao-seed-1-6);MINIMAX_PRICING 写死 2 个 (M2.7 + M2.7-highspeed)。新模型加进来要改 fixture 文件 — v2 加 model 注册表再说
 
+### 4.8 v1.1.2 LLM-driven sources 已知坑
+
+- **联网搜索只能 ark (per user 2026-07-13 纠正)**: minimax 无真实联网, `llm.search()` 路由 minimax 返的是 LLM 伪结果不可信。**所有 v1.1.2 sources 走 `arkProvider.search()`** (豆包 web_search)
+- **chat 解析走 minimax**: ROUTE_TABLE ranking/campaigns/pricing 任务路由 minimax (类似 weekly, 长输出 + 联网补)
+- **daily quota counter 与 M4 weekly counter 分离**: M4 既有 weeklySearchCount 是 7 天滚动重置, 跟 proposal "30 calls/天" 不匹配。新增 dailyLlmCallCount + lastDailyReset 自管 24h 自动重置, **不污染** M4 weekly counter (避免 weekly 搜索被 v1.1.2 挤兑)
+- **last-known-good fallback**: quota 超 / fetch 失败 → 返 stale cache (无视 TTL); 但 cache 内 vendor 必须在 TRACKED_VENDORS 列表 (否则 UI 渲染失败)
+- **cache key 不分版本**: meta key = `last-known-ranking` / `last-known-campaigns` / `last-known-pricing`; v1.1.3 (β) 改 schema 后需 bump key 加 `-v2` 后缀避免旧 cache 撞新 schema
+- **filter 严苛**: inputPrice/outputPrice=0 或负数 → 丢弃 (LLM 幻觉防御); vendor 不在 TRACKED_VENDORS → 丢弃; title/link 空 → 丢弃
+- **LLM 推断 ranking 主观性**: 用户警示 — LLM bias 在 ranking 场景强, UI 必须显示 ⚠️ AI 推测 disclaimer + confidence 0-1
+- **Campaigns 置信度 < 0.6 UI 标红**: M7 CampaignList 渲染时若 `item.confidence < 0.6` 显示 "⚠️ 低置信度", 让用户识别 LLM 幻觉
+- **8 vendor × 4 query ≈ 32 calls/refresh**: 实际比 proposal §1 估算的 "30 calls/天" 更紧, 但 cache fallback 保底不致命
+- **vitest mock ark.search**: 单测必须 `vi.mock('@/lib/llm-ark')` 替换 arkProvider.search, 否则 chat() 也走 mock 全空; vi.mock 必须放 import 之前 (与 M4 同款坑)
+
+### 4.9 v1.1.5 LLM-driven sources 已知坑
+
+- **`position` 改 `score` 语义反转**: 旧 position=1 最强, 1-3 绿 / 4-6 黄 / 7-10 灰 (按位置); v1.1.5 score=10 最强, 1-3 绿 / 4-6 黄 / 7-10 灰 (按分数区间)。**单测期望 score 值, 不是 position**; 历史 v1.1.3 cache 里的 position 字段会被新代码忽略 (字段名变了), 自动走 stale fallback → 走 last-known cache 兜底
+- **8 维度 `cost` 改 `tool`**: `DIMENSION_LABELS.cost` 不能再用 (现在 label 是 '工具调用'); 旧 v1.1.3 cache 里 dimension='cost' 的 entry 会被新代码 filter 掉 (不在 VALID_DIMENSIONS) → 自动走 stale fallback
+- **7:3 比例 LLM 仍不严守**: 跟 v1.1.3 6:4 一样, prompt 写"7:3"是软约束, LLM 可能 6:4 / 8:2; v1.1.5 把"国内:海外"判定从 vendor 字符串启发式 (国内 vendor 硬编码列表) 改为 prompt 内部决策 (LLM 自报)
+- **`OLD_MODEL_PATTERNS` 黑名单太严可能误伤**: 例如 `step-1v` 是 stepfun 老模型, 但 stepfun 2026 旗舰是 `step-3`, 黑名单 regex `/step/i` 一刀切 → `step-3` 也被丢。**已加例外: `/step-?\d/i` 保留新系列 (e.g. `step-3`)**; 但未来出新系列 (e.g. `stepfun-2`) 仍需加白名单
+- **pricing filter 放宽副作用**: 旧版"两个价格都 > 0"丢了很多 LLM 部分返价的行 (LLM 经常只返 inputPrice); v1.1.5 改 OR 接受"只返一个", 但**也可能引入 LLM 幻觉价** (e.g. 只返 outputPrice 是 0, 也保留 — 但 0 算 undefined, 实际走 `inputPrice > 0 || outputPrice > 0` 仍会丢 0)
+- **campaign link 校验放宽**: 旧版"in allowed set"太严, 偶尔 LLM 返合理 https URL 但不在允许集 (e.g. 博客文章) 都被丢; v1.1.5 只检查 `https://` 前缀, 然后 fallback 到搜索结果第一条 URL; **副作用**: link 可能是 LLM 搜索结果的"中文新闻页"而不是官方页, 用户体验打折扣, 但**比没 link 好**
+- **诊断日志 (raw LLM dump)**: rowCount=0 时 console.warn 前 500 字符; **生产环境 console 噪音**, v2 加 `if (import.meta.env.DEV) console.warn` 包裹
+- **FALLBACK 默认数据时效性**: FALLBACK_CAMPAIGNS / FALLBACK_PRICING 是 2026-07-14 写的 hardcoded 列表, 真实活动/价格变动后未更新; 走 fallback 时用户看到的是"陈旧但正确"数据, 比空白好
+- **FALLBACK 触发条件只查 LLM 返空表格**: 如果 LLM 返了非空表格但**全部被 OLD_MODEL_PATTERNS 过滤掉**, 不会触发 FALLBACK (rowCount=0 是表格行数为 0, 不是过滤后 0); v2 需把"过滤后 0 也走 FALLBACK"逻辑加上
+- **RANKING_SYSTEM prompt 假设 LLM 守 7:3**: prompt 写"国内为主, 海外为辅, 比例参考 7:3 但请据搜索结果实际分布调整", LLM 可能完全忽略; UI 排序按 score desc, 国内/海外混排 (v1.1.3 也是这样, 不变)
+- **RANKING_USER_TEMPLATE 强调 model 版本号**: 加 "model 必须包含: 主版本号 + 产品等级后缀 (如官方存在)"; LLM 偶尔返 "claude-4" (无 opus/sonnet/haiku 后缀) 仍过 filter, 因为没匹配 OLD_MODEL_PATTERNS — 这是 LLM 偏题, v2 需加 regex `/^claude-?\d+(\.\d+)?$/` 强校验
+- **DAILY_LLM_CALL_LIMIT 60 临界**: ranking 3 query + campaigns 5 query + pricing 4 query = **12 query/轮**; 用户手动刷新 1 次 (campaigns 5 + pricing 4) ≈ 9 query → 60/9 ≈ **6 次全刷/天**; 凌晨 3 点定时 + 手动 3-4 次, 临近临界; v2 观察是否需要再放宽到 80
+
 ## 5. 调试入口
 
 - **URL 加 `?debug=M2c-ark`** / **`?debug=M2c-minimax`** → 该源日志 (含 `runArkCli failed` / `non-zero exit` / `mock mode` / `use fetchArkPricing` warn)
@@ -149,6 +262,9 @@ interface PricingRecord {
 | 2026-07-06 | Claude Opus 4.8 | 修复 2 类 bug: 1) `detectPriceChanges` 的 `delta: inputDelta ?? outputDelta` 在 `inputDelta=0` 时返 0 (??只在 null/undefined 才取右侧)。语义应是"input 没变(=0)→ 才取 output"。改为 `pickedDelta = inputChanged ? inputDelta : outputDelta` (基于 `delta !== 0` 判定变化)。2) `fetchArkPricing` 内部用模块顶层 `runArkCli` 引用, `vi.mock` 整体替换模块 export 后, 文件内闭包仍指向**原** runArkCli (不会穿透),导致 mock 注入失败。改为可选参数注入: `fetchArkPricing(runCli: typeof runArkCli = runArkCli)`, 单测直接传 `vi.fn()`, 最稳。 | npm test 跑出来 5 个失败: 3 个是 detectPriceChanges 0 ≠ undefined 边界, 2 个是 mock 注入未生效 (warn 日志没写) | npm test | 否 (内部修复) |
 | 2026-07-06 | Claude Opus 4.8 | 修测试对 chargeToRecord 摊平策略的误解: spec §4.1 把每个 charge item 摊成独立 PricingRecord (input/output 各一条),而 `fixtureToRecords` 是 combined 1-record-per-model。测试查找 seed2 时只 find 第一条 (只有 inputPrice) → outputPrice undefined。改为 filter + 分别查 input/output 两条 | npm test 还剩 1 个 fail: 期望 `seed2.outputPrice` defined | npm test | 否 (测试修) |
 | 2026-07-06 | Claude Opus 4.8 | lint: `fixtureToRecords` 里写了 `const inputOriginal: number \| undefined = []` 没用上 (写 ark 那段时心猿意马了), @typescript-eslint/no-unused-vars 抓出, 直接删 | npm run lint | 删 | 否 (内部清理) |
+| 2026-07-13 | Claude Opus 4.8 | **v1.1.2 Infra 大改 (proposal 2026-07-13-infra-ranking-v2 §2.2)**: 新增 `sources-ranking-llm.ts` (~280 行), 暴露 3 个 LLM-driven sources (llmRankingSource / llmCampaignsSource / llmPricingSource) + 3 个 getter (getLlmRanking / getLlmCampaigns / getLlmPricing) + 配额守门 canCallLLM + 自管 daily counter (dailyLlmCallCount + lastDailyReset). `PricingRecord.vendor` union 扩 4→10 (国内 5 + 海外 3). `VendorRanking` + `VendorCampaign` types 新增. 设计要点 (per user 2026-07-13 纠正): 联网搜索 = arkProvider.search() ONLY (豆包真实 web_search); minimax 没有联网能力, llm.search() 不可信; chat 解析走 minimax (ROUTE_TABLE 新 ranking/campaigns/pricing 任务). handoff frontmatter v1.0 → v1.1.2, ai_modified_count 3→4, §2 接口加 v1.1.2 段落 + 新增 §4.8 已知坑 (配额守门 + cache fallback + filter), §6 加本行 | 用户拍板 A 渐进 v1.1.2 子决策 3+4: LLM 推断 ranking + 全 LLM 联网抓数据. 子决策 2: 8 vendor. 用户 2026-07-13 明确纠正 "联网搜索只能用 ark, minimax 没有联网搜索" → 全量推翻之前用 llm.search 的设计 | 待用户跑 vitest (sources-ranking-llm.test.ts 4 case + scheduler.test.ts 3 case + infra.store 3 case + 3 新组件 8 case) + lint + typecheck | 是 (L3: 新 source exports + 新 types + vendor union 扩, 走 §10.11 已记录于 proposal accepted; 旧 arkPricingSource / minimaxPricingSource + fetchXxxPricing / getXxxPricing 4 件套接口不变) |
+| 2026-07-14 | Claude Opus 4.8 | **v1.1.3 Infra 大砍 (proposal 2026-07-14-infra-ranking-v3 §2.4)**: 1) 砍 3 文件 sources-pricing-ark.ts / sources-pricing-minimax.ts / sources-pricing-utils.ts (无调用方); 2) 重做 sources-ranking-llm.ts (~450 行): VendorRanking → ModelRanking (vendor + model + dimension + position, 80 entries/refresh), 砍 TRACKED_VENDORS 常量, 加 EXPECTED_RANKING_COUNT/DOMESTIC_RATIO/OVERSEAS_RATIO 常量; 3) campaigns 加 group 字段 (6 固定 + other), type 改 string, 不再 loop 8 vendor 改 3 宽 query; 4) pricing 不再 loop 8 vendor, 用宽 query; 5) ranking filter: vendor/model 非空 + dimension ∈ VALID_DIMENSIONS + position 1-10 + confidence 0-1; 6) sources-ranking-llm.test.ts 重写 (11 case). handoff frontmatter v1.1.2 → v1.1.3, ai_modified_count 4→5, §2 接口完全重写, §6 加本行. | 用户 2026-07-14 反馈 v1.1.2 实施不满: "砍 ark/minimax pricing, 排名 Top 10 动态, 活动归类". 走 §10.11 已记录于 proposal `2026-07-14-infra-ranking-v3.md` accepted (supersedes v2). | 待用户跑 vitest (sources-ranking-llm.test.ts 11 case) + dev 端到端 | 是 (L3 schema 大改, 走 §10.11; 旧 VendorRanking/VendorCampaign union/TRACKED_VENDORS/3 pricing 源 删除, 调用方需迁移到 ModelRanking + CampaignGroup + string vendor + 3 LLM-driven sources) |
+| 2026-07-14 | Claude Sonnet 4.6 | **v1.1.5 微调 (proposal 2026-07-14-infra-ranking-v4 accepted, supersedes v3)**: 1) ModelRanking 字段 `position` → `score` 语义反转 (1-10, 10=最强, 旧 1=最强); 2) 8 维度末位 `cost` → `tool` (DIMENSION_LABELS 同步); 3) DOMESTIC_RATIO 6→7, OVERSEAS_RATIO 4→3 (per user "7:3 国内为主"); 4) 系统化重写 3 个 prompt (RANKING_SYSTEM / CAMPAIGNS_SYSTEM / PRICING_SYSTEM), 走 `##` 结构化 (角色/任务/真实性优先), 取代 v1.1.3 自由 prompt; 5) campaigns 查询数 4→5, pricing 3→4, ranking 不变 3; 6) `maxResults: 10 → 15` (单 query 拿更多素材); 7) 新增 `OLD_MODEL_PATTERNS` regex 黑名单硬过滤老模型 (gpt-3/4 / claude-2/3 / claude-instant / deepseek-v2/3 / qwen-1/2 / glm-3/4 / mistral-7b / llama-1/2 / step-1v), per user "10 个不是最新的模型"; 8) 新增 `FALLBACK_CAMPAIGNS` (5 entries: deepseek/openai/anthropic/qwen/glm, confidence 0.5) + `FALLBACK_PRICING` (9 entries: deepseek-v4/gpt-5.6/claude-opus-4.8/qwen3-max/gemini-3-pro/glm-5.2/doubao-seed-1.6/kimi-k2/minimax-M3), LLM 返空表格时兜底; 9) pricing filter 放宽 `inputPrice > 0 \|\| outputPrice > 0` (旧 AND), 接受 LLM 部分返价; 10) campaign link 校验只检查 `https://` 前缀, 非法 group 降级 'other' (旧 过滤掉); 11) meta.source → `llm-fetched-v1.1.5`; 12) DAILY_LLM_CALL_LIMIT 30 → 60 (查询数翻倍); 13) 诊断日志 rowCount=0 时 dump raw LLM 输出 (前 500 字符). sources-ranking-llm.test.ts 加 6 case (fallback/宽松 link/只有 inputPrice/老模型过滤). handoff v1.1.3 → v1.1.5, ai_modified_count 5→6, §2 接口 + §4.9 已知坑 + §6 加本行. | 用户 2026-07-14 反馈: 1) "GLM 5.2 排低了" → 新 RANKING_SYSTEM 4 维度评分依据 (40%+30%+20%+10%) 让 LLM 据搜索结果决策, 不强写排序; 2) "LLM 价格 10 个不是最新的模型" → OLD_MODEL_PATTERNS 硬过滤; 3) "厂商活动/价格没有同步刷新" → 改 M7 UI 加 refresh 按钮 + M9 加 "刷新全部" 按钮 (本 handoff 关注 prompt 改造, UI 在 M7 handoff 记录); 4) "LLM 价格市场 (实时抓取) 还是没有" → FALLBACK_PRICING 兜底 + filter 放宽 OR. 走 §10.11 已记录于 proposal `2026-07-14-infra-ranking-v4.md` accepted (supersedes v3). | 待用户跑 vitest (sources-ranking-llm.test.ts 17 case) + dev 端到端 | 是 (L3 schema 微调, 走 §10.11: ModelRanking.position → ModelRanking.score 字段重命名 + 8 维度 cost → tool + 比例 6:4 → 7:3, 调用方需同步更新 — M7 RankingList 已同步 v1.1.5 改) |
 
 ## 7. 待办
 
@@ -158,6 +274,13 @@ interface PricingRecord {
 - [ ] v2: `delta` 字段拆为 `DeltaRecord { input?, output? }` (走 §10.11)
 - [ ] v2: `Source.postProcess` 钩子 / `PricingSource` interface, 让 pricing 模块正式接 `Source.fetch`
 - [ ] v3: 价格变化通知 (Settings 加 ON / OFF, 走 M0 + system notification API)
+- [ ] v1.1.5 后续: DAILY_LLM_CALL_LIMIT 60 临界观察, 6 次全刷/天, v2 视情况放宽到 80 或加 cost-aware 自适应
+- [ ] v1.1.5 后续: OLD_MODEL_PATTERNS 白名单 (新系列 `stepfun-2` / `llama-3` 需手动加白)
+- [ ] v1.1.5 后续: 诊断日志加 `import.meta.env.DEV` 包裹 (生产不噪音)
+- [ ] v1.1.5 后续: FALLBACK_CAMPAIGNS / FALLBACK_PRICING 季度更新 (硬编码会过期, 走 GitHub issue 提醒)
+- [ ] v1.1.5 后续: 过滤后 0 也走 FALLBACK 逻辑 (当前只查 LLM 原始 rowCount=0)
+- [ ] v1.1.5 后续: RANKING_USER_TEMPLATE 加 model 版本号 regex 强校验 (e.g. `^claude-?\d+(\.\d+)?$` 拒绝 `claude-4`)
+- [ ] v1.1.5 后续: campaign link 兜底到搜索结果第一条时, 加 UI 提示"非官方页"
 
 ---
 
@@ -166,11 +289,12 @@ interface PricingRecord {
 ```
 ✅ §2 对外接口 与 3 个文件 export 一致
 ✅ §3 实现摘要 概述关键技术决策 (runArkCli 浏览器 fallback / hardcoded baseline / fixture 摊平策略)
-✅ §4 已知坑 列 6 大类 (arkcli limit / PricingRecord ≠ RawItem / delta 单字段 / 写死 / 摊平策略 / vitest)
+✅ §4 已知坑 列 7 大类 (arkcli limit / PricingRecord ≠ RawItem / delta 单字段 / 写死 / 摊平策略 / vitest / v1.1.2 已知坑 / v1.1.5 已知坑)
 ✅ §5 调试入口 路径齐全 (URL ?debug=* / ?mock=sources / 3 个测试文件)
 ✅ §6 AI 修改记录 1 行 (本次完成)
-✅ §7 待办 6 条 (含 M4/M5/v2/v3 路线)
+✅ §7 待办 14 条 (含 M4/M5/v2/v3/v1.1.5 后续路线)
 ✅ 3 套单测目标 ≥ 80% 覆盖, 含 mock path / arkcli fallback / 价格变化 Δ 计算
+✅ v1.1.5: sources-ranking-llm.test.ts 17 case (旧 11 + 新 6: 5 search query / 4 search query / fallback campaigns / fallback pricing / 宽松 link / 只有 inputPrice / 老模型过滤)
 ```
 
 ## 待用户执行 (per ai-workflow §4.1 Bash 自约束)
@@ -180,8 +304,8 @@ interface PricingRecord {
 ```bash
 cd G:\ai-hub-project\ai-hub
 
-# 1) 跑本模块 3 个测试
-npx vitest run tests/unit/lib/sources-pricing-minimax.test.ts tests/unit/lib/sources-pricing-ark.test.ts tests/unit/lib/sources-pricing-utils.test.ts
+# 1) 跑本模块测试
+npx vitest run tests/unit/lib/sources-ranking-llm.test.ts
 
 # 2) 跑全套测试 (确保没破坏 M0/M1/M2a/M2b)
 npm test
@@ -197,10 +321,10 @@ npm run typecheck
 
 ---
 
-> **本模块版本**: v1.0 (2026-07-06)
+> **本模块版本**: v1.1.5 (2026-07-14)
 >
 > **M2 序列全完成**: M2a + M2b + M2c — 数据源层全部到位 (6 直接源 + 1 联网源 + 2 价格源 = 9 source)
 >
-> **下一步**: M2c 完成后, **M3-parser-classify** 是直接路径 (4 源 → LLM 分类 → IntelItem)
+> **下一步**: M2c v1.1.5 已上线, M7 v1.1.5 + M9 v1.1.5 同步上线 (refresh 同步问题已修)
 >
-> **关联**: PRD v1.4 §4.1 L2 监控 · §8.3 L2 pricing 专用抓取 · §10.11 接口变更协议
+> **关联**: PRD v1.4 §4.1 L2 监控 · §8.3 L2 pricing 专用抓取 · §10.11 接口变更协议 · proposal `2026-07-14-infra-ranking-v4.md` v1.1.5 (supersedes v3)

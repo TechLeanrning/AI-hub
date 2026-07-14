@@ -1,177 +1,185 @@
 // tests/unit/stores/infra.store.test.ts
-// M8 infra.store: 拉 Ark + Minimax 价格 → 入库 → 检测变化 → 刷新配额
-// 全部 mock 外部依赖 (M2c fetch + M4 cache + M4 queue 配额)
+// M8 infra.store: v1.1.3 砍旧 ark/minimax pricing+quota 逻辑, 只剩 3 维度 LLM-driven 数据源
+// 全部 mock 外部依赖 (M2c fetch)
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
-import type { PricingRecord } from '@/types/source'
+import type { ModelRanking, VendorCampaign, PricingRecord } from '@/types/source'
 
 // === Mock 依赖 ===
-const mockGetArk = vi.fn()
-const mockGetMinimax = vi.fn()
-vi.mock('@/lib/sources-pricing-ark', () => ({
-  getArkPricing: (...args: unknown[]) => mockGetArk(...args)
-}))
-vi.mock('@/lib/sources-pricing-minimax', () => ({
-  getMinimaxPricing: (...args: unknown[]) => mockGetMinimax(...args)
-}))
-
-const mockSave = vi.fn()
-const mockGetLatest = vi.fn()
-vi.mock('@/lib/storage-cache', () => ({
-  savePricingRecord: (...args: unknown[]) => mockSave(...args),
-  getLatestPricingForModel: (...args: unknown[]) => mockGetLatest(...args)
-}))
-
-const mockDetect = vi.fn()
-vi.mock('@/lib/sources-pricing-utils', () => ({
-  detectPriceChanges: (...args: unknown[]) => mockDetect(...args)
-}))
-
-const mockGetWeeklyCount = vi.fn()
-const mockIncrementWeekly = vi.fn()
-const mockResetWeekly = vi.fn()
-vi.mock('@/lib/storage-queue', () => ({
-  getWeeklySearchCount: (...args: unknown[]) => mockGetWeeklyCount(...args),
-  incrementWeeklySearchCount: (...args: unknown[]) => mockIncrementWeekly(...args),
-  resetWeeklyCountersIfNeeded: (...args: unknown[]) => mockResetWeekly(...args)
+// v1.1.3: 砍 5 旧依赖: sources-pricing-ark / sources-pricing-minimax / storage-cache /
+//         sources-pricing-utils / storage-queue (M4 weekly counter 不再用)
+const mockGetLlmRanking = vi.fn()
+const mockGetLlmCampaigns = vi.fn()
+const mockGetLlmPricing = vi.fn()
+const mockResetDailyQuota = vi.fn()
+const mockGetDailyQuotaStatus = vi.fn()
+vi.mock('@/lib/sources-ranking-llm', () => ({
+  getLlmRanking: (...args: unknown[]) => mockGetLlmRanking(...args),
+  getLlmCampaigns: (...args: unknown[]) => mockGetLlmCampaigns(...args),
+  getLlmPricing: (...args: unknown[]) => mockGetLlmPricing(...args),
+  // v1.1.3 dev 工具
+  resetDailyQuota: (...args: unknown[]) => mockResetDailyQuota(...args),
+  getDailyQuotaStatus: (...args: unknown[]) => mockGetDailyQuotaStatus(...args)
 }))
 
 import { useInfraStore } from '@/stores/infra.store'
 
-// === 测试 ===
-const arkRecord: PricingRecord = {
-  vendor: 'ark',
-  model: 'doubao-pro',
-  inputPrice: 0.0032,
-  outputPrice: 0.016,
-  changedAt: '2026-07-03T00:00:00.000Z'
+// === 测试 fixtures ===
+const sampleRanking: ModelRanking = {
+  vendor: 'deepseek',
+  model: 'deepseek-v3.1',
+  dimension: 'coding',
+  position: 1,
+  reason: '代码强',
+  source: 'llm',
+  confidence: 0.9,
+  generated_at: '2026-07-14T00:00:00Z'
 }
 
-const minimaxRecord: PricingRecord = {
-  vendor: 'minimax',
-  model: 'M2.7',
-  inputPrice: 0.001,
-  outputPrice: 0.005,
-  changedAt: '2026-07-03T00:00:00.000Z'
+const sampleCampaign: VendorCampaign = {
+  vendor: 'deepseek',
+  title: '新用户 $100 抵扣',
+  summary: '注册即送 credits',
+  audience: 'developer',
+  deadline: '2026-08-31',
+  link: 'https://deepseek.com/promo',
+  type: 'credits',
+  group: 'pricing',
+  source: 'auto',
+  confidence: 0.9,
+  fetched_at: '2026-07-14T00:00:00Z'
 }
 
-describe('M8 infra.store', () => {
+const samplePricing: PricingRecord = {
+  vendor: 'qwen',
+  model: 'qwen-plus',
+  inputPrice: 0.004,
+  outputPrice: 0.012,
+  changedAt: '2026-07-14T00:00:00Z',
+  meta: { source: 'llm-fetched-v1.1.3' }
+}
+
+describe('M8 infra.store (v1.1.3)', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     vi.clearAllMocks()
-    // 默认拉两边各 1 条
-    mockGetArk.mockResolvedValue([arkRecord])
-    mockGetMinimax.mockResolvedValue([minimaxRecord])
-    // 默认无 previous
-    mockGetLatest.mockResolvedValue(null)
-    // 默认无变化
-    mockDetect.mockResolvedValue([])
-    // 默认配额 0
-    mockGetWeeklyCount.mockResolvedValue(0)
-    mockResetWeekly.mockResolvedValue(undefined)
+    mockGetLlmRanking.mockResolvedValue([])
+    mockGetLlmCampaigns.mockResolvedValue([])
+    mockGetLlmPricing.mockResolvedValue([])
   })
 
-  describe('refresh', () => {
-    it('happy path: 拉两边 → 入库 → previous 都存在 → detect 调 2 次', async () => {
-      const arkPrev: PricingRecord = { ...arkRecord, inputPrice: 0.005 }
-      const minimaxPrev: PricingRecord = { ...minimaxRecord, inputPrice: 0.002 }
-      // 第一次调 (ark) 返 arkPrev, 第二次调 (minimax) 返 minimaxPrev
-      mockGetLatest.mockResolvedValueOnce(arkPrev).mockResolvedValueOnce(minimaxPrev)
-      // detect 各返 1 条带 delta
-      mockDetect
-        .mockResolvedValueOnce([{ ...arkRecord, delta: -0.36 }])
-        .mockResolvedValueOnce([{ ...minimaxRecord, delta: -0.5 }])
-
+  describe('initial state', () => {
+    it('modelRanking / campaigns / llmPricing 默认 []', () => {
       const store = useInfraStore()
-      await store.refresh()
-
-      // 拉两边
-      expect(mockGetArk).toHaveBeenCalledOnce()
-      expect(mockGetMinimax).toHaveBeenCalledOnce()
-      // 入库 2 条
-      expect(mockSave).toHaveBeenCalledTimes(2)
-      expect(mockSave).toHaveBeenCalledWith(arkRecord)
-      expect(mockSave).toHaveBeenCalledWith(minimaxRecord)
-      // detect 调 2 次 (每条 record 各一次, previous 都存在)
-      expect(mockDetect).toHaveBeenCalledTimes(2)
-      // lastChanges 收集
-      expect(store.lastChanges).toHaveLength(2)
-      // 配额刷新
-      expect(mockResetWeekly).toHaveBeenCalledOnce()
-      expect(mockGetWeeklyCount).toHaveBeenCalledOnce()
-      // 状态
-      expect(store.arkPricing).toEqual([arkRecord])
-      expect(store.minimaxPricing).toEqual([minimaxRecord])
+      expect(store.modelRanking).toEqual([])
+      expect(store.campaigns).toEqual([])
+      expect(store.llmPricing).toEqual([])
+      expect(store.lastAutoRefresh).toBeNull()
       expect(store.loading).toBe(false)
     })
+  })
 
-    it('previous 存在且变化 → lastChanges 收集', async () => {
-      const prev: PricingRecord = { ...arkRecord, inputPrice: 0.005 }
-      mockGetLatest.mockResolvedValueOnce(prev)
-      const changed: PricingRecord = { ...arkRecord, delta: -0.36 }
-      mockDetect.mockResolvedValueOnce([changed])
+  describe('refreshRanking', () => {
+    it('调 getLlmRanking → 写入 store.modelRanking', async () => {
+      mockGetLlmRanking.mockResolvedValueOnce([sampleRanking])
 
       const store = useInfraStore()
-      await store.refresh()
+      await store.refreshRanking()
 
-      expect(mockDetect).toHaveBeenCalledWith([arkRecord], [prev], expect.anything())
-      expect(store.lastChanges).toContainEqual(changed)
+      expect(mockGetLlmRanking).toHaveBeenCalledOnce()
+      expect(store.modelRanking).toEqual([sampleRanking])
     })
 
-    it('previous 不存在 → detect 不调, 入库但 lastChanges 空', async () => {
-      mockGetLatest.mockResolvedValue(null) // 2 条都返 null
+    it('getLlmRanking 抛错 → store.modelRanking 保持上次, 不抛', async () => {
+      mockGetLlmRanking.mockRejectedValueOnce(new Error('boom'))
 
       const store = useInfraStore()
-      await store.refresh()
-
-      // 入库仍调 (2 条)
-      expect(mockSave).toHaveBeenCalledTimes(2)
-      // detect 不调 (M2c if (previous) 守门)
-      expect(mockDetect).not.toHaveBeenCalled()
-      expect(store.lastChanges).toHaveLength(0)
-    })
-
-    it('配额: used 反映 weeklyCount', async () => {
-      mockGetWeeklyCount.mockResolvedValueOnce(5)
-
-      const store = useInfraStore()
-      await store.refresh()
-
-      expect(store.minimaxQuota.used).toBe(5)
+      // 不抛
+      await expect(store.refreshRanking()).resolves.toBeUndefined()
+      expect(store.modelRanking).toEqual([])
     })
   })
 
-  describe('getPriceChanges', () => {
-    it('返 lastChanges 引用', async () => {
+  describe('refreshCampaigns', () => {
+    it('调 getLlmCampaigns → 写入 store.campaigns', async () => {
+      mockGetLlmCampaigns.mockResolvedValueOnce([sampleCampaign])
+
       const store = useInfraStore()
-      expect(store.getPriceChanges()).toEqual([])
-      expect(store.getPriceChanges(7)).toEqual([]) // days 参数被忽略
+      await store.refreshCampaigns()
+
+      expect(mockGetLlmCampaigns).toHaveBeenCalledOnce()
+      expect(store.campaigns).toEqual([sampleCampaign])
+    })
+
+    it('getLlmCampaigns 抛错 → store.campaigns 保持上次', async () => {
+      mockGetLlmCampaigns.mockRejectedValueOnce(new Error('fail'))
+
+      const store = useInfraStore()
+      await expect(store.refreshCampaigns()).resolves.toBeUndefined()
+      expect(store.campaigns).toEqual([])
     })
   })
 
-  describe('bumpWeeklySearch', () => {
-    it('调 M2b 配额 +1', async () => {
-      mockIncrementWeekly.mockResolvedValueOnce(1)
+  describe('refreshLlmPricing', () => {
+    it('调 getLlmPricing → 写入 store.llmPricing', async () => {
+      mockGetLlmPricing.mockResolvedValueOnce([samplePricing])
 
       const store = useInfraStore()
-      const result = await store.bumpWeeklySearch()
+      await store.refreshLlmPricing()
 
-      expect(mockIncrementWeekly).toHaveBeenCalledOnce()
-      expect(result).toBe(1)
+      expect(mockGetLlmPricing).toHaveBeenCalledOnce()
+      expect(store.llmPricing).toEqual([samplePricing])
     })
   })
 
-  describe('refreshQuotas (公开方法)', () => {
-    it('standalone 调用 → resetWeekly + getWeeklyCount', async () => {
-      mockGetWeeklyCount.mockResolvedValueOnce(3)
+  describe('refreshAll (orchestrator)', () => {
+    it('并行 refreshRanking + refreshCampaigns + refreshLlmPricing → 3 个都调 + lastAutoRefresh 写时间戳', async () => {
+      mockGetLlmRanking.mockResolvedValueOnce([sampleRanking])
+      mockGetLlmCampaigns.mockResolvedValueOnce([sampleCampaign])
+      mockGetLlmPricing.mockResolvedValueOnce([samplePricing])
 
       const store = useInfraStore()
-      await store.refreshQuotas()
+      await store.refreshAll()
 
-      expect(mockResetWeekly).toHaveBeenCalledOnce()
-      expect(mockGetWeeklyCount).toHaveBeenCalledOnce()
-      expect(store.minimaxQuota.used).toBe(3)
+      expect(mockGetLlmRanking).toHaveBeenCalledOnce()
+      expect(mockGetLlmCampaigns).toHaveBeenCalledOnce()
+      expect(mockGetLlmPricing).toHaveBeenCalledOnce()
+      expect(store.modelRanking).toEqual([sampleRanking])
+      expect(store.campaigns).toEqual([sampleCampaign])
+      expect(store.llmPricing).toEqual([samplePricing])
+      expect(store.lastAutoRefresh).not.toBeNull()
+      expect(new Date(store.lastAutoRefresh!).getTime()).toBeGreaterThan(0)
+    })
+
+    it('某 action 失败不影响其他 (并行 + 各 try/catch)', async () => {
+      mockGetLlmRanking.mockRejectedValueOnce(new Error('ranking fail'))
+      mockGetLlmCampaigns.mockResolvedValueOnce([sampleCampaign])
+      mockGetLlmPricing.mockResolvedValueOnce([samplePricing])
+
+      const store = useInfraStore()
+      await expect(store.refreshAll()).resolves.toBeUndefined()
+      expect(mockGetLlmCampaigns).toHaveBeenCalledOnce()
+      expect(mockGetLlmPricing).toHaveBeenCalledOnce()
+    })
+  })
+
+  describe('v1.1.3 删除: 旧 M7 字段不再暴露', () => {
+    it('store 上没有 arkPricing / minimaxPricing / arkQuota / minimaxQuota / lastChanges', () => {
+      const store = useInfraStore()
+      expect((store as Record<string, unknown>).arkPricing).toBeUndefined()
+      expect((store as Record<string, unknown>).minimaxPricing).toBeUndefined()
+      expect((store as Record<string, unknown>).arkQuota).toBeUndefined()
+      expect((store as Record<string, unknown>).minimaxQuota).toBeUndefined()
+      expect((store as Record<string, unknown>).lastChanges).toBeUndefined()
+    })
+
+    it('store 上没有 refresh / refreshQuotas / getPriceChanges / bumpWeeklySearch 旧 actions', () => {
+      const store = useInfraStore()
+      expect((store as Record<string, unknown>).refresh).toBeUndefined()
+      expect((store as Record<string, unknown>).refreshQuotas).toBeUndefined()
+      expect((store as Record<string, unknown>).getPriceChanges).toBeUndefined()
+      expect((store as Record<string, unknown>).bumpWeeklySearch).toBeUndefined()
     })
   })
 })
