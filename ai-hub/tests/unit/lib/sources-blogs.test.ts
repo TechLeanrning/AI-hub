@@ -1,5 +1,5 @@
 // tests/unit/lib/sources-blogs.test.ts
-// M2a-sources-direct: 5 个官方博客 RSS 聚合单元测试
+// M2a-sources-direct: 4 个 RSS 聚合单元测试 (v1.1.6: leiphone/oschina/36kr/deepmind)
 // 覆盖目标 ≥ 80%
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
@@ -21,33 +21,33 @@ import {
   officialBlogsConfig
 } from '@/lib/sources-blogs'
 
-// RSS 2.0 (OpenAI 风格)
+// RSS 2.0 (leiphone/oschina/36kr 风格)
 const RSS_OK = `<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0">
   <channel>
-    <title>OpenAI Blog</title>
+    <title>LeiPhone Blog</title>
     <item>
       <title>Introducing our next-gen model</title>
-      <link>https://openai.com/blog/new</link>
+      <link>https://www.leiphone.com/feed/new</link>
       <description>We trained a new model with better reasoning.</description>
       <pubDate>Wed, 02 Jul 2026 15:00:00 GMT</pubDate>
     </item>
     <item>
       <title>Eval update</title>
-      <link>https://openai.com/blog/eval</link>
+      <link>https://www.leiphone.com/feed/eval</link>
       <description>New eval results.</description>
       <pubDate>Thu, 03 Jul 2026 10:00:00 GMT</pubDate>
     </item>
   </channel>
 </rss>`
 
-// Atom (Anthropic / 部分博客用) - v1.5: 实际未启用 anthropic 源, 但 parser 仍要支持 atom 格式
+// Atom (DeepMind / 部分博客用) - parser 仍要支持 atom 格式
 const ATOM_OK = `<?xml version="1.0" encoding="UTF-8"?>
 <feed xmlns="http://www.w3.org/2005/Atom">
-  <title>Anthropic News</title>
+  <title>DeepMind News</title>
   <entry>
     <title>Research update</title>
-    <link href="https://www.anthropic.com/news/research"/>
+    <link href="https://deepmind.google/blog/research"/>
     <published>2026-07-03T10:00:00Z</published>
     <content>New findings on emergent capabilities.</content>
   </entry>
@@ -91,13 +91,13 @@ describe('parseGenericRSS (纯函数)', () => {
     const items = parseGenericRSS(RSS_OK)
     expect(items).toHaveLength(2)
     expect(items[0]!.title).toBe('Introducing our next-gen model')
-    expect(items[0]!.link).toBe('https://openai.com/blog/new')
+    expect(items[0]!.link).toBe('https://www.leiphone.com/feed/new')
   })
 
   it('Atom 解析 entry (含 <link href>)', () => {
     const items = parseGenericRSS(ATOM_OK)
     expect(items).toHaveLength(1)
-    expect(items[0]!.link).toBe('https://www.anthropic.com/news/research')
+    expect(items[0]!.link).toBe('https://deepmind.google/blog/research')
     expect(items[0]!.pubDate).toBe('2026-07-03T10:00:00Z')
   })
 
@@ -106,78 +106,73 @@ describe('parseGenericRSS (纯函数)', () => {
     expect(items.length).toBe(3)
   })
 
-  it('空 → []', () => {
+  it('空 -> []', () => {
     expect(parseGenericRSS('<rss><channel></channel></rss>')).toEqual([])
   })
 })
 
 describe('fetchOneBlog', () => {
-  it('成功 → 解析 + since 过滤', async () => {
+  it('成功 -> 解析 + since 过滤', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
       ok: true, text: async () => RSS_WITH_OLD
     }))
     const since = new Date('2026-07-02T00:00:00Z')
-    const items = await fetchOneBlog({ id: 'openai', url: 'x' }, since, 10)
+    const items = await fetchOneBlog({ id: 'leiphone', url: 'x' }, since, 10)
     expect(items).toHaveLength(1)
-    expect(items[0]!.meta).toEqual({ blog: 'openai' })
+    expect(items[0]!.meta).toEqual({ blog: 'leiphone' })
   })
 
-  it('非 200 → 抛 Error', async () => {
+  it('非 200 -> 抛 Error', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 500 }))
-    await expect(fetchOneBlog({ id: 'openai', url: 'x' }, new Date(), 5)).rejects.toThrow('Blog openai RSS 500')
+    await expect(fetchOneBlog({ id: 'leiphone', url: 'x' }, new Date(), 5)).rejects.toThrow('Blog leiphone RSS 500')
   })
 
-  it('meta.blog 标识源 (v1.5: anthropic 已下线, 测试用 mistral 验证)', async () => {
+  it('meta.blog 标识源 (v1.1.6: 测试用 36kr 验证)', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
       ok: true, text: async () => RSS_OK
     }))
-    const items = await fetchOneBlog({ id: 'mistral', url: 'x' }, new Date(0), 10)
-    expect(items[0]!.meta).toEqual({ blog: 'mistral' })
+    const items = await fetchOneBlog({ id: '36kr', url: 'x' }, new Date(0), 10)
+    expect(items[0]!.meta).toEqual({ blog: '36kr' })
   })
 })
 
 describe('fetchOfficialBlogs (4 源 parallel)', () => {
-  it('4 源全部成功 → merged items', async () => {
-    // v1.5: anthropic 已下线, 只剩 4 源 (openai / google-ai / deepmind / mistral)
+  it('4 源全部成功 -> merged items', async () => {
+    // v1.1.6: 4 源 (leiphone / oschina / 36kr / deepmind)
     const responses: Record<string, string> = {
-      openai:    RSS_OK.replace('OpenAI Blog', 'OpenAI'),
-      'google-ai': RSS_OK.replace('OpenAI Blog', 'Google'),
-      deepmind:  ATOM_OK.replace('Anthropic News', 'DeepMind'),
-      mistral:   RSS_OK.replace('OpenAI Blog', 'Mistral')
+      leiphone:  RSS_OK.replace('LeiPhone Blog', 'LeiPhone'),
+      oschina:   RSS_OK.replace('LeiPhone Blog', 'OSChina'),
+      '36kr':    RSS_OK.replace('LeiPhone Blog', '36Kr'),
+      deepmind:  ATOM_OK.replace('DeepMind News', 'DeepMind')
     }
     vi.stubGlobal('fetch', vi.fn().mockImplementation((url: string) => {
       // dev URL: /api/blogs/{id}  (vitest env, import.meta.env.DEV === true)
-      if (url.includes('/api/blogs/openai'))    return Promise.resolve({ ok: true, text: async () => responses.openai! })
-      if (url.includes('/api/blogs/google'))    return Promise.resolve({ ok: true, text: async () => responses['google-ai']! })
+      if (url.includes('/api/blogs/leiphone'))  return Promise.resolve({ ok: true, text: async () => responses.leiphone! })
+      if (url.includes('/api/blogs/oschina'))   return Promise.resolve({ ok: true, text: async () => responses.oschina! })
+      if (url.includes('/api/blogs/36kr'))      return Promise.resolve({ ok: true, text: async () => responses['36kr']! })
       if (url.includes('/api/blogs/deepmind'))  return Promise.resolve({ ok: true, text: async () => responses.deepmind! })
-      if (url.includes('/api/blogs/mistral'))   return Promise.resolve({ ok: true, text: async () => responses.mistral! })
-      // prod URL fallback (按 host 区分)
-      const u = new URL(url)
-      if (u.host.includes('openai'))     return Promise.resolve({ ok: true, text: async () => responses.openai! })
-      if (u.host.includes('blog.google')) return Promise.resolve({ ok: true, text: async () => responses['google-ai']! })
-      if (u.host.includes('deepmind'))   return Promise.resolve({ ok: true, text: async () => responses.deepmind! })
-      return Promise.resolve({ ok: true, text: async () => responses.mistral! })
+      return Promise.resolve({ ok: false, status: 404 })
     }))
     const items = await fetchOfficialBlogs(new Date('2026-07-01'), 30)
-    // openai 2 条 + google-ai 2 条 + mistral 2 条 + deepmind (atom) 1 = 7
+    // leiphone 2 条 + oschina 2 条 + 36kr 2 条 + deepmind (atom) 1 = 7
     expect(items.length).toBeGreaterThanOrEqual(5)
-    // 至少包含 openai 与 mistral 的标识
-    expect(items.some((i) => i.meta!.blog === 'openai')).toBe(true)
-    expect(items.some((i) => i.meta!.blog === 'mistral')).toBe(true)
+    // 至少包含 leiphone 与 36kr 的标识
+    expect(items.some((i) => i.meta!.blog === 'leiphone')).toBe(true)
+    expect(items.some((i) => i.meta!.blog === '36kr')).toBe(true)
   })
 
   it('单源失败不影响其他 (Promise.allSettled)', async () => {
     vi.stubGlobal('fetch', vi.fn().mockImplementation((url: string) => {
-      if (url.includes('openai')) return Promise.resolve({ ok: false, status: 500 })
-      if (url.includes('mistral')) return Promise.resolve({ ok: true, text: async () => RSS_OK })
+      if (url.includes('leiphone')) return Promise.resolve({ ok: false, status: 500 })
+      if (url.includes('36kr')) return Promise.resolve({ ok: true, text: async () => RSS_OK })
       return Promise.resolve({ ok: false, status: 500 })
     }))
     const items = await fetchOfficialBlogs(new Date('2026-07-01'), 30)
-    // 只有 mistral 成功
-    expect(items.every((i) => i.meta!.blog === 'mistral')).toBe(true)
+    // 只有 36kr 成功
+    expect(items.every((i) => i.meta!.blog === '36kr')).toBe(true)
   })
 
-  it('全部失败 → 返回 [] (不抛)', async () => {
+  it('全部失败 -> 返回 [] (不抛)', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 500 }))
     const items = await fetchOfficialBlogs(new Date(), 30)
     expect(items).toEqual([])
@@ -198,7 +193,7 @@ describe('officialBlogsSource.fetch', () => {
     const mock = vi.fn().mockResolvedValue({
       ok: true,
       json: async () => ({ items: [
-        { source: 'blog', external_id: 'openai:x', title: 't', url: 'u', published_at: '2026-07-04T00:00:00Z', meta: { blog: 'openai' } }
+        { source: 'blog', external_id: 'leiphone:x', title: 't', url: 'u', published_at: '2026-07-04T00:00:00Z', meta: { blog: 'leiphone' } }
       ] })
     })
     vi.stubGlobal('fetch', mock)

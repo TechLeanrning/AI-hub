@@ -2,15 +2,15 @@
 // M5 业务封装: 包装 intel.store + useRouter (给 M9 BriefView 用)
 // PRD §4.4 + M5-ui-intel §4.4
 
-import { computed } from 'vue'
+import { computed, type ComputedRef } from 'vue'
 import type { IntelCategory, IntelItem } from '@/types/intel'
 import { useIntelStore } from '@/stores/intel.store'
 
 export interface UseIntelReturn {
-  items: ReturnType<typeof computed<IntelItem[]>>
-  loading: ReturnType<typeof computed<boolean>>
-  lastFetchAt: ReturnType<typeof computed<string | null>>
-  queueStats: ReturnType<typeof computed<ReturnType<typeof useIntelStore>['queueStats']>>
+  items: ComputedRef<IntelItem[]>
+  loading: ComputedRef<boolean>
+  lastFetchAt: ComputedRef<string | null>
+  queueStats: ComputedRef<ReturnType<typeof useIntelStore>['queueStats']>
   fetch: () => Promise<void>
   loadFromStorage: () => Promise<void>
   overrideScore: (id: string, newScore: number) => Promise<void>

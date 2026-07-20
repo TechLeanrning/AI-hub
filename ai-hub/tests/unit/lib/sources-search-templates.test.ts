@@ -6,6 +6,7 @@ import type { SearchResult } from '@/types/llm'
 import {
   PRICE_CHANGE_TEMPLATE,
   OFFICIAL_ANNOUNCEMENT_TEMPLATE,
+  DAILY_PRODUCT_TEMPLATE,
   WEEKLY_PRODUCT_TEMPLATE,
   searchTemplates
 } from '@/lib/sources-search-templates'
@@ -16,10 +17,11 @@ const sampleResults: SearchResult[] = [
 ]
 
 describe('searchTemplates (export shape)', () => {
-  it('至少导出 3 个模板, 含 spec §4.2 三个 id', () => {
+  it('至少导出 4 个模板, 含 spec §4.2 四个 id', () => {
     const ids = searchTemplates.map((t) => t.id)
     expect(ids).toContain('price-change')
     expect(ids).toContain('official-announcement')
+    expect(ids).toContain('daily-product')
     expect(ids).toContain('weekly-product')
   })
 })
@@ -85,10 +87,45 @@ describe('OFFICIAL_ANNOUNCEMENT_TEMPLATE', () => {
   })
 })
 
+describe('DAILY_PRODUCT_TEMPLATE', () => {
+  // v1.1.7: buildQuery 注入今天日期, 给豆包 web_search 强时间锚点
+  it('buildQuery 含今天中文日期 (YYYY年M月D日 today AI ...)', () => {
+    const q = DAILY_PRODUCT_TEMPLATE.buildQuery({})
+    // e.g. "2026年7月20日 today AI new model launch product API announcement"
+    expect(q).toMatch(/\d{4}年\d+月\d+日 today AI new model launch product API announcement/)
+    // 含今天
+    const now = new Date()
+    const todayStr = `${now.getFullYear()}年${now.getMonth() + 1}月${now.getDate()}日`
+    expect(q).toContain(todayStr)
+  })
+
+  it('toRawItems external_id 前缀 "daily-", source_template="daily-product"', () => {
+    const items = DAILY_PRODUCT_TEMPLATE.toRawItems(sampleResults, 'q')
+    expect(items[0]!.source).toBe('llm-search')
+    expect(items[0]!.external_id).toMatch(/^daily-/)
+    expect(items[0]!.meta!.source_template).toBe('daily-product')
+  })
+
+  it('description / template', () => {
+    expect(DAILY_PRODUCT_TEMPLATE.id).toBe('daily-product')
+    expect(DAILY_PRODUCT_TEMPLATE.template).toBe('{today} today AI new model launch product API announcement')
+  })
+})
+
 describe('WEEKLY_PRODUCT_TEMPLATE', () => {
-  it('buildQuery 无参 (固定模板)', () => {
-    expect(WEEKLY_PRODUCT_TEMPLATE.buildQuery({}))
-      .toBe('this week new AI product launches models APIs announcements')
+  // v1.1.7: buildQuery 改动态日期, 注入本周一~今天
+  it('buildQuery 含本周一日期 + 今天日期 (YYYY年M月D日-YYYY年M月D日 this week ...)', () => {
+    const q = WEEKLY_PRODUCT_TEMPLATE.buildQuery({})
+    // e.g. "2026年7月14日-2026年7月20日 this week AI new product launches models APIs announcements"
+    expect(q).toMatch(/\d{4}年\d+月\d+日-\d{4}年\d+月\d+日 this week AI new product launches models APIs announcements/)
+    // 含本周一
+    const now = new Date()
+    const dayOfWeek = now.getDay()
+    const offsetToThisMonday = dayOfWeek === 0 ? 6 : dayOfWeek - 1
+    const monday = new Date(now)
+    monday.setDate(now.getDate() - offsetToThisMonday)
+    const mondayStr = `${monday.getFullYear()}年${monday.getMonth() + 1}月${monday.getDate()}日`
+    expect(q).toContain(mondayStr)
   })
 
   it('toRawItems external_id 前缀 "weekly-"', () => {
@@ -99,6 +136,6 @@ describe('WEEKLY_PRODUCT_TEMPLATE', () => {
 
   it('description / template', () => {
     expect(WEEKLY_PRODUCT_TEMPLATE.id).toBe('weekly-product')
-    expect(WEEKLY_PRODUCT_TEMPLATE.template).toBe('this week new AI product launches')
+    expect(WEEKLY_PRODUCT_TEMPLATE.template).toBe('{weekStart}-{weekEnd} this week AI new product launches')
   })
 })

@@ -14,18 +14,18 @@
 //   - 保留 3 state + 4 action (modelRanking / campaigns / llmPricing / lastAutoRefresh
 //                              + refreshRanking / refreshCampaigns / refreshLlmPricing / refreshAll)
 
-import { computed } from 'vue'
+import { computed, type ComputedRef } from 'vue'
 import type { ModelRanking, VendorCampaign, PricingRecord } from '@/types/source'
 import { useInfraStore } from '@/stores/infra.store'
 
 export interface UseInfraReturn {
   // state (computed 暴露)
-  loading: ReturnType<typeof computed<boolean>>
+  loading: ComputedRef<boolean>
   // v1.1.3
-  modelRanking: ReturnType<typeof computed<ModelRanking[]>>
-  campaigns: ReturnType<typeof computed<VendorCampaign[]>>
-  llmPricing: ReturnType<typeof computed<PricingRecord[]>>
-  lastAutoRefresh: ReturnType<typeof computed<string | null>>
+  modelRanking: ComputedRef<ModelRanking[]>
+  campaigns: ComputedRef<VendorCampaign[]>
+  llmPricing: ComputedRef<PricingRecord[]>
+  lastAutoRefresh: ComputedRef<string | null>
 
   // actions (1:1 透传 store)
   // v1.1.3

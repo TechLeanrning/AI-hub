@@ -11,7 +11,7 @@
 //   - Logger 输出: 1 case
 
 import { describe, it, expect } from 'vitest'
-import type { ChatRequest, LLMProvider, SearchRequest } from '@/types/llm'
+import type { ChatRequest, ChatResponse, LLMProvider, SearchRequest } from '@/types/llm'
 import { okResponse, jsonResponse } from '../../helpers/mock-llm'
 import {
   ROUTE_TABLE_PUBLIC,

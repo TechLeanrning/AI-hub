@@ -26,6 +26,14 @@ function makeProvider(impl: typeof fetch, overrides?: Record<string, unknown>) {
   })
 }
 
+/**
+ * 保留 fetch 入参签名的 vi.fn 包装, 使 mock.calls[i] 为 [input, init?] 元组
+ * (裸 fetchMock(async () => ...) 会被推断成零参签名, mock.calls[i] 变成空元组)
+ */
+function fetchMock(impl: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>) {
+  return vi.fn(impl)
+}
+
 describe('llm-ark/client 集成', () => {
   beforeEach(() => {
     // safeCall / logger 会落地日志到 localStorage; setup.ts 全局 afterEach 已清
@@ -33,7 +41,7 @@ describe('llm-ark/client 集成', () => {
   })
 
   it('正常 fetch → 返回 ChatResponse (含 usage)', async () => {
-    const fetchImpl = vi.fn(async () =>
+    const fetchImpl = fetchMock(async () =>
       jsonResponse({
         choices: [{ message: { content: 'ok' } }],
         usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 }
@@ -58,7 +66,7 @@ describe('llm-ark/client 集成', () => {
   })
 
   it('缺省 model 时用 defaultModel', async () => {
-    const fetchImpl = vi.fn(async () =>
+    const fetchImpl = fetchMock(async () =>
       jsonResponse({ choices: [{ message: { content: 'ok' } }] }, { status: 200 })
     )
     const provider = makeProvider(fetchImpl)
@@ -72,7 +80,7 @@ describe('llm-ark/client 集成', () => {
   })
 
   it('401 → 抛 ArkError(AUTH, status=401)', async () => {
-    const fetchImpl = vi.fn(async () =>
+    const fetchImpl = fetchMock(async () =>
       jsonResponse({ error: { code: 'invalid_api_key', message: 'bad key' } }, { status: 401 })
     )
     const provider = makeProvider(fetchImpl)
@@ -86,7 +94,7 @@ describe('llm-ark/client 集成', () => {
   })
 
   it('429 → 抛 ArkError(RATE_LIMIT, retryAfter=秒)', async () => {
-    const fetchImpl = vi.fn(async () =>
+    const fetchImpl = fetchMock(async () =>
       jsonResponse({ error: { message: 'tpm' } }, { status: 429, headers: { 'Retry-After': '12' } })
     )
     const provider = makeProvider(fetchImpl)
@@ -102,7 +110,7 @@ describe('llm-ark/client 集成', () => {
   })
 
   it('500 → 抛 ArkError(SERVER)', async () => {
-    const fetchImpl = vi.fn(async () => jsonResponse({ error: { message: 'oops' } }, { status: 500 }))
+    const fetchImpl = fetchMock(async () => jsonResponse({ error: { message: 'oops' } }, { status: 500 }))
     const provider = makeProvider(fetchImpl)
     await expect(
       provider.chat({ model: 'm', system: 's', messages: [{ role: 'user', content: 'u' }] })
@@ -110,7 +118,7 @@ describe('llm-ark/client 集成', () => {
   })
 
   it('200 但 JSON 异常 → PARSE', async () => {
-    const fetchImpl = vi.fn(async () =>
+    const fetchImpl = fetchMock(async () =>
       new Response('not json', { status: 200, headers: { 'Content-Type': 'application/json' } })
     )
     const provider = makeProvider(fetchImpl)
@@ -120,7 +128,7 @@ describe('llm-ark/client 集成', () => {
   })
 
   it('200 但无 choices → PARSE', async () => {
-    const fetchImpl = vi.fn(async () => jsonResponse({ choices: [] }, { status: 200 }))
+    const fetchImpl = fetchMock(async () => jsonResponse({ choices: [] }, { status: 200 }))
     const provider = makeProvider(fetchImpl)
     await expect(
       provider.chat({ model: 'm', system: 's', messages: [{ role: 'user', content: 'u' }] })
@@ -128,7 +136,7 @@ describe('llm-ark/client 集成', () => {
   })
 
   it('fetch reject (网络挂) → ArkError(NETWORK)', async () => {
-    const fetchImpl = vi.fn(async () => {
+    const fetchImpl = fetchMock(async () => {
       throw new Error('network down')
     })
     const provider = makeProvider(fetchImpl)
@@ -138,9 +146,9 @@ describe('llm-ark/client 集成', () => {
   })
 
   it('超时 (AbortError) → ArkError(NETWORK, 含 timeoutMs)', async () => {
-    const fetchImpl = vi.fn(async (_url: string, init: RequestInit) => {
+    const fetchImpl = fetchMock(async (_url, init) => {
       return new Promise<Response>((_, reject) => {
-        init.signal?.addEventListener('abort', () => {
+        init?.signal?.addEventListener('abort', () => {
           const err = new Error('aborted')
           err.name = 'AbortError'
           reject(err)
@@ -159,7 +167,7 @@ describe('llm-ark/client 集成', () => {
   })
 
   it('错误通过 logger 落地为 warn/error 日志 (关键路径, 不被 safeCall 吞)', async () => {
-    const fetchImpl = vi.fn(async () =>
+    const fetchImpl = fetchMock(async () =>
       jsonResponse({ error: { message: 'bad' } }, { status: 401 })
     )
     const provider = makeProvider(fetchImpl)
@@ -187,7 +195,7 @@ describe('llm-ark/client search (豆包 web_search)', () => {
   })
 
   it('POST /search_api/web_search 带 Bearer auth + Query/SearchType/Count body', async () => {
-    const fetchImpl = vi.fn(async () =>
+    const fetchImpl = fetchMock(async () =>
       jsonResponse({
         results: [
           { title: 'r1', url: 'https://r1.com', content: 's1' }
@@ -222,7 +230,7 @@ describe('llm-ark/client search (豆包 web_search)', () => {
   })
 
   it('dev 模式 → URL 走 vite proxy /api/ark/search/...', async () => {
-    const fetchImpl = vi.fn(async () =>
+    const fetchImpl = fetchMock(async () =>
       jsonResponse({ results: [] }, { status: 200 })
     )
     const p = createArkProvider({
@@ -236,7 +244,7 @@ describe('llm-ark/client search (豆包 web_search)', () => {
   })
 
   it('prod 模式 → URL 直连 open.feedcoopapi.com', async () => {
-    const fetchImpl = vi.fn(async () =>
+    const fetchImpl = fetchMock(async () =>
       jsonResponse({ results: [] }, { status: 200 })
     )
     const p = createArkProvider({
@@ -253,14 +261,14 @@ describe('llm-ark/client search (豆包 web_search)', () => {
     const p = createArkProvider({
       apiKey: '',
       baseUrl: 'https://x',
-      fetchImpl: vi.fn(async () => new Response('ok'))
+      fetchImpl: fetchMock(async () => new Response('ok'))
     })
     const res = await p.search!({ query: 'q' })
     expect(res).toEqual([])
   })
 
   it('search HTTP 5xx → search 返回 [] (safeCall-style 兜底)', async () => {
-    const fetchImpl = vi.fn(async () =>
+    const fetchImpl = fetchMock(async () =>
       jsonResponse({ error: { message: 'oops' } }, { status: 500 })
     )
     const p = createArkProvider({
@@ -273,7 +281,7 @@ describe('llm-ark/client search (豆包 web_search)', () => {
   })
 
   it('response 0 搜索结果 → 返 []', async () => {
-    const fetchImpl = vi.fn(async () =>
+    const fetchImpl = fetchMock(async () =>
       jsonResponse({ results: [] }, { status: 200 })
     )
     const p = createArkProvider({
@@ -289,7 +297,7 @@ describe('llm-ark/client search (豆包 web_search)', () => {
     const items = Array.from({ length: 10 }, (_, i) => ({
       title: `t${i}`, url: `https://x${i}.com`, content: `s${i}`
     }))
-    const fetchImpl = vi.fn(async () =>
+    const fetchImpl = fetchMock(async () =>
       jsonResponse({ results: items }, { status: 200 })
     )
     const p = createArkProvider({

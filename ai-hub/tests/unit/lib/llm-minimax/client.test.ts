@@ -21,6 +21,14 @@ function makeProvider(impl: typeof fetch, overrides?: Record<string, unknown>) {
   })
 }
 
+/**
+ * 保留 fetch 入参签名的 vi.fn 包装, 使 mock.calls[i] 为 [input, init?] 元组
+ * (裸 fetchMock(async () => ...) 会被推断成零参签名, mock.calls[i] 变成空元组)
+ */
+function fetchMock(impl: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>) {
+  return vi.fn(impl)
+}
+
 describe('llm-minimax/client 集成', () => {
   beforeEach(() => {
     localStorage.clear()
@@ -28,7 +36,7 @@ describe('llm-minimax/client 集成', () => {
 
   describe('基础 chat', () => {
     it('正常 fetch → ChatResponse (含 usage, name 字段)', async () => {
-      const fetchImpl = vi.fn(async () =>
+      const fetchImpl = fetchMock(async () =>
         jsonResponse(
           {
             choices: [{ message: { role: 'assistant', name: 'assistant', content: 'ok' } }],
@@ -54,7 +62,7 @@ describe('llm-minimax/client 集成', () => {
     })
 
     it('缺省 model 用 defaultModel', async () => {
-      const fetchImpl = vi.fn(async () =>
+      const fetchImpl = fetchMock(async () =>
         jsonResponse({ choices: [{ message: { content: 'ok' } }] }, { status: 200 })
       )
       const provider = makeProvider(fetchImpl)
@@ -65,7 +73,7 @@ describe('llm-minimax/client 集成', () => {
 
     it('401 + body 子码=token_expired → 自动 refresh + 重试成功', async () => {
       let callCount = 0
-      const fetchImpl = vi.fn(async () => {
+      const fetchImpl = fetchMock(async () => {
         callCount++
         if (callCount === 1) {
           // 第一次: TOKEN_EXPIRED 错误
@@ -92,7 +100,7 @@ describe('llm-minimax/client 集成', () => {
     })
 
     it('401 + body code=invalid_api_key → AUTH (无 refresh 重试)', async () => {
-      const fetchImpl = vi.fn(async () =>
+      const fetchImpl = fetchMock(async () =>
         jsonResponse(
           { error: { code: 'invalid_api_key', message: 'bad key' } },
           { status: 401 }
@@ -107,7 +115,7 @@ describe('llm-minimax/client 集成', () => {
     })
 
     it('429 → RATE_LIMIT + retryAfter', async () => {
-      const fetchImpl = vi.fn(async () =>
+      const fetchImpl = fetchMock(async () =>
         jsonResponse({ error: { message: 'tpm' } }, { status: 429, headers: { 'Retry-After': '30' } })
       )
       const provider = makeProvider(fetchImpl)
@@ -122,7 +130,7 @@ describe('llm-minimax/client 集成', () => {
     })
 
     it('500 → SERVER', async () => {
-      const fetchImpl = vi.fn(async () => jsonResponse({ error: { message: 'oops' } }, { status: 500 }))
+      const fetchImpl = fetchMock(async () => jsonResponse({ error: { message: 'oops' } }, { status: 500 }))
       const provider = makeProvider(fetchImpl)
       await expect(
         provider.chat({ model: 'm', system: 's', messages: [{ role: 'user', content: 'u' }] })
@@ -130,7 +138,7 @@ describe('llm-minimax/client 集成', () => {
     })
 
     it('base_resp.status_code=1001 → SERVER (软错误)', async () => {
-      const fetchImpl = vi.fn(async () =>
+      const fetchImpl = fetchMock(async () =>
         jsonResponse(
           {
             choices: [{ message: { content: 'x' } }],
@@ -146,7 +154,7 @@ describe('llm-minimax/client 集成', () => {
     })
 
     it('200 + 非对象响应 → PARSE', async () => {
-      const fetchImpl = vi.fn(async () => new Response('garbage', { status: 200 }))
+      const fetchImpl = fetchMock(async () => new Response('garbage', { status: 200 }))
       const provider = makeProvider(fetchImpl)
       await expect(
         provider.chat({ model: 'm', system: 's', messages: [{ role: 'user', content: 'u' }] })
@@ -154,7 +162,7 @@ describe('llm-minimax/client 集成', () => {
     })
 
     it('fetch reject → NETWORK', async () => {
-      const fetchImpl = vi.fn(async () => {
+      const fetchImpl = fetchMock(async () => {
         throw new Error('network down')
       })
       const provider = makeProvider(fetchImpl)
@@ -164,9 +172,9 @@ describe('llm-minimax/client 集成', () => {
     })
 
     it('超时 → NETWORK 含 ms', async () => {
-      const fetchImpl = vi.fn(async (_url: string, init: RequestInit) => {
+      const fetchImpl = fetchMock(async (_url, init) => {
         return new Promise<Response>((_, reject) => {
-          init.signal?.addEventListener('abort', () => {
+          init?.signal?.addEventListener('abort', () => {
             const err = new Error('aborted')
             err.name = 'AbortError'
             reject(err)
@@ -185,7 +193,7 @@ describe('llm-minimax/client 集成', () => {
     })
 
     it('缺 API key → AUTH', async () => {
-      const fetchImpl = vi.fn(async () => {
+      const fetchImpl = fetchMock(async () => {
         throw new Error('should not call')
       })
       const provider = createMinimaxProvider({
@@ -203,7 +211,7 @@ describe('llm-minimax/client 集成', () => {
 
   describe('search', () => {
     it('正常 search → 返回 SearchResult[]', async () => {
-      const fetchImpl = vi.fn(async () =>
+      const fetchImpl = fetchMock(async () =>
         jsonResponse(
           {
             choices: [
@@ -233,7 +241,7 @@ describe('llm-minimax/client 集成', () => {
     })
 
     it('search 返回非 JSON → []', async () => {
-      const fetchImpl = vi.fn(async () =>
+      const fetchImpl = fetchMock(async () =>
         jsonResponse(
           { choices: [{ message: { content: 'no JSON here' } }] },
           { status: 200 }
@@ -245,7 +253,7 @@ describe('llm-minimax/client 集成', () => {
     })
 
     it('maxResults 截断', async () => {
-      const fetchImpl = vi.fn(async () =>
+      const fetchImpl = fetchMock(async () =>
         jsonResponse(
           {
             choices: [
@@ -273,7 +281,7 @@ describe('llm-minimax/client 集成', () => {
 
   describe('日志落地', () => {
     it('401 → log warn M1b', async () => {
-      const fetchImpl = vi.fn(async () =>
+      const fetchImpl = fetchMock(async () =>
         jsonResponse({ error: { message: 'x' } }, { status: 401 })
       )
       const provider = makeProvider(fetchImpl)

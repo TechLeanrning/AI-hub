@@ -1,6 +1,7 @@
 // tests/unit/stores/intel.store.test.ts
-// M8 intel.store: 调度 source → 入队 → 消费 → 入库 → reload
+// M8 intel.store: 调度 source -> 入队 -> 消费 -> 入库 -> reload
 // 全部 mock 外部依赖 (source / M3 classify / M4 storage), 验证 store 编排正确
+// v1.1.6: 3 源 (github + llm-search + blogs umbrella), 移除 hn + arxiv
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
@@ -8,9 +9,8 @@ import type { IntelItem, RawItem } from '@/types/intel'
 
 // === Mock 依赖 (vi.hoisted 避免 vitest hoisting 问题) ===
 const mocks = vi.hoisted(() => ({
-  hackerNewsFetch: vi.fn(),
   githubFetch: vi.fn(),
-  arxivFetch: vi.fn(),
+  llmSearchFetch: vi.fn(),
   blogsFetch: vi.fn(),
   classify: vi.fn(),
   enqueueRawItem: vi.fn(),
@@ -23,14 +23,11 @@ const mocks = vi.hoisted(() => ({
   getIntelItemsInRange: vi.fn()
 }))
 
-vi.mock('@/lib/sources-hn', () => ({
-  hackerNewsSource: { id: 'hn', fetch: mocks.hackerNewsFetch }
-}))
 vi.mock('@/lib/sources-github', () => ({
   githubTrendingSource: { id: 'github', fetch: mocks.githubFetch }
 }))
-vi.mock('@/lib/sources-arxiv', () => ({
-  arxivSource: { id: 'arxiv', fetch: mocks.arxivFetch }
+vi.mock('@/lib/sources-llm-search', () => ({
+  llmSearchSource: { id: 'llm-search', fetch: mocks.llmSearchFetch }
 }))
 vi.mock('@/lib/sources-blogs', () => ({
   officialBlogsSource: { id: 'blogs', fetch: mocks.blogsFetch }
@@ -57,8 +54,8 @@ import { useIntelStore } from '@/stores/intel.store'
 
 // === 测试 ===
 const sampleRaw: RawItem = {
-  source: 'hn',
-  external_id: 'hn-1',
+  source: 'llm-search',
+  external_id: 'llm-search-1',
   title: 'Test',
   url: 'https://example.com/1',
   snippet: 'snippet',
@@ -82,10 +79,9 @@ describe('M8 intel.store', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     vi.clearAllMocks()
-    // 默认 source 返 1 条
-    mocks.hackerNewsFetch.mockResolvedValue([sampleRaw])
+    // 默认 source 返 1 条 (llm-search), 其他返空
     mocks.githubFetch.mockResolvedValue([])
-    mocks.arxivFetch.mockResolvedValue([])
+    mocks.llmSearchFetch.mockResolvedValue([sampleRaw])
     mocks.blogsFetch.mockResolvedValue([])
     // 默认 classify 返 1 条成功
     mocks.classify.mockResolvedValue({ intelItems: [sampleIntel], failed: [] })
@@ -99,19 +95,18 @@ describe('M8 intel.store', () => {
   })
 
   describe('triggerFetch', () => {
-    it('happy path: 4 source 并行拉 → 入队 → 消费 1 条 → 入库 → reload', async () => {
+    it('happy path: 3 source 顺序拉 -> 入队 -> 消费 1 条 -> 入库 -> reload', async () => {
       // 队列有 1 条
       mocks.getNextQueued.mockResolvedValueOnce([{ id: 'q-1', raw: sampleRaw }])
 
       const store = useIntelStore()
       await store.triggerFetch()
 
-      // 4 source 都调了
-      expect(mocks.hackerNewsFetch).toHaveBeenCalledOnce()
+      // 3 source 都调了
       expect(mocks.githubFetch).toHaveBeenCalledOnce()
-      expect(mocks.arxivFetch).toHaveBeenCalledOnce()
+      expect(mocks.llmSearchFetch).toHaveBeenCalledOnce()
       expect(mocks.blogsFetch).toHaveBeenCalledOnce()
-      // 入队 1 条 (hn 返 1 条, 其他 0)
+      // 入队 1 条 (llm-search 返 1 条, 其他 0)
       expect(mocks.enqueueRawItem).toHaveBeenCalledOnce()
       // 消费 1 条
       expect(mocks.markProcessing).toHaveBeenCalledWith('q-1')
@@ -127,17 +122,17 @@ describe('M8 intel.store', () => {
     })
 
     it('source 失败不阻塞其他', async () => {
-      mocks.hackerNewsFetch.mockRejectedValueOnce(new Error('hn down'))
+      mocks.llmSearchFetch.mockRejectedValueOnce(new Error('llm-search down'))
       mocks.githubFetch.mockResolvedValue([sampleRaw])
 
       const store = useIntelStore()
       await store.triggerFetch()
 
-      // hn 失败被吞, github 继续
+      // llm-search 失败被吞, github 继续
       expect(mocks.enqueueRawItem).toHaveBeenCalledOnce() // 只有 github 1 条
     })
 
-    it('队列空 → consume 返 0, 不调 markDone/markFailed', async () => {
+    it('队列空 -> consume 返 0, 不调 markDone/markFailed', async () => {
       mocks.getNextQueued.mockResolvedValueOnce([]) // 空队列
 
       const store = useIntelStore()
@@ -147,7 +142,7 @@ describe('M8 intel.store', () => {
       expect(mocks.markDone).not.toHaveBeenCalled()
     })
 
-    it('classify 返 failed → 调 markFailed, 不调 markDone', async () => {
+    it('classify 返 failed -> 调 markFailed, 不调 markDone', async () => {
       mocks.getNextQueued.mockResolvedValueOnce([{ id: 'q-1', raw: sampleRaw }])
       mocks.classify.mockResolvedValueOnce({ intelItems: [], failed: [sampleRaw] })
 
@@ -159,7 +154,7 @@ describe('M8 intel.store', () => {
       expect(mocks.setCachedIntel).not.toHaveBeenCalled()
     })
 
-    it('classify 抛异常 → 调 markFailed with err msg', async () => {
+    it('classify 抛异常 -> 调 markFailed with err msg', async () => {
       mocks.getNextQueued.mockResolvedValueOnce([{ id: 'q-1', raw: sampleRaw }])
       mocks.classify.mockRejectedValueOnce(new Error('LLM 500'))
 
@@ -199,7 +194,7 @@ describe('M8 intel.store', () => {
       )
     })
 
-    it('找不到 id → no-op, 不调 setCachedIntel', async () => {
+    it('找不到 id -> no-op, 不调 setCachedIntel', async () => {
       const store = useIntelStore()
       await store.overrideScore('non-existent', 9.0)
 
@@ -208,7 +203,7 @@ describe('M8 intel.store', () => {
   })
 
   describe('filterByCategory', () => {
-    it('无 cat → 返全部', async () => {
+    it('无 cat -> 返全部', async () => {
       mocks.getIntelItemsInRange.mockResolvedValueOnce([
         { ...sampleIntel, id: '1', category: 'L0' },
         { ...sampleIntel, id: '2', category: 'L1' }
@@ -220,7 +215,7 @@ describe('M8 intel.store', () => {
       expect(store.filterByCategory()).toHaveLength(2)
     })
 
-    it('指定 cat → 返该分类', async () => {
+    it('指定 cat -> 返该分类', async () => {
       mocks.getIntelItemsInRange.mockResolvedValueOnce([
         { ...sampleIntel, id: '1', category: 'L0' },
         { ...sampleIntel, id: '2', category: 'L1' }
@@ -260,7 +255,7 @@ describe('M8 intel.store', () => {
   })
 
   describe('getById', () => {
-    it('找到 id → 返该 item', async () => {
+    it('找到 id -> 返该 item', async () => {
       const target: IntelItem = { ...sampleIntel, id: 'target-id' }
       const other: IntelItem = { ...sampleIntel, id: 'other-id' }
       mocks.getIntelItemsInRange.mockResolvedValueOnce([other, target])
@@ -271,7 +266,7 @@ describe('M8 intel.store', () => {
       expect(result).toEqual(target)
     })
 
-    it('找不到 id → 返 null', async () => {
+    it('找不到 id -> 返 null', async () => {
       mocks.getIntelItemsInRange.mockResolvedValueOnce([sampleIntel])
 
       const store = useIntelStore()

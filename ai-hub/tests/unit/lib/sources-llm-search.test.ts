@@ -71,7 +71,7 @@ describe('searchByTemplate', () => {
     expect(items).toHaveLength(1)
     expect(items[0]!.title).toBe('t1')
     expect(items[0]!.source).toBe('llm-search')
-    expect((searchIntel as unknown as { mock: { calls: unknown[] } }).mock.calls[0]![0]).toEqual({
+    expect((searchIntel as unknown as { mock: { calls: unknown[][] } }).mock.calls[0]![0]).toEqual({
       query: 'OpenAI GPT-5 API price change 2026-07',
       maxResults: 5
     })
@@ -83,10 +83,10 @@ describe('searchByTemplate', () => {
       template: WEEKLY_PRODUCT_TEMPLATE,
       maxResults: 10
     })
-    expect((searchIntel as unknown as { mock: { calls: unknown[] } }).mock.calls[0]![0]).toEqual({
-      query: 'this week new AI product launches models APIs announcements',
-      maxResults: 10
-    })
+    const call = (searchIntel as unknown as { mock: { calls: unknown[][] } }).mock.calls[0]![0] as { query: string; maxResults: number }
+    // v1.1.7: WEEKLY buildQuery 改动态日期 (YYYY年M月D日-YYYY年M月D日 this week ...)
+    expect(call.maxResults).toBe(10)
+    expect(call.query).toMatch(/\d{4}年\d+月\d+日-\d{4}年\d+月\d+日 this week AI new product launches models APIs announcements/)
   })
 
   it('traceId 不传时新建, 传了透传', async () => {
@@ -164,20 +164,32 @@ describe('weekly quota', () => {
 // === Source.fetch ===
 
 describe('llmSearchSource', () => {
-  it('id="llm-search", interval=24h, maxItems=15', () => {
+  it('id="llm-search", interval=24h, maxItems=14', () => {
     expect(llmSearchSource.id).toBe('llm-search')
     expect(llmSearchSourceConfig.interval.hours).toBe(24)
-    expect(llmSearchSourceConfig.maxItems).toBe(15)
+    // v1.1.7: 15 -> 14 (2 模板 × 7 results)
+    expect(llmSearchSourceConfig.maxItems).toBe(14)
   })
 
-  it('默认 fetch: 配额未满时调 WEEKLY_PRODUCT_TEMPLATE, +1 计数', async () => {
-    setScript([{ results: [{ title: 't1', url: 'u1', snippet: 's1' }] }])
+  it('默认 fetch: 配额未满时并行调 DAILY + WEEKLY 模板, per-fetch +1 计数', async () => {
+    // v1.1.7: fetch 跑 daily + weekly 双模板, 各 maxResults=7 (14/2)
+    setScript([
+      { results: [{ title: 'daily-1', url: 'ud', snippet: 'sd' }] },
+      { results: [{ title: 'weekly-1', url: 'uw', snippet: 'sw' }] }
+    ])
     await llmSearchSource.fetch(new Date())
+    // per-fetch 计数 (不是 per-template): 1 次 fetch = 1 次配额
     expect(await getWeeklySearchCount()).toBe(1)
-    expect((searchIntel as unknown as { mock: { calls: unknown[] } }).mock.calls[0]![0]).toEqual({
-      query: 'this week new AI product launches models APIs announcements',
-      maxResults: 5 // 15 / 3
-    })
+    const calls = (searchIntel as unknown as { mock: { calls: unknown[][] } }).mock.calls
+    expect(calls).toHaveLength(2)
+    const queries = calls.map((c) => (c[0] as { query: string; maxResults: number }).query)
+    const maxResultsArr = calls.map((c) => (c[0] as { query: string; maxResults: number }).maxResults)
+    // daily 含今天日期 + today AI new model launch
+    expect(queries.some((q) => /\d{4}年\d+月\d+日 today AI new model launch product API announcement/.test(q))).toBe(true)
+    // weekly 含本周一~今天日期范围 + this week AI new product launches
+    expect(queries.some((q) => /\d{4}年\d+月\d+日-\d{4}年\d+月\d+日 this week AI new product launches models APIs announcements/.test(q))).toBe(true)
+    // 两个调用 maxResults 都是 7 (14/2)
+    expect(maxResultsArr.every((m) => m === 7)).toBe(true)
   })
 
   it('search 抛错 → safeCall 兜底, 不抛', async () => {

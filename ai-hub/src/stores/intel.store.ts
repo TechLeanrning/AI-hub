@@ -9,10 +9,9 @@ import type { IntelCategory, IntelItem, RawItem } from '@/types/intel'
 import { createLogger } from '@/lib/debug-logger'
 import { withTrace, newTraceId } from '@/lib/debug-trace'
 import { classify } from '@/lib/parser-classify'
-import { hackerNewsSource } from '@/lib/sources-hn'
 import { githubTrendingSource } from '@/lib/sources-github'
-import { arxivSource } from '@/lib/sources-arxiv'
 import { officialBlogsSource } from '@/lib/sources-blogs'
+import { llmSearchSource } from '@/lib/sources-llm-search'
 import {
   enqueueRawItem,
   getNextQueued,
@@ -24,14 +23,18 @@ import {
 import { setCachedIntel, getIntelItemsInRange } from '@/lib/storage-cache'
 import { useConfigStore } from './config.store'
 
-// v1.1: 4 源 × maxItems=8 = 32, 跟 storage-queue DEFAULT_KEEP_LAST=32 同步
+// v1.1.6 (2026-07-20): 3 源 (github + llm-search + blogs umbrella) × maxItems 配置见各 source
+//       llm-search 有独立 weekly quota (sources-llm-search.ts __WEEKLY_LIMIT), 不完全受 batch 限制
 //       紧耦合: 加源 / 改 maxItems 时这里要同步 (或抽常量走 §10.11)
 const DAILY_BATCH_SIZE = 32
 
 const log = createLogger('M8-intel')
 
-// Source 列表 (按 spec §4.1, v1 暂时全开, v2 接 config.enabledSources)
-const ALL_SOURCES = [hackerNewsSource, githubTrendingSource, arxivSource, officialBlogsSource] as const
+// Source 列表 (v1.1.6: 移除 hn + arxiv, 加 llm-search 豆包搜索)
+// - github: GitHub Trending (4 个 AI 主题)
+// - llm-search: 豆包 web_search (有 weekly quota)
+// - blogs: 4 个 RSS 子源 (leiphone/oschina/36kr/deepmind) 聚合
+const ALL_SOURCES = [githubTrendingSource, llmSearchSource, officialBlogsSource] as const
 
 /**
  * Intel store: state + actions

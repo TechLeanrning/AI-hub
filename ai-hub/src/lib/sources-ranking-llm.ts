@@ -33,6 +33,23 @@ import { newTraceId, withTrace } from './debug-trace'
 import { getMeta, setMeta } from './storage-queue'
 import { parseMarkdownTable } from './utils/markdown'
 
+// === 搜索 query 当月时间标签 (确保搜到当月最新, 不写死月份) ===
+
+const EN_MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'] as const
+
+/** 生成当月时间标签 (覆盖 query 用到的中英文格式, 避免硬编码 "2026年7月" 下月过期) */
+function currentMonthLabels(): { zh: string; en: string; compact: string; year: string } {
+  const now = new Date()
+  const year = now.getFullYear()
+  const month = now.getMonth() + 1
+  return {
+    zh: `${year}年${month}月`,
+    en: `${year} ${EN_MONTHS[month - 1]}`,
+    compact: `${year} ${month}月`,
+    year: `${year}`
+  }
+}
+
 // === Daily quota counter (提案 §2.6: 30 LLM calls/天, 独立于 weekly 7d counter) ===
 
 const DAILY_RESET_MS = 24 * 60 * 60 * 1000
@@ -313,10 +330,11 @@ function isValidDimension(s: string): s is RankingDimension {
  *         quota cost: 3 search + 1 chat = 4 quota
  */
 async function fetchRankingInternal(traceId: string): Promise<ModelRanking[]> {
+  const m = currentMonthLabels()
   const queries = [
-    '2026年7月 AI 旗舰模型 最新发布 DeepSeek Qwen Claude GPT Gemini',
-    'AI LLM leaderboard ranking 2026 July flagship comparison',
-    '最新大模型对比 2026 国产 海外 旗舰模型 综合'
+    `${m.zh} AI 旗舰模型 最新发布 DeepSeek Qwen Claude GPT Gemini`,
+    `AI LLM leaderboard ranking ${m.en} flagship comparison`,
+    `最新大模型对比 ${m.year} 国产 海外 旗舰模型 综合`
   ]
 
   const searchResults: SearchResult[][] = await Promise.all(
@@ -510,12 +528,13 @@ function isValidGroup(s: string): s is CampaignGroup {
  *  v1.1.5: maxResults 10 → 15 (Ark API 上限 50, 拉多一点覆盖率更高)
  */
 async function fetchCampaignsInternal(traceId: string): Promise<VendorCampaign[]> {
+  const m = currentMonthLabels()
   const queries = [
-    'AI 厂商 开发者计划 2026 7月 coding plan token plan 优惠 credits',
-    'OpenAI Anthropic DeepSeek Qwen GLM 2026 7月 最新活动 折扣 订阅',
-    'AI 创业公司 免费额度 开发者激励 2026 注册送 credits',
-    'AI hackathon 2026 coding contest challenge 报名',
-    'AI 厂商 官方 订阅计划 free tier 2026 价格 API'
+    `AI 厂商 开发者计划 ${m.compact} coding plan token plan 优惠 credits`,
+    `OpenAI Anthropic DeepSeek Qwen GLM ${m.compact} 最新活动 折扣 订阅`,
+    `AI 创业公司 免费额度 开发者激励 ${m.year} 注册送 credits`,
+    `AI hackathon ${m.year} coding contest challenge 报名`,
+    `AI 厂商 官方 订阅计划 free tier ${m.year} 价格 API`
   ]
 
   const searchResults: SearchResult[][] = await Promise.all(
@@ -582,7 +601,7 @@ async function fetchCampaignsInternal(traceId: string): Promise<VendorCampaign[]
       const vendor = String(r['vendor'] ?? '').toLowerCase().trim()
       const title = String(r['title'] ?? '').trim()
       const summary = String(r['summary'] ?? '').trim()
-      const audience = String(r['audience'] ?? 'developer').trim() === 'user' ? 'user' : 'developer'
+      const audience: 'user' | 'developer' = String(r['audience'] ?? 'developer').trim() === 'user' ? 'user' : 'developer'
       const type = String(r['type'] ?? '').trim() || 'misc'
       const groupRaw = String(r['group'] ?? '').trim()
       const group = isValidGroup(groupRaw) ? groupRaw : 'other'
@@ -708,23 +727,25 @@ const PRICING_SYSTEM = `你是一名 AI API 价格分析师。
 
 // v1.1.3: parseMarkdownTable 直接给 row, 不再需要 LlmPricingResponse interface
 
-/** v1.1.5: 4 个 query (vs 之前 3) — 加 7 月最新旗舰角度, 提升覆盖率
- *  v1.1.5: 砍 query 3 里的 "StepFun" (已替换为 minimax, 搜 stepfun 会污染结果)
- *  v1.1.5: maxResults 10 → 15
- *  quota cost: 4 search + 1 chat = 5 quota
+/** v1.1.7: 5 个 query (vs 之前 4) - 加国产 top 10 补齐 4 家 (百度/讯飞/腾讯/华为)
+ *  v1.1.5: maxResults 10 → 15; v1.1.7: 15 → 20 (扩 vendor 覆盖)
+ *  quota cost: 5 search + 1 chat = 6 quota (< DAILY_LLM_CALL_LIMIT=60 ✓)
  */
 async function fetchPricingInternal(traceId: string): Promise<PricingRecord[]> {
+  const m = currentMonthLabels()
   const queries = [
-    'AI API 价格 2026 7月 元/千tokens 最新旗舰 GPT Claude DeepSeek',
-    'GPT-5 GPT-5.6 Claude Opus 4.5 4.8 DeepSeek V4 Gemini 3 Pro 价格 对比 2026',
-    'Qwen3 Max GLM-5 GLM-5.2 智谱 Kimi K2 Doubao Seed 1.6 API 定价 2026 7月',
-    'MiniMax M3 智谱 GLM-5.2 阿里 Qwen3 字节豆包 月之暗面 最新价格 2026'
+    `AI API 价格 ${m.compact} 元/千tokens 最新旗舰 GPT Claude DeepSeek`,
+    `GPT Claude DeepSeek Gemini 旗舰模型 API 价格 对比 ${m.year}`,
+    `Qwen GLM Kimi Doubao MiniMax 国产大模型 API 定价 ${m.compact}`,
+    `智谱 阿里 字节 月之暗面 MiniMax 最新模型 价格 ${m.year}`,
+    // v1.1.7: 国产 top 10 补齐 - 百度文心/讯飞星火/腾讯混元/华为盘古
+    `百度文心 讯飞星火 腾讯混元 华为盘古 最新模型 API 定价 ${m.compact}`
   ]
 
   const searchResults: SearchResult[][] = await Promise.all(
     queries.map(async (q) => {
       try {
-        const r = await arkProvider.search!({ query: q, maxResults: 15 })
+        const r = await arkProvider.search!({ query: q, maxResults: 20 })
         await incrementDailyCount()
         return r
       } catch {
@@ -779,6 +800,7 @@ async function fetchPricingInternal(traceId: string): Promise<PricingRecord[]> {
 
   // v1.1.5: 兜底默认价格 (LLM 完全没返 / 全被 filter 掉时, 给个最小可用集合)
   // 2026-07-14 公开行情的近似价 (人民币 元/千tokens, 1 USD ≈ 7.2 CNY), 仅供参考
+  // v1.1.7: 加国产 top 10 补齐 4 家 (百度/讯飞/腾讯/华为), 价格为近似估值
   const FALLBACK_PRICING: PricingRecord[] = [
     { vendor: 'deepseek', model: 'deepseek-v4', inputPrice: 0.27, outputPrice: 1.1, contextWindow: 64000, changedAt: new Date().toISOString(), meta: { source: 'llm-fetched-v1.1.5' } },
     { vendor: 'openai', model: 'gpt-5.6', inputPrice: 8.0, outputPrice: 24.0, contextWindow: 256000, changedAt: new Date().toISOString(), meta: { source: 'llm-fetched-v1.1.5' } },
@@ -788,7 +810,12 @@ async function fetchPricingInternal(traceId: string): Promise<PricingRecord[]> {
     { vendor: 'glm', model: 'glm-5.2', inputPrice: 1.0, outputPrice: 3.0, contextWindow: 128000, changedAt: new Date().toISOString(), meta: { source: 'llm-fetched-v1.1.5' } },
     { vendor: 'doubao', model: 'doubao-seed-1.6', inputPrice: 0.8, outputPrice: 2.0, contextWindow: 128000, changedAt: new Date().toISOString(), meta: { source: 'llm-fetched-v1.1.5' } },
     { vendor: 'kimi', model: 'kimi-k2', inputPrice: 1.0, outputPrice: 3.0, contextWindow: 128000, changedAt: new Date().toISOString(), meta: { source: 'llm-fetched-v1.1.5' } },
-    { vendor: 'minimax', model: 'minimax-M3', inputPrice: 1.0, outputPrice: 3.0, contextWindow: 128000, changedAt: new Date().toISOString(), meta: { source: 'llm-fetched-v1.1.5' } }
+    { vendor: 'minimax', model: 'minimax-M3', inputPrice: 1.0, outputPrice: 3.0, contextWindow: 128000, changedAt: new Date().toISOString(), meta: { source: 'llm-fetched-v1.1.5' } },
+    // v1.1.7: 国产 top 10 补齐 (百度/讯飞/腾讯/华为, 近似价, LLM 搜到实际价会覆盖)
+    { vendor: 'baidu', model: 'ernie-4.5', inputPrice: 2.0, outputPrice: 6.0, contextWindow: 128000, changedAt: new Date().toISOString(), meta: { source: 'llm-fetched-v1.1.7' } },
+    { vendor: 'iflytek', model: 'spark-4.0', inputPrice: 1.5, outputPrice: 5.0, contextWindow: 128000, changedAt: new Date().toISOString(), meta: { source: 'llm-fetched-v1.1.7' } },
+    { vendor: 'tencent', model: 'hunyuan-t1', inputPrice: 1.5, outputPrice: 5.0, contextWindow: 256000, changedAt: new Date().toISOString(), meta: { source: 'llm-fetched-v1.1.7' } },
+    { vendor: 'huawei', model: 'pangu-5', inputPrice: 3.0, outputPrice: 8.0, contextWindow: 32000, changedAt: new Date().toISOString(), meta: { source: 'llm-fetched-v1.1.7' } }
   ]
 
   const now = new Date().toISOString()

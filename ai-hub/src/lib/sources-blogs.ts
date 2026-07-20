@@ -1,6 +1,9 @@
 // src/lib/sources-blogs.ts
-// M2a-sources-direct: 5 个官方 AI 博客 RSS 聚合数据源
+// M2a-sources-direct: 4 个 AI 资讯 RSS 聚合数据源
 // PRD v1.4 §4.1 §8.1; module-specs/M2a §4.4
+//
+// v1.1.6 (2026-07-20): 国内可达性重构 - 移除 openai/google-ai/mistral (GFW 屏蔽或可达性差),
+//                       换成 leiphone/oschina/36kr (实测国内可达), deepmind 保留 (GFW 屏蔽, 待接 HK 中转)
 //
 // 设计要点:
 // - 5 个源用 Promise.allSettled 并行, 单源失败不影响其他
@@ -19,20 +22,22 @@ const log = createLogger('M2a-blogs')
 // === 4 个源配置 (固定常量; spec §4.4 表; v1.5 移除 anthropic 因其 RSS 已下线) ===
 
 interface BlogFeed {
-  id: 'openai' | 'google-ai' | 'deepmind' | 'mistral'
-  // v1.4: dev 走 vite proxy /api/blogs/{id}, prod 走直连
+  id: 'leiphone' | 'oschina' | '36kr' | 'deepmind'
+  // v1.4: 走相对路径 /api/blogs/{id} — dev 由 vite proxy 接, prod 由 nginx 反代接
+  // (见 docs/proposals/2026-07-17-prod-cors-relative-url.md)
   url: string
 }
 
-// 4 个源配 4 条 dev proxy 路径 + 4 条 prod 直连 URL
-const devUrl = (id: string): string => `/api/blogs/${id}`
-const prodUrl = (id: string, realUrl: string): string => realUrl
+// 4 个源统一走相对路径 /api/blogs/{id}
+// dev: vite.config.ts server.proxy /api/blogs/{id} -> 各厂商 RSS
+// prod: nginx location = /api/blogs/{id} -> 各厂商 RSS (rewrite 必须与 vite 对齐)
+const proxyUrl = (id: string): string => `/api/blogs/${id}`
 
 const BLOG_FEEDS: readonly BlogFeed[] = [
-  { id: 'openai',     url: import.meta.env.DEV ? devUrl('openai')    : prodUrl('openai',    'https://openai.com/blog/rss.xml') },
-  { id: 'google-ai',  url: import.meta.env.DEV ? devUrl('google')    : prodUrl('google',    'http://blog.google/technology/ai/rss/') },
-  { id: 'deepmind',   url: import.meta.env.DEV ? devUrl('deepmind')  : prodUrl('deepmind',  'https://deepmind.google/blog/rss.xml') },
-  { id: 'mistral',    url: import.meta.env.DEV ? devUrl('mistral')   : prodUrl('mistral',   'https://mistral.ai/rss.xml') }
+  { id: 'leiphone',  url: proxyUrl('leiphone') },   // 雷锋网 - 国内 AI 资讯
+  { id: 'oschina',   url: proxyUrl('oschina') },    // 开源中国 - 开源 + AI 项目
+  { id: '36kr',      url: proxyUrl('36kr') },       // 36氪 - 国内科技 (AI 是子集, LLM 过滤)
+  { id: 'deepmind',  url: proxyUrl('deepmind') }    // DeepMind Blog - GFW 屏蔽, 待 HK 中转
 ] as const
 
 // === 对外配置 ===

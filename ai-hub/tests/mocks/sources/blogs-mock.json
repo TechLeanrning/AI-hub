@@ -2,21 +2,30 @@
   "items": [
     {
       "source": "blog",
-      "external_id": "openai:https://openai.com/blog/new-model",
-      "title": "Introducing our next generation model",
-      "url": "https://openai.com/blog/new-model",
-      "snippet": "We trained a new model with better reasoning and tool use.",
+      "external_id": "leiphone:https://www.leiphone.com/feed/ai-new-model",
+      "title": "AI 大模型新突破:推理能力显著提升",
+      "url": "https://www.leiphone.com/feed/ai-new-model",
+      "snippet": "国内厂商发布新一代大模型,推理与工具调用能力提升。",
       "published_at": "2026-07-02T15:00:00Z",
-      "meta": { "blog": "openai" }
+      "meta": { "blog": "leiphone" }
     },
     {
       "source": "blog",
-      "external_id": "anthropic:https://www.anthropic.com/news/research-update",
-      "title": "Research update: scaling laws revisited",
-      "url": "https://www.anthropic.com/news/research-update",
-      "snippet": "New findings on emergent capabilities at large scale.",
+      "external_id": "oschina:https://www.oschina.net/news/oss-ai-framework",
+      "title": "开源 AI 框架新版本发布",
+      "url": "https://www.oschina.net/news/oss-ai-framework",
+      "snippet": "新增分布式训练支持,性能提升 30%。",
       "published_at": "2026-07-03T10:00:00Z",
-      "meta": { "blog": "anthropic" }
+      "meta": { "blog": "oschina" }
+    },
+    {
+      "source": "blog",
+      "external_id": "36kr:https://36kr.com/p/ai-startup-funding",
+      "title": "AI 创业公司完成新一轮融资",
+      "url": "https://36kr.com/p/ai-startup-funding",
+      "snippet": "本轮估值达 50 亿,聚焦 Agent 应用层。",
+      "published_at": "2026-07-04T08:00:00Z",
+      "meta": { "blog": "36kr" }
     },
     {
       "source": "blog",

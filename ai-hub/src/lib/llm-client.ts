@@ -331,7 +331,7 @@ export async function searchIntel(req: SearchRequest): Promise<SearchResult[]> {
   try {
     return await llm.search({ query: req.query, maxResults: req.maxResults ?? 5 })
   } catch (err) {
-    if (typeof err === 'object' && err !== null && (err as ProviderError).code === 'TOKEN_EXPIRED') {
+    if (typeof err === 'object' && err !== null && (err as { code?: string }).code === 'TOKEN_EXPIRED') {
       log.warn('Minimax token expired, prompting re-auth', { traceId, fn: 'searchIntel' })
     }
     throw err

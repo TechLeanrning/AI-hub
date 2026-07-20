@@ -1,0 +1,32 @@
+  curl -s -X POST https://api.minimaxi.com/v1/coding_plan/search -H "Authorization: Bearer sk-cp-eNPHPs2ULtl_iBEeNKRlWD_NCxVjTqW8SkT_cuttO3mtm6rSqcbZeKCifOUX8ku4079DK1DQdHJt209JY4LXMXrbhffHKoflIzl138a3fYcwbBW1kfXTezc" -H "Content-Type: application/json"  -d '{"q":"'2026年7月 AI 旗舰模型 最新发布 DeepSeek Qwen Claude GPT Gemini','AI LLM leaderboard ranking 2026 July flagship comparison','最新大模型对比 2026 国产 海外 旗舰模型 综合'"}'
+  
+  
+ --location 'https://open.feedcoopapi.com/search_api/global_search' --header 'Content-Type: application/json' --header 'Authorization: Bearer ark-87c58f7f-fe81-4cf6-bd2d-e8fe12506d3f-015f4' --data '{
+    "Query": "2026年7月 AI 旗舰模型 最新发布 DeepSeek Qwen Claude GPT Gemini',
+    'AI LLM leaderboard ranking 2026 July flagship comparison',
+    '最新大模型对比 2026 国产 海外 旗舰模型 综合'",
+    "MaxSnippetLength":500,
+    "MaxImageCountPerDoc":3
+}'
+
+curl --location 'https://open.feedcoopapi.com/search_api/web_search' \
+--header 'Content-Type: application/json' \
+--header 'Authorization: Bearer ark-87c58f7f-fe81-4cf6-bd2d-e8fe12506d3f-015f4' \
+--data '{
+    "Query": "2026年7月 AI 旗舰模型 最新发布 DeepSeek Qwen Claude GPT Gemini',
+    'AI LLM leaderboard ranking 2026 July flagship comparison',
+    '最新大模型对比 2026 国产 海外 旗舰模型 综合'",
+    "SearchType": "web",
+    "Count": 10,
+    "Filter": {
+        "NeedContent": true,
+        "NeedUrl": false,
+        "Sites": "",
+        "BlockHosts": "",
+        "AuthInfoLevel": 0
+    },
+    "NeedSummary": true,
+    "TimeRange": "",
+    "QueryControl": {
+        "QueryRewrite": false
+   

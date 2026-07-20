@@ -49,7 +49,7 @@ export interface AiHubSchema extends DBSchema {
   }
   pricing: {
     key: string
-    value: PricingRecord
+    value: PricingRecord & { id: string }
     indexes: {
       'by-vendor': string
       'by-changed': string

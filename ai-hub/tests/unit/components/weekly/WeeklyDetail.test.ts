@@ -84,11 +84,9 @@ describe('M6 WeeklyDetail', () => {
         ...sampleInsight.meta,
         topItems: [
           {
-            ...({
-              id: 'i1', category: 'L0', summary: 's', why_it_matters: 'w',
-              impact_area: ['model'], time_sensitivity: 'short', score: 9.5,
-              fetched_at: '2026-07-01', ai_processed_at: '2026-07-01'
-            } as never),
+            id: 'i1', category: 'L0', summary: 's', why_it_matters: 'w',
+            impact_area: ['model'], time_sensitivity: 'short', score: 9.5,
+            fetched_at: '2026-07-01', ai_processed_at: '2026-07-01',
             source: 'hn', external_id: 'e1', title: 'Top1', url: 'https://x.com',
             published_at: '2026-07-01'
           }

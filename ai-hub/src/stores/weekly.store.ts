@@ -79,6 +79,11 @@ export const useWeeklyStore = defineStore('weekly', () => {
   /**
    * 主动生成周报 (用户点按钮)
    * 默认上周 (M3b 默认)
+   *
+   * v1.1.7 提醒: generate() 只读 IndexedDB 已存的 llm-search item, 不主动联网。
+   * 用户想看本周最新内容应先在 BriefView 点抓取 (触发 llmSearchSource.fetch
+   * 跑 DAILY + WEEKLY 模板, 写入 IndexedDB), 然后再回 Weekly 点生成。
+   * v1.1.7 起源头 WEEKLY query 已注入本周一~今天日期范围, 搜来的就是本周内容。
    */
   async function generate(): Promise<WeeklyInsight> {
     loading.value = true

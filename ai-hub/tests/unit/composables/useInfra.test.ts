@@ -38,7 +38,7 @@ describe('M7 useInfra composable (v1.1.3)', () => {
   })
 
   it('exposes 4 store state as computed refs (modelRanking / campaigns / llmPricing / lastAutoRefresh / loading)', () => {
-    const ranking: ModelRanking = { vendor: 'deepseek', model: 'v3.1', dimension: 'coding', position: 1, reason: '强', source: 'llm', confidence: 0.9, generated_at: '2026-07-14T00:00:00Z' }
+    const ranking: ModelRanking = { vendor: 'deepseek', model: 'v3.1', dimension: 'coding', score: 10, reason: '强', source: 'llm', confidence: 0.9, generated_at: '2026-07-14T00:00:00Z' }
     const campaign: VendorCampaign = { vendor: 'deepseek', title: '送 $100', summary: '注册即送', audience: 'developer', link: 'https://x.com', type: 'credits', group: 'pricing', source: 'auto', confidence: 0.9, fetched_at: '2026-07-14T00:00:00Z' }
     const pricing: PricingRecord = { vendor: 'qwen', model: 'qwen-plus', inputPrice: 0.004, outputPrice: 0.012, changedAt: '2026-07-14T00:00:00Z' }
     mockStore.modelRanking = [ranking]
@@ -81,7 +81,7 @@ describe('M7 useInfra composable (v1.1.3)', () => {
   })
 
   it('v1.1.3 砍: useInfra 返回对象上没有 9 个旧字段', () => {
-    const r = useInfra() as Record<string, unknown>
+    const r = useInfra() as unknown as Record<string, unknown>
     // 旧 state
     expect(r.arkPricing).toBeUndefined()
     expect(r.minimaxPricing).toBeUndefined()

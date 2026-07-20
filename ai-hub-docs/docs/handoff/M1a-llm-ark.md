@@ -4,9 +4,9 @@ name: 火山方舟 LLM Provider (Ark)
 status: done
 completed_at: 2026-07-06
 version: 1.0.0
-ai_modified_count: 0
-last_ai_modified_at: null
-last_modified_by: Claude Opus 4.8
+ai_modified_count: 3
+last_ai_modified_at: 2026-07-17
+last_modified_by: Claude Sonnet 4.6
 ---
 
 # 模块交接: M1a-llm-ark (火山方舟 LLM Provider)
@@ -125,6 +125,7 @@ interface LLMProvider {
 | 2026-07-06 | Claude Opus 4.8 | 初版完成 | M1a 启动 | 48 个单测 + 手动跑通 | 否 (新建) |
 | 2026-07-08 | Claude Opus 4.8 | `ARK_DEFAULTS.baseUrl` 从 `/api/v3` 改为 `/api/plan/v3` | 修复 Agent Plan key 调 chat/completions 时 401 错误（实测 `/api/v3` 是 endpoint key 路径，Agent Plan key 必须走 `/api/plan/v3`）。原值是 M1a 启动时未实际跑通真 key 留下的默认值。 | M1a 全套单测通过 + 跑通真 chat 调用（详见 sessions/2026-07-08） | 否（L1 内部默认值变更，不改 `ArkOptions` 签名） |
 | 2026-07-08 | Claude Opus 4.8 | `ARK_DEFAULTS.baseUrl` 改造为 dev/prod 双环境（`import.meta.env.DEV ? '/api/ark/api/plan/v3' : 'https://ark.cn-beijing.volces.com/api/plan/v3'`） | 修 baseUrl 后浏览器直连 ark 报 CORS "Failed to fetch"。dev 走 vite proxy `/api/ark` 中转；prod 走真实 URL。配套改动 `vite.config.ts` 加 `/api/ark` proxy（与 M0 已有 6 个 RSS proxy 同款）。 | M1a 全套单测 626/626 通过；用户在 dev 跑通 fetch 后确认 score/weekly 任务 200 OK | 否（dev-only 辅助，类型/契约不变）|
+| 2026-07-17 | Claude Sonnet 4.6 | `ARK_DEFAULTS.baseUrl` 去掉 dev/prod 三元, 恒为相对路径 `'/api/ark/api/plan/v3'`（`types.ts:57`）。 | ai-hub-logs-2026-07-17.json: 宝塔部署后 ark chat (score/weekly) 报 CORS "Failed to fetch"。上一条 (2026-07-08) 的 prod 直连分支 `https://ark.cn-beijing.volces.com` 从未真正跑通 —— 火山方舟不返 CORS 头, 浏览器直连必拦。改为恒相对路径, dev 由 vite proxy 接、prod 由 nginx 反代接 (用户宝塔手动配 `/api/ark/` + `/api/ark/search/` location 块)。副作用: search 端点在 prod 也走 `/api/ark/search/` 相对路径, nginx 反代到 open.feedcoopapi.com。 | client.test.ts 的 baseUrl 断言是显式传参 (非默认值), 不受本次影响, 仍绿; 待用户 build + 部署后浏览器验 score/weekly 不再 CORS | 否（L1 内部默认值变更, `ArkOptions` 签名不变; 见 docs/proposals/2026-07-17-prod-cors-relative-url.md）|
 
 ## 7. 待办
 

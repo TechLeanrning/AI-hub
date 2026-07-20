@@ -4,8 +4,8 @@ name: 直接抓取数据源 (Hacker News / GitHub / arXiv / 官方博客)
 status: done
 completed_at: 2026-07-06
 version: 1.1.0
-ai_modified_count: 4
-last_ai_modified_at: 2026-07-10
+ai_modified_count: 5
+last_ai_modified_at: 2026-07-17
 last_modified_by: Claude Sonnet 4.6
 ---
 
@@ -144,6 +144,7 @@ export function parseGenericRSS(xml: string): RssItem[]
 | 2026-07-08 | Claude Opus 4.8 | 1) Mistral RSS 路径 `https://mistral.ai/news/rss/` → `https://mistral.ai/rss.xml` (curl 验证 200 + 真 RSS 2.0); 2) Anthropic 源从 5 源数组移除 (其 RSS 全部下线: `news/rss.xml`/`feed.xml` 等 8 条路径均 404, Next.js 站点无 RSS 自发现); 3) `vite.config.ts` 同步移除 `/api/blogs/anthropic` proxy; 4) HN 关键词加 `RAG` / `MCP` / `LLM agent` 真实高频词, 移除 `diffusion` (太宽), 加 `points>10` 过滤低分冷门帖 | 跟踪日志 (ai-hub-logs-2026-07-08) 发现 mistral + anthropic 仍 404; HN count=0 关键词过滤过严; 4 源 (openai/google-ai/deepmind/mistral) 仍覆盖主流 LLM 厂商 | 单测 14/14 (blog) + 14/14 (hn) + 11/11 (github) + 15/15 (arxiv) 全绿; 待 dev 端到端验证 mistral 真的能拉到数据 | 否 (L1 内部修复, RSS URL 数组长度 5→4 + HN 关键词调整; 数据契约 / LLMProvider / ROUTE_TABLE 都不变) |
 | 2026-07-08 | Claude Opus 4.8 | 1) `sources-hn.ts:64` numericFilters 移除 `,points>10` (HN Algolia 索引仅开 created_at_i, 实测 `points>10`/`num_comments>10` 触发 400); 2) `vite.config.ts:42` mistral rewrite `/news/rss/` → `/rss.xml` (Part D 漏改同步, dev proxy 一直 404) | Part D 修复后日志仍报 HN 400 + mistral 404; py 模拟 curl 验证 query 拼装 OK 但 `points>10` 单独测 400; vite proxy rewrite 未跟 sources-blogs.ts 同步 | 待用户重跑 hn 单测 (line 116 断言不变, 应过) + dev 端到端验证 | 否 (L1 内部一致性修复, Part D 漏改的 bug 同步, 数据契约 / LLMProvider / ROUTE_TABLE 都不变) |
 | 2026-07-10 | Claude Sonnet 4.6 | **v1.1 Daily Pick 改造**: 4 个 SourceConfig 的 `maxItems` 常量统一 `30 → 8` (圣经 §B.4 大改): hn/github/arxiv/blogs 每源每轮 5-8 条, 4 源平分 2 条/源. 同步 `BLOG_FEEDS` perSource = ceil(8/4)=2 + `AI_TOPICS` perTopic = ceil(8/4)=2. 注释加 `v2.0: 圣经 Daily Pick 调整` 标注. 4 源 maxItems 总和从 120 → 32, 跟 M8 `consumeBatch(32)` 默认上限对齐. 单测无 hard-code "30" 断言, 只 mock fetch 返回值, 不影响测试. | 用户拍板 "Daily Brief → Today's Pick Top 1": 每源 5-8 条 + AI 全部打分 + 显示今日 Top 1; 根因 v1.0 consumeOne 每 fetch 只消费 1 条, HN/arXiv/blogs 入队但不被消费, FIFO 顺序导致 "只显示 GitHub". maxItems 改 8 是为了: 1) 4 源合计 32 条, M8 单次 consumeBatch 全消; 2) 配额成本可控 (200k/月 ≈ 10x 超火山方舟配额, 用户已接受); 3) Bible §B.4 1 条/天, AI 选 Top 1 不需要太多候选 | 待用户跑 vitest + dev 端到端 | 否 (L1 内部常量改, 数据契约 / LLMProvider / ROUTE_TABLE / types 都不变) |
+| 2026-07-17 | Claude Sonnet 4.6 | **生产 CORS 修复**: 去掉 `import.meta.env.DEV ? 相对 : 直连` 三元分支, arxiv + 4 blogs 统一走相对路径。1) `sources-arxiv.ts:34` `ARXIV_RSS_URL` 恒为 `/api/arxiv/cs.AI`; 2) `sources-blogs.ts:27-36` 删私有 `prodUrl()` 函数, 4 源统一 `proxyUrl(id)` → `/api/blogs/{id}`。dev 由 vite proxy 接, prod 由 nginx 反代接 (用户宝塔手动配 6 location 块, rewrite 对齐 vite.config.ts)。 | ai-hub-logs-2026-07-17.json: 宝塔部署后 arxiv + 4 blogs 全 `Failed to fetch` (CORS)。根因: vite dev proxy 是 dev-only, prod `dist/` 无代理层, 三元分支的 prod 直连被浏览器跨域拦截 (arxiv/openai/google/deepmind/mistral 均不返 CORS 头)。hn/github prod 正常是因它们自带 CORS 头。M2a §4.3/§7 早留的 "v2 arXiv CORS 走代理" 待办, 本次落地。 | `sources-blogs.test.ts` 只 mock fetch 返回值, 同时处理 dev/prod URL, 删 prodUrl 后 prod 分支变 dead code 但测试仍绿; 待用户跑 vitest + build + 部署后 curl `/api/arxiv/cs.AI` `/api/blogs/openai` 验 200 | 否 (L1 内部 URL 常量 + 删私有函数, export 签名/数据契约不变; 见 docs/proposals/2026-07-17-prod-cors-relative-url.md) |
 
 ## 7. 待办
 

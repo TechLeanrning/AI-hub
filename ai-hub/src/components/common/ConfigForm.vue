@@ -25,10 +25,9 @@ const fetchIntervalOptions = [
 ] as const
 
 const sourceList = [
-  { key: 'hn', label: 'Hacker News' },
   { key: 'github', label: 'GitHub Trending' },
-  { key: 'arxiv', label: 'arXiv 论文' },
-  { key: 'blogs', label: '官方博客' }
+  { key: 'llm-search', label: '豆包搜索' },
+  { key: 'blogs', label: 'RSS 资讯 (雷锋/开源中国/36氪/DeepMind)' }
 ] as const
 
 const modelOptions = [

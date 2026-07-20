@@ -295,8 +295,8 @@ describe('getLlmPricing', () => {
     expect(result[0]!.outputPrice).toBe(0.012)
     expect(result[0]!.contextWindow).toBe(128000)
     expect(result[0]!.meta?.source).toBe('llm-fetched-v1.1.5')  // v1.1.5 标识
-    // v1.1.5: 4 个 search query (vs 之前 3)
-    expect(mockArkSearch).toHaveBeenCalledTimes(4)
+    // v1.1.7: 5 个 search query (vs 之前 4, 加国产 top 10 补齐 4 家)
+    expect(mockArkSearch).toHaveBeenCalledTimes(5)
   })
 
   it('filter: inputPrice/outputPrice 都 = 0 或负数 → 丢弃', async () => {
@@ -338,12 +338,17 @@ describe('getLlmPricing', () => {
 |---|---|---|---|---|---|`  // 只有 header
     })
     const result = await getLlmPricing()
-    // fallback 默认 9 个 (deepseek / openai / anthropic / qwen / google / glm / doubao / kimi / minimax)
-    expect(result).toHaveLength(9)
+    // v1.1.7: fallback 默认 13 个 (原 9 + 国产 top 10 补齐 4 家: baidu/iflytek/tencent/huawei)
+    expect(result).toHaveLength(13)
     expect(result.map((r) => r.vendor)).toContain('deepseek')
     expect(result.map((r) => r.vendor)).toContain('openai')
     expect(result.map((r) => r.model)).toContain('gpt-5.6')
     expect(result.map((r) => r.model)).toContain('glm-5.2')
+    // v1.1.7: 国产 top 10 补齐
+    expect(result.map((r) => r.vendor)).toContain('baidu')
+    expect(result.map((r) => r.vendor)).toContain('iflytek')
+    expect(result.map((r) => r.vendor)).toContain('tencent')
+    expect(result.map((r) => r.vendor)).toContain('huawei')
     expect(result[0]!.meta?.source).toBe('llm-fetched-v1.1.5')
   })
 

@@ -128,7 +128,7 @@ function medalColor(rank: number): string {
           模型市场 Top {{ modelRows.length || 10 }} × {{ dimensions.length }} 维度
         </h2>
         <p class="mt-0.5 text-xs text-amber-700 dark:text-amber-400">
-          ⚠️ AI 推测, 仅供参考 — 排名基于 LLM 在线推断, 每维 1-10 分
+          ⚠️ AI 推测, 仅供参考 — 排名基于 LLM 在线推断, 每维 1-10 分 · 参考比例 7 国内 : 3 海外
         </p>
       </div>
       <button

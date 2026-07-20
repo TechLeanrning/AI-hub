@@ -13,6 +13,15 @@ const log = createLogger('M4-queue')
 // re-export 共享类型 (其他模块 import 时不用同时引 storage-db)
 export type { QueueItem, QueueStatus } from './storage-db'
 
+// 队列聚合统计类型 (getQueueStats 返回 + UI 组件 prop 用)
+export type QueueStats = {
+  pending: number
+  processing: number
+  done: number
+  failed: number
+  total: number
+}
+
 // === 对外接口 (spec §2 锁, 1.0) ===
 
 // v1.1: 30 → 32, 跟 4 源 × maxItems=8 (M2a) + M8 consumeBatch(32) 对齐

@@ -30,7 +30,7 @@ const sampleRanking: ModelRanking = {
   vendor: 'deepseek',
   model: 'deepseek-v3.1',
   dimension: 'coding',
-  position: 1,
+  score: 10,
   reason: '代码强',
   source: 'llm',
   confidence: 0.9,
@@ -167,19 +167,19 @@ describe('M8 infra.store (v1.1.3)', () => {
   describe('v1.1.3 删除: 旧 M7 字段不再暴露', () => {
     it('store 上没有 arkPricing / minimaxPricing / arkQuota / minimaxQuota / lastChanges', () => {
       const store = useInfraStore()
-      expect((store as Record<string, unknown>).arkPricing).toBeUndefined()
-      expect((store as Record<string, unknown>).minimaxPricing).toBeUndefined()
-      expect((store as Record<string, unknown>).arkQuota).toBeUndefined()
-      expect((store as Record<string, unknown>).minimaxQuota).toBeUndefined()
-      expect((store as Record<string, unknown>).lastChanges).toBeUndefined()
+      expect((store as unknown as Record<string, unknown>).arkPricing).toBeUndefined()
+      expect((store as unknown as Record<string, unknown>).minimaxPricing).toBeUndefined()
+      expect((store as unknown as Record<string, unknown>).arkQuota).toBeUndefined()
+      expect((store as unknown as Record<string, unknown>).minimaxQuota).toBeUndefined()
+      expect((store as unknown as Record<string, unknown>).lastChanges).toBeUndefined()
     })
 
     it('store 上没有 refresh / refreshQuotas / getPriceChanges / bumpWeeklySearch 旧 actions', () => {
       const store = useInfraStore()
-      expect((store as Record<string, unknown>).refresh).toBeUndefined()
-      expect((store as Record<string, unknown>).refreshQuotas).toBeUndefined()
-      expect((store as Record<string, unknown>).getPriceChanges).toBeUndefined()
-      expect((store as Record<string, unknown>).bumpWeeklySearch).toBeUndefined()
+      expect((store as unknown as Record<string, unknown>).refresh).toBeUndefined()
+      expect((store as unknown as Record<string, unknown>).refreshQuotas).toBeUndefined()
+      expect((store as unknown as Record<string, unknown>).getPriceChanges).toBeUndefined()
+      expect((store as unknown as Record<string, unknown>).bumpWeeklySearch).toBeUndefined()
     })
   })
 })

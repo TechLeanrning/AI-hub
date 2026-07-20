@@ -23,6 +23,7 @@ import { safeCall } from './debug-error-boundary'
 import { getDebugFlags } from './debug-flags'
 import {
   PRICE_CHANGE_TEMPLATE,
+  DAILY_PRODUCT_TEMPLATE,
   WEEKLY_PRODUCT_TEMPLATE,
   type SearchTemplate
 } from './sources-search-templates'
@@ -44,6 +45,7 @@ export interface LLMSearchSourceOptions {
 export {
   PRICE_CHANGE_TEMPLATE,
   OFFICIAL_ANNOUNCEMENT_TEMPLATE,
+  DAILY_PRODUCT_TEMPLATE,
   WEEKLY_PRODUCT_TEMPLATE,
   searchTemplates
 } from './sources-search-templates'
@@ -58,7 +60,7 @@ export const llmSearchSourceConfig: SourceConfig = {
   id: 'llm-search',
   interval: { hours: 24 }, // 联网配额高门槛, 1 天一次
   enabled: () => true,
-  maxItems: 15, // 3 模板 × 5 results
+  maxItems: 14, // v1.1.7: 2 模板 (daily + weekly) × 7 results
   mockPath: '/tests/mocks/sources/llm-search-mock.json'
 }
 
@@ -144,8 +146,12 @@ async function loadMockData(): Promise<RawItem[]> {
 // === 默认 Source 实例 (spec §2 "通用接口适配") ===
 
 /**
- * 静态默认 Source: 跑 WEEKLY_PRODUCT_TEMPLATE 一次 (最具代表性的搜索场景),
- * 调用方也可以调 searchByTemplate(opts) 跑其他模板
+ * v1.1.7 改: 静态默认 Source 跑 DAILY + WEEKLY 双模板 (Promise.allSettled 并行)
+ * - DAILY: 注入今天日期, 给 Daily Brief 拿当天内容
+ * - WEEKLY: 注入本周一~今天日期范围, 给 Weekly 拿本周内容
+ * - 配额成本: 2 search/fetch × 7 day/周 = 14/周 (< WEEKLY_LIMIT=20 ✓)
+ * - bumpWeeklySearchCount 只调 1 次 (per fetch 计数, 不是 per template)
+ * - 调用方也可以调 searchByTemplate(opts) 跑其他模板
  */
 export const llmSearchSource: Source = {
   id: 'llm-search',
@@ -166,17 +172,24 @@ export const llmSearchSource: Source = {
       return []
     }
 
+    // per fetch 计数 (不是 per template) - 1 次触发算 1 个配额
     await bumpWeeklySearchCount()
 
-    // 默认跑 weekly product
-    // since 暂未用 (Minimax search 拿热结果, 不像 RSS 有时间戳过滤)
-    return searchByTemplate({
-      template: WEEKLY_PRODUCT_TEMPLATE,
-      maxResults: llmSearchSourceConfig.maxItems / 3, // 平分给潜在 3 模板
-      traceId: newTraceId()
-    })
+    // v1.1.7: 并行跑 daily + weekly, 单模板失败不影响另一个
+    const perTemplateMax = Math.floor(llmSearchSourceConfig.maxItems / 2) // 14/2 = 7
+    const traceId = newTraceId()
+    const settled = await Promise.allSettled([
+      searchByTemplate({ template: DAILY_PRODUCT_TEMPLATE, maxResults: perTemplateMax, traceId }),
+      searchByTemplate({ template: WEEKLY_PRODUCT_TEMPLATE, maxResults: perTemplateMax, traceId })
+    ])
+
+    const out: RawItem[] = []
+    for (const r of settled) {
+      if (r.status === 'fulfilled') out.push(...r.value)
+    }
+    return out
   }
 }
 
 // === 测试用 re-export (供测试探查本周模板 id) ===
-export const __test = { PRICE_CHANGE_TEMPLATE, WEEKLY_PRODUCT_TEMPLATE }
+export const __test = { PRICE_CHANGE_TEMPLATE, DAILY_PRODUCT_TEMPLATE, WEEKLY_PRODUCT_TEMPLATE }

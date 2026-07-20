@@ -131,7 +131,7 @@ function extractResults(raw: unknown): SearchResult[] {
       return (resultObj['WebResults'] as unknown[])
         .filter(isSearchResultLike)
         .map((r) => {
-          const obj = r as Record<string, unknown>
+          const obj = r as unknown as Record<string, unknown>
           const { title, url } = pickTitleUrl(obj)
           return { title, url, snippet: pickSnippet(obj) }
         })
@@ -144,7 +144,7 @@ function extractResults(raw: unknown): SearchResult[] {
     return (root['results'] as unknown[])
       .filter(isSearchResultLike)
       .map((r) => {
-        const obj = r as Record<string, unknown>
+        const obj = r as unknown as Record<string, unknown>
         const { title, url } = pickTitleUrl(obj)
         return { title, url, snippet: pickSnippet(obj) }
       })
@@ -159,7 +159,7 @@ function extractResults(raw: unknown): SearchResult[] {
       return (dataObj['results'] as unknown[])
         .filter(isSearchResultLike)
         .map((r) => {
-          const obj = r as Record<string, unknown>
+          const obj = r as unknown as Record<string, unknown>
           const { title, url } = pickTitleUrl(obj)
           return { title, url, snippet: pickSnippet(obj) }
         })
@@ -173,7 +173,7 @@ function extractResults(raw: unknown): SearchResult[] {
         return (data2Obj['results'] as unknown[])
           .filter(isSearchResultLike)
           .map((r) => {
-            const obj = r as Record<string, unknown>
+            const obj = r as unknown as Record<string, unknown>
             const { title, url } = pickTitleUrl(obj)
             return { title, url, snippet: pickSnippet(obj) }
           })
