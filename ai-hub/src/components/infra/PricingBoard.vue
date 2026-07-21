@@ -25,9 +25,12 @@ const props = withDefaults(defineProps<PricingBoardProps>(), { loading: false })
 // v1.1.5: refresh emit — 父组件绑 refreshLlmPricing
 const emit = defineEmits<{ (e: 'refresh'): void }>()
 
-function formatPrice(value?: number): string {
+function formatPrice(value: number | undefined, currency: 'CNY' | 'USD' | undefined): string {
   if (value === undefined || value === 0) return '-'
-  return `¥${value}/千tokens`
+  // v1.1.8: 双货币 - CNY 用 ¥, USD 用 $ (OpenRouter 直连返 USD, LLM 搜国产返 CNY)
+  // 格式保持 v1.1.5 旧版 "¥X/千tokens" 兼容, 只改 symbol
+  const symbol = currency === 'USD' ? '$' : '¥'
+  return `${symbol}${value}/千tokens`
 }
 
 function formatContext(ctx?: number): string {
@@ -37,7 +40,8 @@ function formatContext(ctx?: number): string {
 
 function sourceLabel(record: PricingRecord): { text: string; cls: string } {
   const src = (record.meta?.source as string | undefined) ?? 'unknown'
-  if (src === 'llm-fetched-v1.1.5' || src === 'llm-fetched-v1.1.3' || src === 'llm-fetched-v1.1.2') return { text: 'LLM 抓取', cls: 'bg-blue-200 text-blue-900 dark:bg-blue-900/40 dark:text-blue-200' }
+  if (src === 'openrouter') return { text: 'OpenRouter', cls: 'bg-emerald-200 text-emerald-900 dark:bg-emerald-900/40 dark:text-emerald-200' }
+  if (src === 'llm-fetched-v1.1.8' || src === 'llm-fetched-v1.1.5' || src === 'llm-fetched-v1.1.3' || src === 'llm-fetched-v1.1.2') return { text: 'LLM 抓取', cls: 'bg-blue-200 text-blue-900 dark:bg-blue-900/40 dark:text-blue-200' }
   if (src === 'hardcoded-v1') return { text: '硬编码', cls: 'bg-gray-200 text-gray-700 dark:bg-gray-700 dark:text-gray-300' }
   return { text: src, cls: 'bg-gray-200 text-gray-700 dark:bg-gray-700 dark:text-gray-300' }
 }
@@ -121,10 +125,10 @@ function sourceLabel(record: PricingRecord): { text: string; cls: string } {
               {{ row.model }}
             </td>
             <td class="px-2 py-2 text-right font-mono text-gray-900 dark:text-gray-100">
-              {{ formatPrice(row.inputPrice) }}
+              {{ formatPrice(row.inputPrice, row.currency) }}
             </td>
             <td class="px-2 py-2 text-right font-mono text-gray-900 dark:text-gray-100">
-              {{ formatPrice(row.outputPrice) }}
+              {{ formatPrice(row.outputPrice, row.currency) }}
             </td>
             <td class="px-2 py-2 text-right text-gray-700 dark:text-gray-300">
               {{ formatContext(row.contextWindow) }}

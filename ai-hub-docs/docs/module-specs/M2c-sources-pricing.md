@@ -1,9 +1,9 @@
-# 模块规格: M2c-sources-pricing (L2 价格监控 + v1.1.5 LLM-driven sources)
+# 模块规格: M2c-sources-pricing (L2 价格监控 + v1.1.9 LLM-driven sources)
 
 > **模块**: M2c-sources-pricing
 > **依赖**: M0 (脚手架)
-> **预估工期**: 0.3 天 (v1.1.5 微调 ~80 行)
-> **关联**: PRD v1.4 §4.1 §8.3 · proposal `2026-07-14-infra-ranking-v4.md` v1.1.5 (supersedes v3)
+> **预估工期**: 0.3 天 (v1.1.5 微调) + 0.5 天 (v1.1.8 + v1.1.9 两轮迭代)
+> **关联**: PRD v1.5 §4.1 §8.3 · proposal `2026-07-21-infra-ranking-v5.md` v1.1.8 + v1.1.9 (supersedes v4)
 
 ---
 
@@ -218,19 +218,105 @@ const DAILY_LLM_CALL_LIMIT = 60  // 旧 30, v1.1.5 因查询数翻倍 + maxResul
 
 ---
 
+---
+
+## 7.x v1.1.8 + v1.1.9 改造 (2026-07-21, proposal `2026-07-21-infra-ranking-v5.md`)
+
+### 7.x.1 v1.1.8 改造 (JSON + OpenRouter + 双货币)
+
+**A. types/source.ts**: `PricingRecord` 加 `currency?: 'CNY' | 'USD'` 字段 (双货币: 国产 CNY 元/千tokens, 海外 USD 美元/千tokens).
+
+**B. lib/sources-ranking-llm.ts 改造** (~400 行):
+- 新增 3 个 LLM JSON schema interface: `LlmRankingResult` / `LlmPricingResult` / `LlmCampaignsResult`
+- 3 个 prompt 改 JSON schema (替代 markdown 表格), 加 "严禁输出 markdown 代码块包裹"
+- 3 个 chatWithRetry 调用加 `jsonMode: true` (glm-5.2 jsonMode 已稳定)
+- 3 个 parser 改 `parseJSON<T>` (替代 `parseMarkdownTable`)
+- 扩 vendor: 3 组 search query 加 Llama/Mistral/Cohere/百川/零一/美团
+- RANKING_SYSTEM 月份动态化 (`new Date()`, 旧 "2026 年 7 月最新" 下月过期)
+- FALLBACK_PRICING 扩到 16 entries (13 + Llama/Mistral/Cohere 海外, 加 currency 字段)
+- getLlmPricing 合并 OpenRouter + LLM 搜 (按 vendor+model 去重, OpenRouter 优先)
+
+**C. lib/sources-pricing-openrouter.ts** (新文件, ~230 行):
+- `fetchOpenRouterPricing(traceId)`: 拉 `https://openrouter.ai/api/v1/models` (免费, CORS `*`, 无 auth)
+- `VENDOR_PREFIX_MAP` 归一化 (20+ vendor: alibaba->qwen, zhipu->glm, bytedance->doubao, moonshot->kimi, meta-llama->meta, mistralai->mistral 等)
+- 4 个 helper: `isCommunityFinetune` / `normalizeVendor` / `extractModelName` / `tokenPriceToPerK`
+- 过滤: 跳过 community finetune (id 含 ":") + 非白名单 vendor + 免费模型 (price=0)
+- 返 `PricingRecord[]` (全部 `currency='USD'`, `meta.source='openrouter'`), 失败 safeCall 兜底返 `[]`
+
+**D. components/infra/PricingBoard.vue** (~30 行改):
+- `formatPrice` 加 currency 参数: `${symbol}${value}/千tokens` (CNY=¥, USD=$)
+- `sourceLabel` 加 OpenRouter 绿 badge (`bg-emerald-200 text-emerald-900`)
+
+**E. vite.config.ts**: 不改 (OpenRouter CORS `*`, 浏览器直连无需 proxy)
+
+### 7.x.2 v1.1.9 改造 (7:3 强制 + 每厂商 2 模型)
+
+**A. 新增 `DOMESTIC_VENDORS` Set + `isDomestic` helper** (17 vendor: deepseek/qwen/glm/doubao/kimi/minimax/baidu/iflytek/tencent/huawei/baai/01-ai/meituan + 归一前名 alibaba/zhipu/bytedance/moonshot).
+
+**B. `OLD_MODEL_PATTERNS` 提到 module scope**: OpenRouter 数据也走老模型过滤 (gpt-4/claude-3/deepseek-v3 等).
+
+**C. 新增 `FLAGSHIP_PATTERNS`** (max/pro/opus/ultra/plus/premium/large/big/flagship/top/seed/pangu) + **`VALUE_PATTERNS`** (mini/haiku/flash/lite/nano/small/turbo/air/swift/light).
+
+**D. 4 个 helper**: `isFlagship` / `isValueModel` / `pickMostExpensive` (按 outputPrice 降序) / `pickCheapest` (按 outputPrice 升序).
+
+**E. `enforceDomesticOverseasRatio(results: LlmRankingResult[])`**: 按平均分降序取国内 top 7 + 海外 top 3, 不再靠 LLM 自觉 (v1.1.5 "不强制比例" 推翻). 调用时机: `fetchRankingInternal` parse JSON 后立即调, 然后才展开 8 维 entries.
+
+**F. `filterFlagshipAndValuePerVendor(records: PricingRecord[])`**:
+- vendor ≤ 2: 全保留
+- vendor > 2: 选 1 旗舰 (FLAGSHIP_PATTERNS 匹配的最贵, 无匹配则全组最贵) + 1 性价比 (VALUE_PATTERNS 匹配的最便宜, 无匹配则全组最便宜, 排除旗舰)
+- 调用时机: `getLlmPricing` merge OpenRouter + LLM 后调
+
+**G. RANKING_SYSTEM prompt 改回严格 7:3** (v1.1.5 "不强制比例" 推翻):
+```
+====================
+市场覆盖要求 (严格 7:3 比例)
+====================
+榜单必须严格遵循 7:3 国内:海外比例:
+- 中国模型 7 个 (DeepSeek/Qwen/GLM/Kimi/Doubao/MiniMax/百度文心/讯飞星火/腾讯混元/华为盘古/百川/零一万物/美团 LongCat 中选 7 个)
+- 海外模型 3 个 (OpenAI/Anthropic/Google/Meta Llama/Mistral/Cohere 中选 3 个)
+```
+
+**H. PRICING_USER_TEMPLATE + PRICING_SYSTEM 加 "每 vendor 最多 2 模型" 约束** (1 旗舰 + 1 性价比, 不列小版本变体).
+
+**I. `__test` re-export 扩** (供测试): 加 `isDomestic` / `DOMESTIC_VENDORS` / `enforceDomesticOverseasRatio` / `isOldModel` / `OLD_MODEL_PATTERNS` / `isFlagship` / `isValueModel` / `FLAGSHIP_PATTERNS` / `VALUE_PATTERNS` / `pickMostExpensive` / `pickCheapest` / `filterFlagshipAndValuePerVendor` (12 个新 export).
+
+### 7.x.3 测试覆盖
+
+- **新文件 `tests/unit/lib/sources-pricing-openrouter.test.ts`** (20 case):
+  - 12 helper 单测 (isCommunityFinetune / normalizeVendor / extractModelName / tokenPriceToPerK)
+  - 8 integration 测试 (happy path / fetch 失败 / 非 200 / 空 data / pricing 缺失 / 免费模型过滤)
+- **扩 `tests/unit/lib/sources-ranking-llm.test.ts`** (18 既有 + 12 新 = 30 case):
+  - v1.1.8: 12 markdown mock 改 JSON.stringify + mockOpenRouter + vi.mock importOriginal 保留 parseJSON + 新增 OpenRouter merge test
+  - v1.1.9 新增 12 case:
+    - `enforceDomesticOverseasRatio` (5 case): 8+5 -> 7+3 / 国内不足 / 海外不足 / isDomestic 国内 / isDomestic 海外
+    - `filterFlagshipAndValuePerVendor` (7 case): 5 模型->2 / 1 模型保留 / 2 模型保留 / 无旗舰 pattern / 全旗舰 pattern / 多 vendor 独立 / OpenRouter 集成
+
+测试总数: **755 -> 767** (+12 case)
+
+### 7.x.4 v1.1.8 + v1.1.9 关键契约 (新增)
+
+- `PricingRecord.currency` 字段必为 `'CNY'` 或 `'USD'` (LLM 漏返时默认 CNY)
+- `PricingRecord.meta.source` 新增 `'openrouter'` 标识 (OpenRouter 直连数据) + `'llm-fetched-v1.1.8'` (LLM 搜)
+- `getLlmPricing()` 返回的 PricingRecord[] 每厂商最多 2 条 (旗舰 + 性价比), 通过 `filterFlagshipAndValuePerVendor` 强制
+- `getLlmRanking()` 返回的 ModelRanking[] 严格 7 国内 + 3 海外 (10 model × 8 dim = 80 entries), 通过 `enforceDomesticOverseasRatio` 强制
+- OpenRouter 数据走 `OLD_MODEL_PATTERNS` 过滤 (与 LLM 数据共用 module scope 黑名单)
+- 3 个 chatWithRetry 调用全部 `jsonMode: true` (依赖 glm-5.2 jsonMode 稳定)
+
+---
+
 ## 8. 交付物
 
 | 类型 | 路径 |
 |---|---|
-| 代码 | `src/lib/sources-ranking-llm.ts` |
-| 测试 | `tests/unit/lib/sources-ranking-llm.test.ts` |
-| Handoff | `docs/handoff/M2c-sources-pricing.md` v1.1.5 |
-| Proposal | `docs/proposals/2026-07-14-infra-ranking-v4.md` v1.1.5 (supersedes v3) |
+| 代码 | `src/lib/sources-ranking-llm.ts` (v1.1.9) + `src/lib/sources-pricing-openrouter.ts` (v1.1.8 新) |
+| 测试 | `tests/unit/lib/sources-ranking-llm.test.ts` (30 case) + `tests/unit/lib/sources-pricing-openrouter.test.ts` (20 case, 新) |
+| Handoff | `docs/handoff/M2c-sources-pricing.md` v1.1.9 |
+| Proposal | `docs/proposals/2026-07-21-infra-ranking-v5.md` v1.1.8 + v1.1.9 (supersedes v4) |
 
 ---
 
-> **本规格版本**: v1.1.5 (2026-07-14, supersedes v1.1.3 2026-07-14)
+> **本规格版本**: v1.1.9 (2026-07-21, v1.1.8 + v1.1.9 两轮迭代, supersedes v1.1.5 2026-07-14)
 >
-> **关联**: PRD v1.4 §4.1 L2 监控 · §8.3 L2 pricing 专用抓取 · §10.11 接口变更协议 · proposal `2026-07-14-infra-ranking-v4.md`
+> **关联**: PRD v1.5 §4.1 L2 监控 · §8.3 L2 pricing 专用抓取 · §10.11 接口变更协议 · proposal `2026-07-21-infra-ranking-v5.md` v1.1.8 + v1.1.9 (supersedes v4)
 >
-> **下一步**: M2c v1.1.5 已上线, M7 v1.1.5 + M9 v1.1.5 同步上线 (refresh 同步问题已修)
+> **下一步**: M2c v1.1.9 已上线 (7:3 强制 + 每厂商 2 模型过滤), M7 v1.1.8 + M9 v1.1.5 同步上线

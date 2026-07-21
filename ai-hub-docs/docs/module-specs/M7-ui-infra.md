@@ -1,9 +1,9 @@
-# 模块规格: M7-ui-infra (Infra Watch UI 组件, v1.1.5)
+# 模块规格: M7-ui-infra (Infra Watch UI 组件, v1.1.8)
 
 > **模块**: M7-ui-infra
-> **依赖**: M2c (pricing sources) + M4 (storage) + Vue 3
-> **预估工期**: 0.5 天 (v1.1.5 微调 ~30 行)
-> **关联**: PRD v1.4 §4.4 §8.3 §9.5 · proposal `2026-07-14-infra-ranking-v4.md` v1.1.5 (supersedes v3)
+> **依赖**: M2c (pricing sources v1.1.9) + M4 (storage) + Vue 3
+> **预估工期**: 0.5 天 (v1.1.5 微调) + 0.1 天 (v1.1.8 PricingBoard currency)
+> **关联**: PRD v1.5 §4.4 §8.3 §9.5 · proposal `2026-07-21-infra-ranking-v5.md` v1.1.8 + v1.1.9 (supersedes v4)
 
 ---
 
@@ -166,6 +166,34 @@ function sourceLabel(record: PricingRecord): { text: string; cls: string } {
 
 ---
 
+## 4.x v1.1.8 改造 (PricingBoard currency, 2026-07-21)
+
+**A. `PricingBoard.vue` formatPrice 加 currency 参数**:
+```typescript
+function formatPrice(value: number | undefined, currency: 'CNY' | 'USD' | undefined): string {
+  if (value === undefined || value === 0) return '-'
+  const symbol = currency === 'USD' ? '$' : '¥'
+  return `${symbol}${value}/千tokens`
+}
+```
+- 旧版只有 ¥ (CNY), 新版按 `PricingRecord.currency` 字段显示 ¥ 或 $.
+- OpenRouter 数据返 USD, LLM 搜国产返 CNY, UI 混显.
+
+**B. `PricingBoard.vue` sourceLabel 加 OpenRouter 绿 badge**:
+```typescript
+if (src === 'openrouter') return { text: 'OpenRouter', cls: 'bg-emerald-200 text-emerald-900 dark:bg-emerald-900/40 dark:text-emerald-200' }
+```
+- 来源列混显: 绿色 "OpenRouter" (OpenRouter 直连) + 蓝色 "LLM 抓取" (LLM 搜) + 灰色 "硬编码" (FALLBACK_PRICING).
+
+**C. 不变的组件**:
+- `RankingList.vue`: v1.1.5 score 语义反转 + tool 维度, v1.1.8/v1.1.9 不改 (v1.1.9 的 7:3 强制在 M2c 数据层, UI 只渲染 ModelRanking[])
+- `CampaignList.vue`: v1.1.3 group 分桶, 不改
+- `useInfra.ts`: 4 state + 4 action, 不改
+
+**D. v1.1.9 数据层过滤对 UI 的影响**:
+- `RankingList` 收到的 `ModelRanking[]` 严格 80 entries (7 国内 model + 3 海外 model × 8 dim), UI 不需改, 表格自然显示 10 行
+- `PricingBoard` 收到的 `PricingRecord[]` 每厂商最多 2 条 (旗舰 + 性价比), UI 不需改, 表格行数大幅减少 (从 100+ 降到 ~30)
+
 ## 5. 测试要求 (v1.1.5)
 
 | 文件 | 测试点 |
@@ -216,8 +244,7 @@ function sourceLabel(record: PricingRecord): { text: string; cls: string } {
 
 ---
 
-> **本规格版本**: v1.1.5 (2026-07-14, supersedes v1.1.3 2026-07-14)
->
+> **本规格版本**: v1.1.8 (2026-07-21, v1.1.8 PricingBoard currency, supersedes v1.1.5 2026-07-14)>
 > **关联**: PRD v1.4 §4.4 Infra Watch 展示、§8.3 L2 pricing · §10.11 接口变更协议
 >
 > **下一步**: M9 v1.1.5 装配已 OK (含 "刷新全部" 按钮), 等用户拍板下一个模块

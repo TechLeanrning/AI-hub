@@ -3,9 +3,9 @@ module: M2c
 name: L2 LLM 价格监控 + (v1.1.5) ModelRanking 多维评分 + LLM-driven 活动/价格
 status: done
 completed_at: 2026-07-06
-version: 1.1.5
-ai_modified_count: 6
-last_ai_modified_at: 2026-07-14
+version: 1.1.9
+ai_modified_count: 8
+last_ai_modified_at: 2026-07-21
 last_modified_by: Claude Sonnet 4.6
 ---
 
@@ -17,6 +17,12 @@ last_modified_by: Claude Sonnet 4.6
 >
 > **v1.1.5 微调** (proposal `2026-07-14-infra-ranking-v4.md` accepted, supersedes v3):
 > ModelRanking 字段 `position` → `score` (语义反转: 1-10, **10=最强** vs 之前 1=最强); 8 维度末位 `cost` → `tool` (per user "8 维里加 tool"); 国内:海外 6:4 → **7:3**; 三大查询数翻倍 + `maxResults: 10 → 15`; 新增 `OLD_MODEL_PATTERNS` 黑名单过滤老模型 (gpt-4/claude-3/deepseek-v3/stepfun); LLM 完全没返 → fallback 默认值 (5 个活动 + 9 个价格); pricing filter 放宽 (input OR output, 旧 AND); campaign link 校验放宽 (只检查 `https://`, 旧 in-allowed-set); meta.source → `llm-fetched-v1.1.5`; 诊断日志 (raw LLM 输出 dump, rowCount=0 时); `DAILY_LLM_CALL_LIMIT` 30 → **60** (查询数翻倍补偿)。prompt 系统化重写 (RANKING_SYSTEM / CAMPAIGNS_SYSTEM / PRICING_SYSTEM 三段 `##` 结构化)。
+
+> **v1.1.8 改造** (proposal `2026-07-21-infra-ranking-v5.md` accepted):
+> LLM 输出改回 **JSON 数组** (parseJSON<T>, glm-5.2 jsonMode 已稳定, 不再需要 markdown 兜底); 3 个 prompt schema 改 JSON + 3 个 chatWithRetry 加 `jsonMode: true`; PricingRecord 加 **`currency?: "CNY" | "USD"`** 字段 (双货币, OpenRouter 返 USD, LLM 搜国产返 CNY); 扩 vendor 覆盖 (3 组 search query 加 Llama/Mistral/Cohere/百川/零一/美团); RANKING_SYSTEM 月份动态化 (`new Date()`, 旧 "2026 年 7 月最新" 下月过期); FALLBACK_PRICING 扩到 **16 entries** (13 + Llama/Mistral/Cohere 海外); **新增 `sources-pricing-openrouter.ts`** (免费 + CORS `*` + 100+ 模型直连, vendor 归一化 alibaba->qwen / zhipu->glm / bytedance->doubao / moonshot->kimi / meta-llama->meta); getLlmPricing 合并 OpenRouter + LLM 搜 (按 vendor+model 去重, OpenRouter 优先); meta.source 新增 `'openrouter'` 标识; PRICING_USER_TEMPLATE 强约束 currency 必填。
+>
+> **v1.1.9 强制过滤** (proposal `2026-07-21-infra-ranking-v5.md` accepted, 同日迭代):
+> Top 10 严格 7:3 - **`enforceDomesticOverseasRatio`** 解析后强制 (按平均分 top 7 国内 + top 3 海外, 不再靠 LLM 自觉, v1.1.5 "不强制比例" 推翻); Pricing 每厂商最多 2 模型 - **`filterFlagshipAndValuePerVendor`** (旗舰 + 性价比, vendor ≤ 2 全保留, > 2 选 1 旗舰 pattern 匹配的最贵 + 1 性价比 pattern 匹配的最便宜); 新增 `DOMESTIC_VENDORS` Set + `isDomestic` helper (17 vendor 含归一前名); 新增 `FLAGSHIP_PATTERNS` (max/pro/opus/ultra/plus/premium/large/big/flagship/top/seed/pangu) + `VALUE_PATTERNS` (mini/haiku/flash/lite/nano/small/turbo/air/swift/light); `OLD_MODEL_PATTERNS` 提到 module scope (OpenRouter 数据也走老模型过滤); RANKING_SYSTEM prompt 改回严格 7:3 强约束; PRICING_USER_TEMPLATE + PRICING_SYSTEM 加 "每 vendor 最多 2 模型" 约束; `__test` re-export 扩 12 个新函数/常量供测试。测试 755 -> **767** (+12 case: 5 enforceDomesticOverseasRatio + 7 filterFlagshipAndValuePerVendor)。
 
 ## 1. 输入依赖
 
@@ -321,10 +327,10 @@ npm run typecheck
 
 ---
 
-> **本模块版本**: v1.1.5 (2026-07-14)
+> **本模块版本**: v1.1.9 (2026-07-21, v1.1.8 + v1.1.9 两轮迭代)
 >
 > **M2 序列全完成**: M2a + M2b + M2c — 数据源层全部到位 (6 直接源 + 1 联网源 + 2 价格源 = 9 source)
 >
-> **下一步**: M2c v1.1.5 已上线, M7 v1.1.5 + M9 v1.1.5 同步上线 (refresh 同步问题已修)
+> **下一步**: M2c v1.1.9 已上线, M7 v1.1.8 + M9 v1.1.5 同步上线 (7:3 强制 + 每厂商 2 模型过滤已加)
 >
-> **关联**: PRD v1.4 §4.1 L2 监控 · §8.3 L2 pricing 专用抓取 · §10.11 接口变更协议 · proposal `2026-07-14-infra-ranking-v4.md` v1.1.5 (supersedes v3)
+> **关联**: PRD v1.4 §4.1 L2 监控 · §8.3 L2 pricing 专用抓取 · §10.11 接口变更协议 · proposal `2026-07-21-infra-ranking-v5.md` v1.1.8 + v1.1.9 (supersedes v4)

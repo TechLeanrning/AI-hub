@@ -44,8 +44,9 @@ export type Vendor = string
 export interface PricingRecord {
   vendor: Vendor
   model: string
-  inputPrice?: number // 元/千 tokens
+  inputPrice?: number // 元/千 tokens (CNY) 或 USD/千 tokens (USD, 见 currency)
   outputPrice?: number
+  currency?: 'CNY' | 'USD' // v1.1.8: 双货币 - CNY=人民币/千tokens, USD=美元/千tokens; 默认 CNY
   contextWindow?: number
   changedAt: string // ISO
   delta?: number // 与上次相比 (正=涨,负=跌)

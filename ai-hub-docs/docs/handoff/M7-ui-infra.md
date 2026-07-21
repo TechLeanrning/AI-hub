@@ -3,9 +3,9 @@ module: M7
 name: UI: Infra (AI 模型决策 UI 组件)
 status: done
 completed_at: 2026-07-07
-version: 1.1.5
-ai_modified_count: 3
-last_ai_modified_at: 2026-07-14
+version: 1.1.8
+ai_modified_count: 4
+last_ai_modified_at: 2026-07-21
 last_modified_by: Claude Sonnet 4.6
 ---
 
@@ -18,6 +18,9 @@ last_modified_by: Claude Sonnet 4.6
 >
 > **v1.1.5 微调** (proposal `2026-07-14-infra-ranking-v4.md` accepted, supersedes v3):
 > RankingList 字段 `position` → `score` 语义反转 (1-10, **10=最强**, 旧 1=最强); 8 维度末位 `cost` → `tool` (DIMENSION_LABELS 同步: 性价比 → 工具调用); 排序由 position asc → score **desc** (高分靠前); cell 颜色保持 1-3 绿 / 4-6 黄 / 7-10 灰 (按 score 区间); PricingBoard 加 `loading?: boolean` prop + `refresh` emit + 刷新按钮 (与 RankingList / CampaignList 一致, 之前没有); M9 加页面级 "🔄 刷新全部" 按钮 (并行刷 3 section, 解决 user 反馈 "厂商活动与计划与 LLM 价格市场 (实时抓取) 没有同步刷新")。
+
+> **v1.1.8 改造** (proposal `2026-07-21-infra-ranking-v5.md` accepted):
+> PricingBoard.vue `formatPrice` 加 `currency` 参数 (CNY=¥, USD=$, 旧版只有 ¥); `sourceLabel` 加 OpenRouter 绿 badge (`bg-emerald-200 text-emerald-900`, 识别 `meta.source === 'openrouter'`); 表格列保持 6 列 (厂商 / 模型 / 输入 / 输出 / 上下文 / 来源), 价格列按 currency 显示 ¥X/千tokens 或 $X/千tokens; 来源列混显 "OpenRouter" (绿) + "LLM 抓取" (蓝) + "硬编码" (灰). RankingList / CampaignList 不变 (v1.1.9 的 7:3 强制 + 每厂商 2 模型过滤在 M2c 数据层, UI 只渲染).
 
 ## 1. 输入依赖
 
