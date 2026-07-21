@@ -2,8 +2,12 @@
 // M8 intel.store: 调度 source -> 入队 -> 消费 -> 入库 -> reload
 // 全部 mock 外部依赖 (source / M3 classify / M4 storage), 验证 store 编排正确
 // v1.1.6: 3 源 (github + llm-search + blogs umbrella), 移除 hn + arxiv
+//
+// v2 (2026-07-21): intel.store 默认走 v2 event 流程, ?legacy=classify 回退 v1
+//   - 现有 6 triggerFetch case 都是 v1 路径测试, beforeEach 设 ?legacy=classify 强制走 v1
+//   - v2 event 流程测试后续单独加 (Phase 4 不扩, 保 v1 覆盖率)
 
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
 import type { IntelItem, RawItem } from '@/types/intel'
 
@@ -52,6 +56,9 @@ vi.mock('@/lib/storage-cache', () => ({
 
 import { useIntelStore } from '@/stores/intel.store'
 
+// v2: 保存原始 URL, beforeEach 设 ?legacy=classify 强制走 v1 路径 (现有 case 都验 v1)
+const originalHref = typeof window !== 'undefined' ? window.location.href : ''
+
 // === 测试 ===
 const sampleRaw: RawItem = {
   source: 'llm-search',
@@ -79,6 +86,10 @@ describe('M8 intel.store', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     vi.clearAllMocks()
+    // v2: 强制 v1 路径 (?legacy=classify), 现有 case 都验 v1 classify 流程
+    if (typeof window !== 'undefined') {
+      window.history.replaceState({}, '', '/?legacy=classify')
+    }
     // 默认 source 返 1 条 (llm-search), 其他返空
     mocks.githubFetch.mockResolvedValue([])
     mocks.llmSearchFetch.mockResolvedValue([sampleRaw])
@@ -92,6 +103,13 @@ describe('M8 intel.store', () => {
     })
     // 默认 IndexedDB 空
     mocks.getIntelItemsInRange.mockResolvedValue([])
+  })
+
+  afterEach(() => {
+    // 恢复原始 URL, 避免污染其他测试
+    if (typeof window !== 'undefined' && originalHref) {
+      window.history.replaceState({}, '', originalHref)
+    }
   })
 
   describe('triggerFetch', () => {

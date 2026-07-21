@@ -5,6 +5,7 @@
 
 import type { IntelCategory, IntelItem } from '@/types/intel'
 import type { PricingRecord } from '@/types/source'
+import type { Event } from '@/types/event'
 import { openDB } from './storage-db'
 import { createLogger } from './debug-logger'
 import { safeCall } from './debug-error-boundary'
@@ -151,4 +152,97 @@ export async function getLatestPricingForModel(
     if (filtered.length === 0) return null
     return filtered.sort((a, b) => b.changedAt.localeCompare(a.changedAt))[0] ?? null
   }, null)
+}
+
+// === v2 Event 缓存 (proposal §2.5.3) ===
+// 与 IntelItem 缓存并存, 双层共存:
+//   - setCachedEvents: 批量 upsert (rankEvents 输出 Top N, 一次性写入)
+//   - getEventsInRange: 按 evaluated_at 日期范围查 (BriefView 默认读这个)
+//   - getTopEventsByScore: 按 final_score 降序 Top N (Daily Pick)
+// 不触发 TTL 清理 (事件层生命周期独立, 由 cleanupOldEvents 单独管, 避免误删最新评估)
+
+/**
+ * 批量写入 Event[] (upsert)
+ * - rankEvents 输出 Top N 后一次性写入
+ * - 不触发 intel 的 TTL 清理 (两层独立)
+ *
+ * @param events rankEvents 输出 (已按 final_score desc 排序)
+ */
+export async function setCachedEvents(events: Event[]): Promise<void> {
+  return safeCall('M4-cache', 'setCachedEvents', async () => {
+    if (events.length === 0) return
+    const db = await openDB()
+    const tx = db.transaction('events', 'readwrite')
+    for (const evt of events) {
+      await tx.store.put(evt)
+    }
+    await tx.done
+    log.info('events cached', { meta: { count: events.length } })
+  }, undefined)
+}
+
+/**
+ * 按 evaluated_at 日期范围查 Event[]
+ * - date-only end (e.g. '2026-07-21') 自动追加 '\uFFFF' 兼容 full ISO (与 getIntelItemsInRange 同逻辑)
+ *
+ * @param start ISO 8601 date (e.g. '2026-07-21') 或 full ISO
+ * @param end   ISO 8601 date 或 full ISO
+ * @returns 按 evaluated_at 升序的 Event[] (BriefView 自己再排 final_score desc)
+ */
+export async function getEventsInRange(
+  start: string,
+  end: string
+): Promise<Event[]> {
+  return safeCall('M4-cache', 'getEventsInRange', async () => {
+    const db = await openDB()
+    const range = IDBKeyRange.bound(start, isDateOnly(end) ? end + '\uFFFF' : end)
+    return await db.getAllFromIndex('events', 'by-date', range)
+  }, [])
+}
+
+/**
+ * 按 final_score 降序取 Top N Event
+ * - 用 by-score 索引 + direction='prev' (降序)
+ * - BriefView Daily Pick 默认读这个 (对齐圣经 §B.4 Top 10)
+ *
+ * @param limit 返 Top N, 默认 10
+ */
+export async function getTopEventsByScore(limit = 10): Promise<Event[]> {
+  return safeCall('M4-cache', 'getTopEventsByScore', async () => {
+    const db = await openDB()
+    // by-score 索引默认升序, prev 方向 = 降序 (final_score 大 -> 小)
+    const idx = db.transaction('events').store.index('by-score')
+    const result: Event[] = []
+    let cursor = await idx.openCursor(null, 'prev')
+    while (cursor && result.length < limit) {
+      result.push(cursor.value)
+      cursor = await cursor.continue()
+    }
+    return result
+  }, [])
+}
+
+/**
+ * 清理 N 天前评估的 Event (TTL)
+ * - 独立于 cleanupOldItems (IntelItem), 避免事件层被误清
+ * - 默认 30 天
+ * @returns 清理条数
+ */
+export async function cleanupOldEvents(olderThanDays = DEFAULT_TTL_DAYS): Promise<number> {
+  return safeCall('M4-cache', 'cleanupOldEvents', async () => {
+    const db = await openDB()
+    const cutoff = new Date(Date.now() - olderThanDays * 24 * 60 * 60 * 1000).toISOString()
+    const tx = db.transaction('events', 'readwrite')
+    let count = 0
+    let cursor = await tx.store.index('by-date').openCursor()
+    while (cursor) {
+      if (cursor.value.evaluated_at < cutoff) {
+        await cursor.delete()
+        count++
+      }
+      cursor = await cursor.continue()
+    }
+    await tx.done
+    return count
+  }, 0)
 }

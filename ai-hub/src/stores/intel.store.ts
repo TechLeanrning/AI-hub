@@ -1,17 +1,28 @@
 // src/stores/intel.store.ts
 // M8: 情报 store (PRD v1.4 §11 + module-specs/M8-stores.md §4.1)
-// 调度: triggerFetch 触发所有 source → 入队 → consumeBatch(32) → 入库 → load
+// 调度: triggerFetch 触发所有 source -> 入队 -> consumeBatch(32) -> 入库 -> load
 // 不缓存历史: 每次 triggerFetch 重新触发, loadFromStorage 读 IndexedDB
+//
+// v2 (2026-07-21, proposal §2.5.2): 双层共存, URL ?legacy=classify 切换流程
+//   - 默认 (v2): 5 源 -> clusterEvents -> rankEvents -> setCachedEvents -> loadEventsFromStorage
+//   - ?legacy=classify (v1): 3 源 -> 入队 -> consumeBatch(32) -> classify -> setCachedIntel -> loadFromStorage
+//   - 两条流程互斥 (单次 triggerFetch 只走一条), 但 IDB 双 store 共存 (insight 详情仍可读 intel)
 
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import type { IntelCategory, IntelItem, RawItem } from '@/types/intel'
+import type { Event } from '@/types/event'
 import { createLogger } from '@/lib/debug-logger'
 import { withTrace, newTraceId } from '@/lib/debug-trace'
+import { safeCall } from '@/lib/debug-error-boundary'
 import { classify } from '@/lib/parser-classify'
+import { clusterEvents } from '@/lib/event-cluster'
+import { rankEvents } from '@/lib/event-ranker'
 import { githubTrendingSource } from '@/lib/sources-github'
 import { officialBlogsSource } from '@/lib/sources-blogs'
 import { llmSearchSource } from '@/lib/sources-llm-search'
+import { rssMirrorSource } from '@/lib/rss-mirror'
+import { tavilySource } from '@/lib/sources-tavily'
 import {
   enqueueRawItem,
   getNextQueued,
@@ -20,7 +31,13 @@ import {
   markFailed,
   getQueueStats
 } from '@/lib/storage-queue'
-import { setCachedIntel, getIntelItemsInRange } from '@/lib/storage-cache'
+import {
+  setCachedIntel,
+  getIntelItemsInRange,
+  setCachedEvents,
+  getEventsInRange,
+  getTopEventsByScore
+} from '@/lib/storage-cache'
 import { useConfigStore } from './config.store'
 
 // v1.1.6 (2026-07-20): 3 源 (github + llm-search + blogs umbrella) × maxItems 配置见各 source
@@ -28,23 +45,42 @@ import { useConfigStore } from './config.store'
 //       紧耦合: 加源 / 改 maxItems 时这里要同步 (或抽常量走 §10.11)
 const DAILY_BATCH_SIZE = 32
 
+// v2 (2026-07-21): 5 源融合 (proposal §2.2)
+//   - github: GitHub Trending (4 个 AI 主题)
+//   - llm-search: 豆包 web_search (有 weekly quota)
+//   - blogs: 4 个 RSS 子源 (leiphone/oschina/36kr/deepmind) 聚合
+//   - rss-mirror: 4 个官方源 (openai/deepmind/arxiv/hf-trending) 反代
+//   - tavily: AI 友好搜索 API (2 个 query, 每个最多 4 条)
+const ALL_V2_SOURCES = [githubTrendingSource, llmSearchSource, officialBlogsSource, rssMirrorSource, tavilySource] as const
+
+// v1 legacy sources (?legacy=classify 用, 保持 v1.1.6 行为不变)
+const ALL_V1_SOURCES = [githubTrendingSource, llmSearchSource, officialBlogsSource] as const
+
 const log = createLogger('M8-intel')
 
-// Source 列表 (v1.1.6: 移除 hn + arxiv, 加 llm-search 豆包搜索)
-// - github: GitHub Trending (4 个 AI 主题)
-// - llm-search: 豆包 web_search (有 weekly quota)
-// - blogs: 4 个 RSS 子源 (leiphone/oschina/36kr/deepmind) 聚合
-const ALL_SOURCES = [githubTrendingSource, llmSearchSource, officialBlogsSource] as const
+/**
+ * 检测 URL 是否带 ?legacy=classify (v1 流程开关)
+ * - 浏览器: 读 window.location.search
+ * - 测试/SSR: 无 window, 返 false (默认走 v2)
+ * @returns true=走 v1 classify 流程, false=走 v2 event 流程
+ */
+function useLegacyClassify(): boolean {
+  if (typeof window === 'undefined' || !window.location) return false
+  const params = new URLSearchParams(window.location.search)
+  return params.get('legacy') === 'classify'
+}
 
 /**
  * Intel store: state + actions
- * - items: 内存中的情报列表 (来自 IndexedDB, 最近 7 天)
- * - triggerFetch: 拉 source → 入队 → consumeBatch(32) → 入库 → reload
+ * - items: 内存中的情报列表 (来自 IndexedDB, 最近 7 天, v1 文章级)
+ * - events: 内存中的事件列表 (来自 IndexedDB, 最近 7 天, v2 事件级, 默认渲染)
+ * - triggerFetch: 拉 source -> (v2: cluster+rank | v1: 入队+classify) -> 入库 -> reload
  * - overrideScore: 用户改分数, 写回 IndexedDB
- * - classifyPending: 手动补处理 (consumeBatch 单次拉 N 条)
+ * - classifyPending: 手动补处理 (consumeBatch 单次拉 N 条, v1 流程专用)
  */
 export const useIntelStore = defineStore('intel', () => {
   const items = ref<IntelItem[]>([])
+  const events = ref<Event[]>([])
   const loading = ref(false)
   const lastFetchAt = ref<string | null>(null)
   const queueStats = ref({ pending: 0, processing: 0, done: 0, failed: 0, total: 0 })
@@ -55,69 +91,150 @@ export const useIntelStore = defineStore('intel', () => {
   void _config // suppress unused warning; v2 启用
 
   /**
-   * 触发一次抓取 (v1.1 改: 4 源 → 入队 → consumeBatch(32) 一次性 classify → 入库 → reload)
-   * - 抓所有 4 个 source (顺序 await, 每个 source 失败用 try/catch 吞, 不阻塞)
-   * - 入队前不去重 (M4 storage-queue 入队时按 URL 去重)
-   * - consumeBatch(32) 一次性 classify 全部入队 (v1.0 是 consumeOne 拉 1 条, 84% 原料浪费)
-   * - 失败: 单条 fail 不阻塞其他 (consumeBatch 内部 try/catch 隔离)
-   * - 配额代价: 32 条 × ~70 token ≈ 2.2k token/轮, 3 轮/天 ≈ 200k/月 (用户接受 10x 超火山方舟配额)
+   * 触发一次抓取
+   * - v2 默认: 5 源 -> clusterEvents -> rankEvents -> setCachedEvents -> loadEventsFromStorage
+   * - v1 ?legacy=classify: 3 源 -> 入队 -> consumeBatch(32) -> classify -> setCachedIntel -> loadFromStorage
+   *
+   * v2 配额代价 (proposal §6):
+   *   - entity_extract: 32 条 / batch=10 = 4 次, 每次 ~1k token ≈ 4k
+   *   - embedding: 5-10 个代表, 1 次 ≈ 1k
+   *   - event_rank: 5-10 个 / batch=10 = 1 次, ~1.5k
+   *   - 合计 ~6.5k token/轮, 3 轮/天 = ~20k/月 (Minimax 配额内)
    */
   async function triggerFetch(): Promise<void> {
     const traceId = newTraceId()
+    const legacy = useLegacyClassify()
     loading.value = true
     try {
       await withTrace(traceId, async () => {
-        log.info('triggerFetch start', { traceId })
+        log.info('triggerFetch start', { traceId, meta: { mode: legacy ? 'v1-classify' : 'v2-event' } })
 
-        // 1. 拉所有 source (顺序 await, 失败不阻塞)
-        const since = new Date(Date.now() - 24 * 60 * 60 * 1000) // 默认 24h
-        const allRaw: RawItem[] = []
-        for (const source of ALL_SOURCES) {
-          try {
-            const raw = await source.fetch(since)
-            allRaw.push(...raw)
-            log.info('source done', {
-              traceId,
-              meta: { source: source.id, count: raw.length }
-            })
-          } catch (err) {
-            log.error('source failed', {
-              traceId,
-              meta: { source: source.id, err: String(err) }
-            })
-          }
+        if (legacy) {
+          await triggerFetchV1(traceId)
+        } else {
+          await triggerFetchV2(traceId)
         }
-        log.info('all sources done', {
-          traceId,
-          meta: { totalRaw: allRaw.length }
-        })
-
-        // 2. 入队 (M4 内部去重 + 32 条上限)
-        for (const raw of allRaw) {
-          await enqueueRawItem(raw, 5) // priority 5 默认
-        }
-
-        // 3. 一次性 consumeBatch(32) (v1.1 改: 取代 v1.0 的 consumeOne 拉 1 条)
-        const consumed = await consumeBatch(traceId, DAILY_BATCH_SIZE)
-        log.info('triggerFetch done', {
-          traceId,
-          meta: { enqueued: allRaw.length, consumed }
-        })
 
         lastFetchAt.value = new Date().toISOString()
       })
     } finally {
       loading.value = false
-      // 刷新 queue stats (UI 显示)
+      // 刷新 queue stats (UI 显示, v1 流程才有意义; v2 不入队但也不报错)
       queueStats.value = await getQueueStats()
-      // 刷新 items (从 IndexedDB 读最近 7 天)
-      await loadFromStorage()
+      // 只加载当前模式需要的那一侧 (省一次 IDB 读, 与 BriefView.onMounted 同逻辑)
+      if (legacy) {
+        await loadFromStorage()
+      } else {
+        await loadEventsFromStorage()
+      }
     }
   }
 
   /**
+   * v2 事件流: 5 源 -> clusterEvents -> rankEvents -> setCachedEvents
+   * - 失败兜底: 任一 source 失败用 try/catch 吞, 不阻塞; clusterEvents/rankEvents 失败 safeCall 返 []
+   * - 不入队 (跳过 storage-queue, 直接过 cluster + rank)
+   * - 不写 intel store (双层共存, v2 只写 events; v1 ?legacy=classify 才写 intel)
+   */
+  async function triggerFetchV2(traceId: string): Promise<void> {
+    // 1. 拉 5 个 source (顺序 await, 失败不阻塞)
+    const since = new Date(Date.now() - 24 * 60 * 60 * 1000) // 默认 24h
+    const allRaw: RawItem[] = []
+    for (const source of ALL_V2_SOURCES) {
+      try {
+        const raw = await source.fetch(since)
+        allRaw.push(...raw)
+        log.info('source done', {
+          traceId,
+          meta: { source: source.id, count: raw.length }
+        })
+      } catch (err) {
+        log.error('source failed', {
+          traceId,
+          meta: { source: source.id, err: String(err) }
+        })
+      }
+    }
+    log.info('all v2 sources done', {
+      traceId,
+      meta: { totalRaw: allRaw.length }
+    })
+
+    // 2. 聚类 (LLM entity_extract + signature + embedding 兜底)
+    const candidates = await safeCall(
+      'M8-intel',
+      'triggerFetchV2.clusterEvents',
+      () => clusterEvents(allRaw, traceId),
+      []
+    )
+    log.info('clusterEvents done', {
+      traceId,
+      meta: { rawCount: allRaw.length, candidateCount: candidates.length }
+    })
+
+    // 3. 评估 (LLM event_rank + impact + final_score)
+    const events = await safeCall(
+      'M8-intel',
+      'triggerFetchV2.rankEvents',
+      () => rankEvents(candidates, { traceId, topN: 10 }),
+      []
+    )
+    log.info('rankEvents done', {
+      traceId,
+      meta: { candidateCount: candidates.length, eventCount: events.length }
+    })
+
+    // 4. 入库 (Top 10 一次性写)
+    if (events.length > 0) {
+      await setCachedEvents(events)
+    }
+  }
+
+  /**
+   * v1 classify 流程 (?legacy=classify 用, 保持 v1.1.6 行为不变)
+   * - 4 源 -> 入队 -> consumeBatch(32) 一次性 classify -> 入库
+   * - 配额代价: 32 条 × ~70 token ≈ 2.2k token/轮, 3 轮/天 ≈ 200k/月
+   */
+  async function triggerFetchV1(traceId: string): Promise<void> {
+    // 1. 拉所有 source (顺序 await, 失败不阻塞)
+    const since = new Date(Date.now() - 24 * 60 * 60 * 1000) // 默认 24h
+    const allRaw: RawItem[] = []
+    for (const source of ALL_V1_SOURCES) {
+      try {
+        const raw = await source.fetch(since)
+        allRaw.push(...raw)
+        log.info('source done', {
+          traceId,
+          meta: { source: source.id, count: raw.length }
+        })
+      } catch (err) {
+        log.error('source failed', {
+          traceId,
+          meta: { source: source.id, err: String(err) }
+        })
+      }
+    }
+    log.info('all v1 sources done', {
+      traceId,
+      meta: { totalRaw: allRaw.length }
+    })
+
+    // 2. 入队 (M4 内部去重 + 32 条上限)
+    for (const raw of allRaw) {
+      await enqueueRawItem(raw, 5) // priority 5 默认
+    }
+
+    // 3. 一次性 consumeBatch(32) (v1.1 改: 取代 v1.0 的 consumeOne 拉 1 条)
+    const consumed = await consumeBatch(traceId, DAILY_BATCH_SIZE)
+    log.info('triggerFetchV1 done', {
+      traceId,
+      meta: { enqueued: allRaw.length, consumed }
+    })
+  }
+
+  /**
    * v1.1 改: 一次性消费 N 条 (取代 v1.0 的 consumeOne 循环)
-   * - 取 N 条 → mark processing → 一次性 classify → 逐条 setCachedIntel + markDone/markFailed
+   * - 取 N 条 -> mark processing -> 一次性 classify -> 逐条 setCachedIntel + markDone/markFailed
    * - classify 失败时, 整批 markFailed (后续 v2 改进: 失败隔离到单条)
    * @returns 成功 classify + 入库的条数
    */
@@ -154,7 +271,7 @@ export const useIntelStore = defineStore('intel', () => {
       })
       return intelItems.length
     } catch (err) {
-      // 整体失败 (M1d LLM 抛异常) → 整批 markFailed
+      // 整体失败 (M1d LLM 抛异常) -> 整批 markFailed
       for (const item of queue) {
         await markFailed(item.id, String(err))
       }
@@ -167,7 +284,7 @@ export const useIntelStore = defineStore('intel', () => {
   }
 
   /**
-   * v1.1 改: 手动补处理 — 走 consumeBatch 单次拉 N 条 (取代 v1.0 循环 consumeOne)
+   * v1.1 改: 手动补处理 - 走 consumeBatch 单次拉 N 条 (取代 v1.0 循环 consumeOne)
    * @param limit - 本次最多处理多少条 (默认 5)
    * @returns 实际处理成功的条数
    */
@@ -180,12 +297,23 @@ export const useIntelStore = defineStore('intel', () => {
   }
 
   /**
-   * 从 IndexedDB 加载最近 7 天情报到内存
+   * 从 IndexedDB 加载最近 7 天 IntelItem 到内存 (v1 文章级)
    */
   async function loadFromStorage(): Promise<void> {
     const since = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString()
     const end = new Date().toISOString()
     items.value = await getIntelItemsInRange(since, end)
+  }
+
+  /**
+   * v2: 从 IndexedDB 加载最近 7 天 Event 到内存 (事件级, BriefView 默认渲染)
+   * - 按 evaluated_at 范围查 (不按 final_score, 因为 loadFromStorage 同样按 fetched_at 范围)
+   * - 范围内的 events 在前端再按 final_score desc 排 (EventList 内做)
+   */
+  async function loadEventsFromStorage(): Promise<void> {
+    const since = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString()
+    const end = new Date().toISOString()
+    events.value = await getEventsInRange(since, end)
   }
 
   /**
@@ -200,6 +328,18 @@ export const useIntelStore = defineStore('intel', () => {
     const end = new Date().toISOString()
     const items = await getIntelItemsInRange(since, end)
     return items.find((i) => i.id === id) ?? null
+  }
+
+  /**
+   * v2: 按 id 查单条 Event (扫最近 7 天, 给 EventDetailView 用)
+   * @param id - Event.id
+   * @returns 命中返 Event, miss 返 null
+   */
+  async function getEventById(id: string): Promise<Event | null> {
+    const since = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString()
+    const end = new Date().toISOString()
+    const all = await getEventsInRange(since, end)
+    return all.find((e) => e.id === id) ?? null
   }
 
   /**
@@ -221,15 +361,20 @@ export const useIntelStore = defineStore('intel', () => {
   }
 
   return {
+    // state
     items,
+    events,
     loading,
     lastFetchAt,
     queueStats,
+    // actions
     triggerFetch,
     loadFromStorage,
+    loadEventsFromStorage,
     overrideScore,
     filterByCategory,
     classifyPending,
-    getById
+    getById,
+    getEventById
   }
 })

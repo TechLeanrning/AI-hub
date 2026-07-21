@@ -1,12 +1,16 @@
 // src/composables/useIntel.ts
 // M5 业务封装: 包装 intel.store + useRouter (给 M9 BriefView 用)
 // PRD §4.4 + M5-ui-intel §4.4
+//
+// v2 (2026-07-21): 加 events + loadEventsFromStorage + getEventById 透传 (双层共存)
 
 import { computed, type ComputedRef } from 'vue'
 import type { IntelCategory, IntelItem } from '@/types/intel'
+import type { Event } from '@/types/event'
 import { useIntelStore } from '@/stores/intel.store'
 
 export interface UseIntelReturn {
+  // v1 文章级
   items: ComputedRef<IntelItem[]>
   loading: ComputedRef<boolean>
   lastFetchAt: ComputedRef<string | null>
@@ -17,6 +21,10 @@ export interface UseIntelReturn {
   filterByCategory: (cat?: IntelCategory) => IntelItem[]
   classifyPending: (limit?: number) => Promise<number>
   getById: (id: string) => Promise<IntelItem | null>
+  // v2 事件级
+  events: ComputedRef<Event[]>
+  loadEventsFromStorage: () => Promise<void>
+  getEventById: (id: string) => Promise<Event | null>
 }
 
 /**
@@ -28,6 +36,7 @@ export function useIntel(): UseIntelReturn {
   const store = useIntelStore()
 
   return {
+    // v1
     items: computed(() => store.items),
     loading: computed(() => store.loading),
     lastFetchAt: computed(() => store.lastFetchAt),
@@ -37,6 +46,10 @@ export function useIntel(): UseIntelReturn {
     overrideScore: (id, newScore) => store.overrideScore(id, newScore),
     filterByCategory: (cat) => store.filterByCategory(cat),
     classifyPending: (limit) => store.classifyPending(limit),
-    getById: (id) => store.getById(id)
+    getById: (id) => store.getById(id),
+    // v2
+    events: computed(() => store.events),
+    loadEventsFromStorage: () => store.loadEventsFromStorage(),
+    getEventById: (id) => store.getEventById(id)
   }
 }
