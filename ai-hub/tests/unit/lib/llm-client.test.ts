@@ -438,7 +438,7 @@ describe('searchIntel', () => {
 describe('router re-exports', () => {
   it('pickRoute 从 llm-router 透传', () => {
     expect(typeof pickRoute).toBe('function')
-    expect(pickRoute('summary').provider).toBe('minimax')
+    expect(pickRoute('summary').provider).toBe('ark') // v2 全切 Ark
   })
   it('getProvider 从 llm-router 透传', () => {
     expect(typeof getProvider).toBe('function')

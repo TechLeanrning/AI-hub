@@ -123,8 +123,9 @@ export function computeFinalScore(impactScore: number, sourceWeightAvg: number):
 
 /**
  * 调 LLM 评估事件
- * - 走 task 'event_rank' (Minimax MiniMax-M3, proposal §2.4.2 决策 #4)
- * - batch 10 个/次 (与 classifyIntel 一致)
+ * - 走 task 'event_rank' (Ark glm-5.2, 原 Minimax 因配额担忧已废弃)
+ * - batch 10 个/次 (与 classifyIntel 一致), 顺序调用
+ * - timeoutMs=60s: glm-5.2 处理 batch=10 可能接近 30s 边缘 (与 entity_extract 同理)
  * - 失败兜底: 返空数组, 用 confidence 作 final_score
  */
 async function rankCandidates(
@@ -163,7 +164,8 @@ async function rankCandidates(
             system: EVENT_RANK_PROMPT,
             messages: [{ role: 'user', content: JSON.stringify(batch) }],
             jsonMode: true,
-            maxTokens: 3000
+            maxTokens: 3000,
+            timeoutMs: 60000
           }, traceId)
           const parsed = parseJSON<EventRankResult[]>(
             res.content,

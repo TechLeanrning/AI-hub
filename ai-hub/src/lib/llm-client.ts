@@ -121,7 +121,7 @@ export const SUMMARY_PROMPT = '你是 AI 情报分类助手。对每条输入返
 export const SCORE_PROMPT = '你是 AI 情报评分助手。对已分类的输入返回 JSON: { impact_area: ["model"|"tool"|"cost"|"ecosystem"][], time_sensitivity: "short"|"medium"|"long", score: 0-10, why_it_matters: "≤100字" }。只返回 JSON。'
 // v1.1.1 改: 加联网搜索结果参考段 (Prompt 1 段)
 //   searchContext 为空时模型自动忽略该段, 不阻塞
-// v1.1.1 加: 强化长度约束 (历史: 输出常 < 800 字; MiniMax-M3 不强约束字数, 必须显式 prompt)
+// v1.1.1 加: 强化长度约束 (历史: 输出常 < 800 字; glm-5.2 不强约束字数, 必须显式 prompt)
 //   "严格" + "下限" + "必须 ≥ X 字" 三重措辞, 配合 maxTokens=6144 给足输出空间
 // v1.1.1 改: 加事实锚定 (基于联网结果, 无证据的陈述必须标 [待核实])
 //   避免"AI 一本正经编造"幻觉, 用户能看到哪里缺证据

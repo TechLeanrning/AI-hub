@@ -7,11 +7,12 @@
 //   - 默认: EventList + useIntel.events + loadEventsFromStorage (v2 事件层)
 //   - ?legacy=classify: IntelList + useIntel.items + loadFromStorage (v1 文章层)
 //   - onMounted 根据 URL flag 决定加载哪边 (避免无谓 IDB 读)
-//   - onItemClick 跳 /insight/:id (详情页后续可分流 Event/Intel)
+//   - onItemClick 按模式分流: v2 -> /event/:id, v1 -> /insight/:id
 //
 // 设计要点:
 // - 抓取按钮 -> store.triggerFetch (store 内部按 URL flag 分流到 v1/v2 流程)
-// - 详情点击 -> router.push('/insight/:id') (M9 路由装配, 详情页再分流)
+// - 详情点击 -> 按模式跳 /event/:id (v2) 或 /insight/:id (v1)
+//   (Event.id 与 IntelItem.id 不共用索引, 必须分流, 否则详情页 miss)
 
 import { computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
@@ -50,9 +51,11 @@ onMounted(() => {
 })
 
 function onItemClick(id: string) {
-  // M9 阶段实装: 跳 /insight/:id (详情页)
-  log.info('item click -> router.push', { meta: { id } })
-  router.push(`/insight/${id}`)
+  // v2 模式跳 /event/:id (EventDetailView, 查 Event), v1 模式跳 /insight/:id (InsightDetailView, 查 IntelItem)
+  // Event.id (evt-...) 与 IntelItem.id (uuid) 不共用索引, 走错路由会 miss
+  const path = isLegacyMode.value ? `/insight/${id}` : `/event/${id}`
+  log.info('item click -> router.push', { meta: { id, path } })
+  router.push(path)
 }
 </script>
 

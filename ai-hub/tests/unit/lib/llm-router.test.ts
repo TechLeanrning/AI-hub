@@ -1,11 +1,17 @@
 // tests/unit/lib/llm-router.test.ts
 // M1c-llm-router 单元测试 (覆盖目标 ≥ 90%)
 //
+// v2 (2026-07-21): 路由全切 Ark agent plan glm-5.2
+//   - 所有 chat task (summary/score/weekly/code/search/fallback/ranking/campaigns/pricing/entity_extract/event_rank) -> ark
+//   - search 走 arkProvider.search() (豆包 web_search)
+//   - embedding 走 ark doubao-embedding-vision-250615 (实际调用走 llm-embedding.ts, 此测试不覆盖)
+//   - minimax provider 保留在 DEFAULT_PROVIDERS 供测试 + 未来 fallback
+//
 // 覆盖矩阵:
 //   - pickRoute: 6 tasks 默认 + forceProvider+forceModel + force-only 各 1 = 9 case
 //   - getProvider: ark/minimax 各 1 = 2 case
 //   - UnifiedLLM.chat: 6 tasks 路由 + 字段透传 + 错误传播 + traceId = 9 case
-//   - UnifiedLLM.search: 强制 minimax + ark 不被用 + 无 search() 抛错 = 3 case
+//   - UnifiedLLM.search: 走 ark + minimax 不被用 + 无 search() 抛错 = 3 case
 //   - UnifiedLLM.getUsageStats: 初始 0 + 累加 + 副本 = 3 case
 //   - ROUTE_TABLE_PUBLIC: 冻结 + 策略正确 = 2 case
 //   - Logger 输出: 1 case
@@ -73,50 +79,55 @@ describe('ROUTE_TABLE_PUBLIC', () => {
     }
   })
 
-  it('路由策略符合 PRD §7.1 (量大走 Minimax, 质高留 Ark; v1.1.1 weekly 改走 Minimax 因为 ArkCli 浏览器不可用)', () => {
-    expect(ROUTE_TABLE_PUBLIC.summary.provider).toBe('minimax')
+  it('路由策略符合 v2 (2026-07-21): 全切 Ark agent plan glm-5.2', () => {
+    expect(ROUTE_TABLE_PUBLIC.summary.provider).toBe('ark')
     expect(ROUTE_TABLE_PUBLIC.score.provider).toBe('ark')
-    expect(ROUTE_TABLE_PUBLIC.weekly.provider).toBe('minimax')
-    expect(ROUTE_TABLE_PUBLIC.code.provider).toBe('minimax')
-    expect(ROUTE_TABLE_PUBLIC.search.provider).toBe('minimax')
+    expect(ROUTE_TABLE_PUBLIC.weekly.provider).toBe('ark')
+    expect(ROUTE_TABLE_PUBLIC.code.provider).toBe('ark')
+    expect(ROUTE_TABLE_PUBLIC.search.provider).toBe('ark')
     expect(ROUTE_TABLE_PUBLIC.fallback.provider).toBe('ark')
     expect(ROUTE_TABLE_PUBLIC.fallback.model).toBe('auto')
+    // chat 类 task 都用 glm-5.2
+    expect(ROUTE_TABLE_PUBLIC.summary.model).toBe('glm-5.2')
+    expect(ROUTE_TABLE_PUBLIC.weekly.model).toBe('glm-5.2')
+    expect(ROUTE_TABLE_PUBLIC.code.model).toBe('glm-5.2')
+    expect(ROUTE_TABLE_PUBLIC.search.model).toBe('glm-5.2')
   })
 })
 
 describe('pickRoute', () => {
-  it('summary → minimax:MiniMax-M3 (v1.5 升级)', () => {
+  it('summary -> ark:glm-5.2 (v2 全切 Ark)', () => {
     const d = pickRoute('summary')
-    expect(d.provider).toBe('minimax')
-    expect(d.model).toBe('MiniMax-M3')
+    expect(d.provider).toBe('ark')
+    expect(d.model).toBe('glm-5.2')
     expect(d.reasoning).toBeTruthy()
   })
 
-  it('score → ark:glm-5.2 (v1.5 升级)', () => {
+  it('score -> ark:glm-5.2 (v1.5 升级)', () => {
     const d = pickRoute('score')
     expect(d.provider).toBe('ark')
     expect(d.model).toBe('glm-5.2')
   })
 
-  it('weekly → minimax:MiniMax-M3 (v1.1.1 改: ArkCli 浏览器不可用, 走 Minimax + search 联网补 context)', () => {
+  it('weekly -> ark:glm-5.2 (v2 全切 Ark, 周报联网走 arkProvider.search)', () => {
     const d = pickRoute('weekly')
-    expect(d.provider).toBe('minimax')
-    expect(d.model).toBe('MiniMax-M3')
+    expect(d.provider).toBe('ark')
+    expect(d.model).toBe('glm-5.2')
   })
 
-  it('code → minimax:MiniMax-M3 (v1.5 升级)', () => {
+  it('code -> ark:glm-5.2 (v2 全切 Ark)', () => {
     const d = pickRoute('code')
-    expect(d.provider).toBe('minimax')
-    expect(d.model).toBe('MiniMax-M3')
+    expect(d.provider).toBe('ark')
+    expect(d.model).toBe('glm-5.2')
   })
 
-  it('search → minimax:MiniMax-M3 (v1.5 升级)', () => {
+  it('search -> ark:glm-5.2 (v2 全切 Ark, 走 arkProvider.search 豆包 web_search)', () => {
     const d = pickRoute('search')
-    expect(d.provider).toBe('minimax')
-    expect(d.model).toBe('MiniMax-M3')
+    expect(d.provider).toBe('ark')
+    expect(d.model).toBe('glm-5.2')
   })
 
-  it('fallback → ark:auto', () => {
+  it('fallback -> ark:auto', () => {
     const d = pickRoute('fallback')
     expect(d.provider).toBe('ark')
     expect(d.model).toBe('auto')
@@ -129,7 +140,7 @@ describe('pickRoute', () => {
     expect(d.reasoning).toContain('forced override')
   })
 
-  it('forceProvider only → 仍走 ROUTE_TABLE 的 model', () => {
+  it('forceProvider only -> 仍走 ROUTE_TABLE 的 model', () => {
     // ⚠️ spec §6: 单独 force provider 没意义 (因为 model 还是 ROUTE_TABLE 的)
     // 行为: 忽略 forceProvider, 走默认
     const d = pickRoute('score', { forceProvider: 'minimax' })
@@ -137,10 +148,10 @@ describe('pickRoute', () => {
     expect(d.model).toBe('glm-5.2') // ROUTE_TABLE 的 model
   })
 
-  it('forceModel only → 仍走 ROUTE_TABLE 的 provider', () => {
+  it('forceModel only -> 仍走 ROUTE_TABLE 的 provider', () => {
     const d = pickRoute('summary', { forceModel: 'whatever' })
-    expect(d.provider).toBe('minimax')
-    expect(d.model).toBe('MiniMax-M3') // ROUTE_TABLE 的 model
+    expect(d.provider).toBe('ark') // v2: ROUTE_TABLE.summary.provider = ark
+    expect(d.model).toBe('glm-5.2') // ROUTE_TABLE 的 model
   })
 
   it('opts 为 undefined 时等价于空 opts', () => {
@@ -163,15 +174,15 @@ describe('getProvider', () => {
 })
 
 describe('UnifiedLLM.chat', () => {
-  it('summary 路由到 minimax provider, model=ROUTE_TABLE.model', async () => {
-    const spy = createSpyProvider('minimax', { response: jsonResponse({ ok: 1 }) })
-    const u = new UnifiedLLM(undefined, spy)
+  it('summary 路由到 ark provider, model=ROUTE_TABLE.model (v2 全切 Ark)', async () => {
+    const spy = createSpyProvider('ark', { response: jsonResponse({ ok: 1 }) })
+    const u = new UnifiedLLM(spy, undefined)
     const res = await u.chat('summary', {
       system: 'sys',
       messages: [{ role: 'user', content: 'hi' }]
     })
     expect(spy.chatCalls).toHaveLength(1)
-    expect(spy.chatCalls[0]!.model).toBe('MiniMax-M3')
+    expect(spy.chatCalls[0]!.model).toBe('glm-5.2')
     expect(res.content).toBe('{"ok":1}')
   })
 
@@ -182,18 +193,18 @@ describe('UnifiedLLM.chat', () => {
     expect(spy.chatCalls[0]!.model).toBe('glm-5.2')
   })
 
-  it('weekly 路由到 minimax provider (v1.1.1 改)', async () => {
-    const spy = createSpyProvider('minimax')
-    const u = new UnifiedLLM(undefined, spy)
+  it('weekly 路由到 ark provider (v2 全切 Ark)', async () => {
+    const spy = createSpyProvider('ark')
+    const u = new UnifiedLLM(spy, undefined)
     await u.chat('weekly', { system: 'sys', messages: [{ role: 'user', content: 'x' }] })
-    expect(spy.chatCalls[0]!.model).toBe('MiniMax-M3')
+    expect(spy.chatCalls[0]!.model).toBe('glm-5.2')
   })
 
-  it('code 路由到 minimax provider', async () => {
-    const spy = createSpyProvider('minimax')
-    const u = new UnifiedLLM(undefined, spy)
+  it('code 路由到 ark provider (v2 全切 Ark)', async () => {
+    const spy = createSpyProvider('ark')
+    const u = new UnifiedLLM(spy, undefined)
     await u.chat('code', { system: 'sys', messages: [{ role: 'user', content: 'x' }] })
-    expect(spy.chatCalls[0]!.model).toBe('MiniMax-M3')
+    expect(spy.chatCalls[0]!.model).toBe('glm-5.2')
   })
 
   it('fallback 路由到 ark:auto', async () => {
@@ -245,8 +256,8 @@ describe('UnifiedLLM.chat', () => {
   })
 
   it('v1.1.1 改: req.timeoutMs 从 UnifiedLLM.chat 透传到 provider.chat (周报大 prompt 走 90s)', async () => {
-    const spy = createSpyProvider('minimax')
-    const u = new UnifiedLLM(undefined, spy)
+    const spy = createSpyProvider('ark')
+    const u = new UnifiedLLM(spy, undefined)
     await u.chat('weekly', {
       system: 'sys',
       messages: [{ role: 'user', content: 'x' }],
@@ -254,36 +265,36 @@ describe('UnifiedLLM.chat', () => {
     })
     expect(spy.chatCalls).toHaveLength(1)
     expect(spy.chatCalls[0]!.req.timeoutMs).toBe(90000)
-    expect(spy.chatCalls[0]!.model).toBe('MiniMax-M3')
+    expect(spy.chatCalls[0]!.model).toBe('glm-5.2')
   })
 })
 
 describe('UnifiedLLM.search', () => {
-  it('强制走 minimax provider', async () => {
-    const spy = createSpyProvider('minimax', {
+  it('v2 全切 Ark: search 走 ark provider (arkProvider.search 豆包 web_search)', async () => {
+    const spy = createSpyProvider('ark', {
       hasSearch: true,
       searchResponse: [{ title: 't', url: 'u', snippet: 's' }]
     })
-    const u = new UnifiedLLM(undefined, spy)
+    const u = new UnifiedLLM(spy, undefined)
     const results = await u.search({ query: 'foo' })
     expect(spy.searchCalls).toHaveLength(1)
     expect(spy.searchCalls[0]!.query).toBe('foo')
     expect(results).toHaveLength(1)
   })
 
-  it('ark 即使被注入也不会被 search 使用 (强制 minimax)', async () => {
+  it('minimax 即使被注入也不会被 search 使用 (v2 全切 Ark, search 强制走 ark)', async () => {
     const arkSpy = createSpyProvider('ark', { hasSearch: true, searchResponse: [{ title: 'ark', url: 'a', snippet: 'b' }] })
     const minimaxSpy = createSpyProvider('minimax', { hasSearch: true, searchResponse: [{ title: 'mm', url: 'm', snippet: 'n' }] })
     const u = new UnifiedLLM(arkSpy, minimaxSpy)
     const results = await u.search({ query: 'q' })
-    expect(arkSpy.searchCalls).toHaveLength(0)
-    expect(minimaxSpy.searchCalls).toHaveLength(1)
-    expect(results[0]!.title).toBe('mm')
+    expect(arkSpy.searchCalls).toHaveLength(1)
+    expect(minimaxSpy.searchCalls).toHaveLength(0)
+    expect(results[0]!.title).toBe('ark')
   })
 
   it('provider 不支持 search() 时抛错', async () => {
-    const spy = createSpyProvider('minimax', { hasSearch: false })
-    const u = new UnifiedLLM(undefined, spy)
+    const spy = createSpyProvider('ark', { hasSearch: false })
+    const u = new UnifiedLLM(spy, undefined)
     await expect(u.search({ query: 'q' })).rejects.toThrow(/does not support search/)
   })
 })
@@ -294,22 +305,22 @@ describe('UnifiedLLM.getUsageStats', () => {
     expect(u.getUsageStats()).toEqual({ ark: 0, minimax: 0 })
   })
 
-  it('chat() 累加对应 provider 计数 (v1.1.1: weekly 改 minimax)', async () => {
+  it('chat() 累加对应 provider 计数 (v2: 全切 Ark, 所有 chat task 走 ark)', async () => {
     const arkSpy = createSpyProvider('ark')
     const mmSpy = createSpyProvider('minimax')
     const u = new UnifiedLLM(arkSpy, mmSpy)
     await u.chat('score', { system: 's', messages: [{ role: 'user', content: 'x' }] })
     await u.chat('weekly', { system: 's', messages: [{ role: 'user', content: 'x' }] })
     await u.chat('summary', { system: 's', messages: [{ role: 'user', content: 'x' }] })
-    expect(u.getUsageStats()).toEqual({ ark: 1, minimax: 2 })
+    expect(u.getUsageStats()).toEqual({ ark: 3, minimax: 0 })
   })
 
-  it('search() 累加 minimax 计数', async () => {
-    const mmSpy = createSpyProvider('minimax', { hasSearch: true })
-    const u = new UnifiedLLM(undefined, mmSpy)
+  it('search() 累加 ark 计数 (v2 全切 Ark)', async () => {
+    const arkSpy = createSpyProvider('ark', { hasSearch: true })
+    const u = new UnifiedLLM(arkSpy, undefined)
     await u.search({ query: 'q' })
     await u.search({ query: 'q2' })
-    expect(u.getUsageStats()).toEqual({ ark: 0, minimax: 2 })
+    expect(u.getUsageStats()).toEqual({ ark: 2, minimax: 0 })
   })
 
   it('getUsageStats 返回副本 (外部修改不影响内部)', () => {
@@ -322,29 +333,29 @@ describe('UnifiedLLM.getUsageStats', () => {
 
 describe('Logger 输出 (回归 smoke)', () => {
   it('chat 触发 info 日志 (含 task + provider + reasoning), 日志入 localStorage', async () => {
-    const spy = createSpyProvider('minimax')
-    const u = new UnifiedLLM(undefined, spy)
+    const spy = createSpyProvider('ark')
+    const u = new UnifiedLLM(spy, undefined)
     await u.chat('summary', { system: 's', messages: [{ role: 'user', content: 'x' }] })
 
-    // logger 内部 pushLog 无条件执行, 不受 ?debug=* 开关影响 → 直接读 localStorage
+    // logger 内部 pushLog 无条件执行, 不受 ?debug=* 开关影响 -> 直接读 localStorage
     const raw = localStorage.getItem('ai-hub:logs:M1c')
     expect(raw).toBeTruthy()
     const logs = JSON.parse(raw!) as Array<{ level: string; module: string; message: string }>
-    const chatLog = logs.find((l) => l.message.includes('chat via minimax'))
+    const chatLog = logs.find((l) => l.message.includes('chat via ark'))
     expect(chatLog).toBeDefined()
     expect(chatLog!.level).toBe('info')
     expect(chatLog!.module).toBe('M1c')
   })
 
   it('search 触发 info 日志 (含 query + provider), 日志入 localStorage', async () => {
-    const spy = createSpyProvider('minimax', { hasSearch: true })
-    const u = new UnifiedLLM(undefined, spy)
+    const spy = createSpyProvider('ark', { hasSearch: true })
+    const u = new UnifiedLLM(spy, undefined)
     await u.search({ query: 'q' })
 
     const raw = localStorage.getItem('ai-hub:logs:M1c')
     expect(raw).toBeTruthy()
     const logs = JSON.parse(raw!) as Array<{ level: string; module: string; message: string }>
-    const searchLog = logs.find((l) => l.message.includes('search via minimax'))
+    const searchLog = logs.find((l) => l.message.includes('search via ark'))
     expect(searchLog).toBeDefined()
     expect(searchLog!.level).toBe('info')
   })

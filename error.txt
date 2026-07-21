@@ -1,29 +1,1717 @@
-15.236.96.50 - - [17/Jul/2026:16:45:12 +0800] ＂GET /assets/index-BVWPsEiP.css HTTP/2.0＂ 404 699 ＂https://ai.yimingtalk.online/＂ ＂Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36＂
-115.236.96.50 - - [17/Jul/2026:16:45:12 +0800] ＂GET /favicon.svg HTTP/2.0＂ 304 0 ＂https://ai.yimingtalk.online/＂ ＂Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36＂
-115.236.96.50 - - [17/Jul/2026:16:46:18 +0800] ＂GET / HTTP/2.0＂ 200 458 ＂-＂ ＂Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36＂
-115.236.96.50 - - [17/Jul/2026:16:46:18 +0800] ＂GET /assets/index-CQVc28h3.css HTTP/2.0＂ 200 5585 ＂https://ai.yimingtalk.online/＂ ＂Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36＂
-115.236.96.50 - - [17/Jul/2026:16:46:18 +0800] ＂GET /assets/index-WDEOt_Hp.js HTTP/2.0＂ 200 105433 ＂https://ai.yimingtalk.online/＂ ＂Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36＂
-115.236.96.50 - - [17/Jul/2026:16:46:18 +0800] ＂GET /assets/storage-cache-CvllsDH9.js HTTP/2.0＂ 200 927 ＂https://ai.yimingtalk.online/＂ ＂Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36＂
-115.236.96.50 - - [17/Jul/2026:16:46:18 +0800] ＂GET /assets/useInfra-InWLXiVC.js HTTP/2.0＂ 200 499 ＂https://ai.yimingtalk.online/＂ ＂Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36＂
-115.236.96.50 - - [17/Jul/2026:16:46:18 +0800] ＂GET /assets/HomeView-DCDQqT7d.js HTTP/2.0＂ 200 1617 ＂https://ai.yimingtalk.online/＂ ＂Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36＂
-115.236.96.50 - - [17/Jul/2026:16:46:18 +0800] ＂GET /assets/useIntel-CXybZD22.js HTTP/2.0＂ 200 3914 ＂https://ai.yimingtalk.online/＂ ＂Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36＂
-115.236.96.50 - - [17/Jul/2026:16:46:18 +0800] ＂GET /assets/useWeekly-B6diE2lG.js HTTP/2.0＂ 200 1723 ＂https://ai.yimingtalk.online/＂ ＂Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36＂
-115.236.96.50 - - [17/Jul/2026:16:46:22 +0800] ＂GET /api/arxiv/cs.AI HTTP/2.0＂ 404 1641 ＂-＂ ＂curl/7.58.0＂
-115.236.96.50 - - [17/Jul/2026:16:46:38 +0800] ＂POST /api/ark/api/plan/v3/chat/completions HTTP/2.0＂ 404 1641 ＂-＂ ＂curl/7.58.0＂
-115.236.96.50 - - [17/Jul/2026:16:46:45 +0800] ＂GET /assets/SettingsView-Bwpqa8YS.js HTTP/2.0＂ 200 2949 ＂https://ai.yimingtalk.online/assets/index-WDEOt_Hp.js＂ ＂Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36＂
-115.236.96.50 - - [17/Jul/2026:16:46:49 +0800] ＂GET /assets/ScoreIndicator.vue_vue_type_script_setup_true_lang-EEDC5KCd.js HTTP/2.0＂ 200 773 ＂https://ai.yimingtalk.online/settings＂ ＂Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36＂
-115.236.96.50 - - [17/Jul/2026:16:46:49 +0800] ＂GET /assets/BriefView-Bf89xas8.js HTTP/2.0＂ 200 3474 ＂https://ai.yimingtalk.online/settings＂ ＂Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36＂
-115.236.96.50 - - [17/Jul/2026:16:46:53 +0800] ＂GET /api/arxiv/cs.AI HTTP/2.0＂ 404 699 ＂https://ai.yimingtalk.online/brief＂ ＂Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36＂
-115.236.96.50 - - [17/Jul/2026:16:46:53 +0800] ＂GET /api/blogs/openai HTTP/2.0＂ 404 699 ＂https://ai.yimingtalk.online/brief＂ ＂Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36＂
-115.236.96.50 - - [17/Jul/2026:16:46:53 +0800] ＂GET /api/blogs/google HTTP/2.0＂ 404 699 ＂https://ai.yimingtalk.online/brief＂ ＂Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36＂
-115.236.96.50 - - [17/Jul/2026:16:46:53 +0800] ＂GET /api/blogs/deepmind HTTP/2.0＂ 404 699 ＂https://ai.yimingtalk.online/brief＂ ＂Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36＂
-115.236.96.50 - - [17/Jul/2026:16:46:53 +0800] ＂GET /api/blogs/mistral HTTP/2.0＂ 404 699 ＂https://ai.yimingtalk.online/brief＂ ＂Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36＂
-115.236.96.50 - - [17/Jul/2026:16:47:28 +0800] ＂POST /api/ark/api/plan/v3/chat/completions HTTP/2.0＂ 404 699 ＂https://ai.yimingtalk.online/brief＂ ＂Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36＂
-115.236.96.50 - - [17/Jul/2026:16:47:28 +0800] ＂POST /api/ark/api/plan/v3/chat/completions HTTP/2.0＂ 404 699 ＂https://ai.yimingtalk.online/brief＂ ＂Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36＂
-115.236.96.50 - - [17/Jul/2026:16:47:28 +0800] ＂POST /api/ark/api/plan/v3/chat/completions HTTP/2.0＂ 404 699 ＂https://ai.yimingtalk.online/brief＂ ＂Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36＂
-115.236.96.50 - - [17/Jul/2026:16:47:29 +0800] ＂POST /api/ark/api/plan/v3/chat/completions HTTP/2.0＂ 404 699 ＂https://ai.yimingtalk.online/brief＂ ＂Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36＂
-115.236.96.50 - - [17/Jul/2026:16:47:29 +0800] ＂POST /api/ark/api/plan/v3/chat/completions HTTP/2.0＂ 404 699 ＂https://ai.yimingtalk.online/brief＂ ＂Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36＂
-115.236.96.50 - - [17/Jul/2026:16:47:29 +0800] ＂POST /api/ark/api/plan/v3/chat/completions HTTP/2.0＂ 404 699 ＂https://ai.yimingtalk.online/brief＂ ＂Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36＂
-115.236.96.50 - - [17/Jul/2026:16:47:32 +0800] ＂POST /api/ark/api/plan/v3/chat/completions HTTP/2.0＂ 404 699 ＂https://ai.yimingtalk.online/brief＂ ＂Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36＂
-115.236.96.50 - - [17/Jul/2026:16:47:32 +0800] ＂POST /api/ark/api/plan/v3/chat/completions HTTP/2.0＂ 404 699 ＂https://ai.yimingtalk.online/brief＂ ＂Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36＂
-115.236.96.50 - - [17/Jul/2026:16:47:32 +0800] ＂POST /api/ark/api/plan/v3/chat/completions HTTP/2.0＂ 404 699 ＂https://ai.yimingtalk.online/brief＂ ＂Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36＂
+G:\ai-hub-project\ai-hub>npm run testG:\ai-hub-project\ai-hub>npm run test
+
+> ai-hub@0.1.0 test
+> vitest run
+
+
+ RUN  v2.1.9 G:/ai-hub-project/ai-hub
+      Coverage enabled with v8
+
+stderr | tests/unit/lib/llm-ark/client.test.ts > llm-ark/client 集成 > 401 → 抛 ArkError(AUTH, status=401)
+[2026-07-21T03:04:16.324Z] [WARN] [M1a] [tr-1784603056323-4s2q80] Ark HTTP error (doChat) {"status":401,"hasBody":true}
+
+stderr | tests/unit/lib/llm-ark/client.test.ts > llm-ark/client 集成 > 429 → 抛 ArkError(RATE_LIMIT, retryAfter=秒)
+[2026-07-21T03:04:16.326Z] [WARN] [M1a] [tr-1784603056326-h5pm31] Ark HTTP error (doChat) {"status":429,"hasBody":true}
+
+stderr | tests/unit/lib/llm-ark/client.test.ts > llm-ark/client 集成 > 500 → 抛 ArkError(SERVER)
+[2026-07-21T03:04:16.327Z] [WARN] [M1a] [tr-1784603056327-ouq3ff] Ark HTTP error (doChat) {"status":500,"hasBody":true}
+
+stderr | tests/unit/lib/sources-ranking-llm.test.ts > getLlmRanking > quota 超限 (dailyLlmCallCount=60) → fallback 到 stale cache
+[2026-07-21T03:04:16.358Z] [WARN] [M2c-llm-ranking] quota exceeded, fallback to cache (getLlmRanking)
+
+stderr | tests/unit/lib/sources-ranking-llm.test.ts > getLlmRanking > fetch 抛错 → fallback 到 stale cache (无视 TTL)
+[2026-07-21T03:04:16.360Z] [WARN] [M2c-llm-ranking] fetch failed, fallback to cache (getLlmRanking) {"error":"TypeError: Cannot read properties of undefined (reading 'url')"}
+
+stderr | tests/unit/lib/sources-ranking-llm.test.ts > getLlmCampaigns > v1.1.4: deadline < 今天 → 过滤掉 (不返给用户)
+[2026-07-21T03:04:16.363Z] [WARN] [M2c-llm-ranking] campaigns: filter expired (fetchCampaignsInternal) {"vendor":"deepseek","title":"过期活动","deadline":"2026-07-20"}
+
+stderr | tests/unit/lib/sources-ranking-llm.test.ts > getLlmCampaigns > v1.1.5: LLM 返回空表格 → fallback 5 个默认活动
+[2026-07-21T03:04:16.364Z] [WARN] [M2c-llm-ranking] campaigns: LLM returned 0 parseable rows, dumping raw output (fetchCampaignsInternal) {"raw":"| vendor | title | summary | audience | type | group | deadline | link | reason |\n|---|---|---|---|---|---|---|---|---|","rawLength":119}
+[2026-07-21T03:04:16.364Z] [WARN] [M2c-llm-ranking] campaigns: no valid rows after filter, using fallback defaults (fetchCampaignsInternal)
+
+stderr | tests/unit/lib/sources-ranking-llm.test.ts > getLlmPricing > v1.1.5: LLM 返回空表格 → fallback 9 个默认价格
+[2026-07-21T03:04:16.370Z] [WARN] [M2c-llm-ranking] pricing: LLM returned 0 parseable rows, dumping raw output (fetchPricingInternal) {"raw":"| vendor | model | inputPrice | outputPrice | contextWindow | reason |\n|---|---|---|---|---|---|","rawLength":96}
+[2026-07-21T03:04:16.370Z] [WARN] [M2c-llm-ranking] pricing: no valid rows after filter, using fallback defaults (fetchPricingInternal)
+
+stderr | tests/unit/lib/sources-ranking-llm.test.ts > getLlmPricing > v1.1.5: 老模型 (gpt-4 / claude-3 / deepseek-v3 / stepfun) → hard filter 丢弃
+[2026-07-21T03:04:16.371Z] [WARN] [M2c-llm-ranking] pricing: filter outdated model (fetchPricingInternal) {"vendor":"openai","model":"gpt-4"}
+[2026-07-21T03:04:16.372Z] [WARN] [M2c-llm-ranking] pricing: filter outdated model (fetchPricingInternal) {"vendor":"anthropic","model":"claude-3-opus"}
+[2026-07-21T03:04:16.372Z] [WARN] [M2c-llm-ranking] pricing: filter outdated model (fetchPricingInternal) {"vendor":"deepseek","model":"deepseek-v3"}
+[2026-07-21T03:04:16.372Z] [WARN] [M2c-llm-ranking] pricing: filter outdated model (fetchPricingInternal) {"vendor":"stepfun","model":"step-1v"}
+
+stderr | tests/unit/lib/llm-ark/client.test.ts > llm-ark/client 集成 > 超时 (AbortError) → ArkError(NETWORK, 含 timeoutMs)
+[2026-07-21T03:04:16.389Z] [WARN] [M1a] [tr-1784603056329-zzfzjs] Ark request aborted (timeout) (doChat) {"timeoutMs":50}
+
+stderr | tests/unit/lib/llm-ark/client.test.ts > llm-ark/client 集成 > 错误通过 logger 落地为 warn/error 日志 (关键路径, 不被 safeCall 吞)
+[2026-07-21T03:04:16.390Z] [WARN] [M1a] [tr-1784603056389-0p9lnm] Ark HTTP error (doChat) {"status":401,"hasBody":true}
+
+stderr | tests/unit/lib/llm-ark/client.test.ts > llm-ark/client search (豆包 web_search) > dev 模式 → URL 走 vite proxy /api/ark/search/...
+[2026-07-21T03:04:16.393Z] [WARN] [M1a] Ark web search returned 0 results (searchWithArk) {"query":"q"}
+
+stderr | tests/unit/lib/llm-ark/client.test.ts > llm-ark/client search (豆包 web_search) > prod 模式 → URL 直连 open.feedcoopapi.com
+[2026-07-21T03:04:16.393Z] [WARN] [M1a] Ark web search returned 0 results (searchWithArk) {"query":"q"}
+
+stderr | tests/unit/lib/llm-ark/client.test.ts > llm-ark/client search (豆包 web_search) > search invoker 抛 AUTH (缺 apiKey) → search 返回 [] (兜底契约)
+[2026-07-21T03:04:16.394Z] [WARN] [M1a] Ark web search call failed (searchWithArk) {"error":"Ark API key missing (set VITE_ARK_API_KEY)"}
+
+stderr | tests/unit/lib/llm-ark/client.test.ts > llm-ark/client search (豆包 web_search) > search HTTP 5xx → search 返 回 [] (safeCall-style 兜底)
+[2026-07-21T03:04:16.394Z] [WARN] [M1a] Ark web search HTTP error (createArkSearchImpl.invoker) {"status":500,"hasBody":true}
+[2026-07-21T03:04:16.394Z] [WARN] [M1a] Ark web search call failed (searchWithArk) {"error":"error: oops"}
+
+stderr | tests/unit/lib/llm-ark/client.test.ts > llm-ark/client search (豆包 web_search) > response 0 搜索结果 → 返 []
+[2026-07-21T03:04:16.395Z] [WARN] [M1a] Ark web search returned 0 results (searchWithArk) {"query":"q"}
+
+stderr | tests/unit/lib/llm-client.test.ts > parseJSON > 完全损坏 → 返回 fallback + error 日志
+[2026-07-21T03:04:16.450Z] [ERROR] [M1d] JSON parse failed (parseJSON) {"context":"ctx","raw":"not json at all"}
+
+stderr | tests/unit/lib/llm-client.test.ts > parseJSON > 类型契约: 返回值是 T (非 unknown)
+[2026-07-21T03:04:16.452Z] [ERROR] [M1d] JSON parse failed (parseJSON) {"context":"t","raw":"broken"}
+
+stderr | tests/unit/lib/llm-client.test.ts > classifyIntel > JSON 解析失败的项 → 进入 failed
+[2026-07-21T03:04:16.456Z] [ERROR] [M1d] JSON parse failed (parseJSON) {"context":"summary","raw":"not json"}
+
+stderr | tests/unit/lib/llm-client.test.ts > classifyIntel > RATE_LIMIT 重试, 第 2 次成功 (retryAfter=0 加速)
+[2026-07-21T03:04:16.459Z] [WARN] [M1d] [tr-1784603056459-hvko5l] retry 1/2 (chatWithRetry) {"task":"summary","code":"RATE_LIMIT","waitSec":0}
+
+stderr | tests/unit/lib/llm-client.test.ts > classifyIntel > SERVER 重试到 maxRetries=2 后抛错 (3 次调用)
+[2026-07-21T03:04:16.471Z] [WARN] [M1d] [tr-1784603056471-5vtvym] retry 1/2 (chatWithRetry) {"task":"summary","code":"SERVER","waitSec":1}
+
+-ranking-llm.test.ts (17)
+ ❯ tests/unit/lib/llm-router.test.ts (32)
+stderr | tests/unit/lib/llm-router.test.ts > UnifiedLLM.chat > summary 路由到 minimax provider, model=ROUTE_TABLE.model
+AggregateError:
+    at internalConnectMultiple (node:net:1142:49)
+    at afterConnectMultiple (node:net:1723:7) {
+  code: 'ECONNREFUSED',
+  [errors]: [
+    Error: connect ECONNREFUSED ::1:3000
+        at createConnectionError (node:net:1686:14)
+        at afterConnectMultiple (node:net:1716:16) {
+      errno: -4078,
+      code: 'ECONNREFUSED',
+      syscall: 'connect',
+      address: '::1',
+      port: 3000
+    },
+    Error: connect ECONNREFUSED 127.0.0.1:3000
+        at createConnectionError (node:net:1686:14)
+        at afterConnectMultiple (node:net:1716:16) {
+      errno: -4078,
+      code: 'ECONNREFUSED',
+      syscall: 'connect',
+      address: '127.0.0.1',
+      port: 3000
+    }
+  ]
+}
+
+-ranking-llm.test.ts (17)
+ ❯ tests/unit/lib/llm-router.test.ts (32)
+stderr | tests/unit/lib/llm-router.test.ts > UnifiedLLM.chat > weekly 路由到 minimax provider (v1.1.1 改)
+AggregateError:
+    at internalConnectMultiple (node:net:1142:49)
+    at afterConnectMultiple (node:net:1723:7) {
+  code: 'ECONNREFUSED',
+  [errors]: [
+    Error: connect ECONNREFUSED ::1:3000
+        at createConnectionError (node:net:1686:14)
+        at afterConnectMultiple (node:net:1716:16) {
+      errno: -4078,
+      code: 'ECONNREFUSED',
+      syscall: 'connect',
+      address: '::1',
+      port: 3000
+    },
+    Error: connect ECONNREFUSED 127.0.0.1:3000
+        at createConnectionError (node:net:1686:14)
+        at afterConnectMultiple (node:net:1716:16) {
+      errno: -4078,
+      code: 'ECONNREFUSED',
+      syscall: 'connect',
+      address: '127.0.0.1',
+      port: 3000
+    }
+  ]
+}
+
+-ranking-llm.test.ts (17)
+ ❯ tests/unit/lib/llm-router.test.ts (32)
+stderr | tests/unit/lib/llm-router.test.ts > UnifiedLLM.chat > weekly 路由到 minimax provider (v1.1.1 改)
+AggregateError:
+    at internalConnectMultiple (node:net:1142:49)
+    at afterConnectMultiple (node:net:1723:7) {
+  code: 'ECONNREFUSED',
+  [errors]: [
+    Error: connect ECONNREFUSED ::1:3000
+        at createConnectionError (node:net:1686:14)
+        at afterConnectMultiple (node:net:1716:16) {
+      errno: -4078,
+      code: 'ECONNREFUSED',
+      syscall: 'connect',
+      address: '::1',
+      port: 3000
+    },
+    Error: connect ECONNREFUSED 127.0.0.1:3000
+        at createConnectionError (node:net:1686:14)
+        at afterConnectMultiple (node:net:1716:16) {
+      errno: -4078,
+      code: 'ECONNREFUSED',
+      syscall: 'connect',
+      address: '127.0.0.1',
+      port: 3000
+    }
+  ]
+}
+
+-ranking-llm.test.ts (17)
+ ❯ tests/unit/lib/llm-router.test.ts (32)
+stderr | tests/unit/lib/llm-router.test.ts > UnifiedLLM.chat > code 路由到 minimax provider
+AggregateError:
+    at internalConnectMultiple (node:net:1142:49)
+    at afterConnectMultiple (node:net:1723:7) {
+  code: 'ECONNREFUSED',
+  [errors]: [
+    Error: connect ECONNREFUSED ::1:3000
+        at createConnectionError (node:net:1686:14)
+        at afterConnectMultiple (node:net:1716:16) {
+      errno: -4078,
+      code: 'ECONNREFUSED',
+      syscall: 'connect',
+      address: '::1',
+      port: 3000
+    },
+    Error: connect ECONNREFUSED 127.0.0.1:3000
+        at createConnectionError (node:net:1686:14)
+        at afterConnectMultiple (node:net:1716:16) {
+      errno: -4078,
+      code: 'ECONNREFUSED',
+      syscall: 'connect',
+      address: '127.0.0.1',
+      port: 3000
+    }
+  ]
+}
+
+stderr | tests/unit/lib/llm-router.test.ts > UnifiedLLM.chat > code 路由到 minimax provider
+AggregateError:
+    at internalConnectMultiple (node:net:1142:49)
+    at afterConnectMultiple (node:net:1723:7) {
+  code: 'ECONNREFUSED',
+  [errors]: [
+    Error: connect ECONNREFUSED ::1:3000
+        at createConnectionError (node:net:1686:14)
+        at afterConnectMultiple (node:net:1716:16) {
+      errno: -4078,
+      code: 'ECONNREFUSED',
+      syscall: 'connect',
+      address: '::1',
+      port: 3000
+    },
+    Error: connect ECONNREFUSED 127.0.0.1:3000
+        at createConnectionError (node:net:1686:14)
+        at afterConnectMultiple (node:net:1716:16) {
+      errno: -4078,
+      code: 'ECONNREFUSED',
+      syscall: 'connect',
+      address: '127.0.0.1',
+      port: 3000
+    }
+  ]
+}
+
+-ranking-llm.test.ts (17)
+ ❯ tests/unit/lib/llm-router.test.ts (32)
+stderr | tests/unit/lib/llm-router.test.ts > UnifiedLLM.chat > v1.1.1 改: req.timeoutMs 从 UnifiedLLM.chat 透传到 provider.chat (周报大 prompt 走 90s)
+AggregateError:
+    at internalConnectMultiple (node:net:1142:49)
+    at afterConnectMultiple (node:net:1723:7) {
+  code: 'ECONNREFUSED',
+  [errors]: [
+    Error: connect ECONNREFUSED ::1:3000
+        at createConnectionError (node:net:1686:14)
+        at afterConnectMultiple (node:net:1716:16) {
+      errno: -4078,
+      code: 'ECONNREFUSED',
+      syscall: 'connect',
+      address: '::1',
+      port: 3000
+    },
+    Error: connect ECONNREFUSED 127.0.0.1:3000
+        at createConnectionError (node:net:1686:14)
+        at afterConnectMultiple (node:net:1716:16) {
+      errno: -4078,
+      code: 'ECONNREFUSED',
+      syscall: 'connect',
+      address: '127.0.0.1',
+      port: 3000
+    }
+  ]
+}
+
+-ranking-llm.test.ts (17)
+ ❯ tests/unit/lib/llm-router.test.ts (32)
+stderr | tests/unit/lib/llm-router.test.ts > UnifiedLLM.chat > v1.1.1 改: req.timeoutMs 从 UnifiedLLM.chat 透传到 provider.chat (周报大 prompt 走 90s)
+AggregateError:
+    at internalConnectMultiple (node:net:1142:49)
+    at afterConnectMultiple (node:net:1723:7) {
+  code: 'ECONNREFUSED',
+  [errors]: [
+    Error: connect ECONNREFUSED ::1:3000
+        at createConnectionError (node:net:1686:14)
+        at afterConnectMultiple (node:net:1716:16) {
+      errno: -4078,
+      code: 'ECONNREFUSED',
+      syscall: 'connect',
+      address: '::1',
+      port: 3000
+    },
+    Error: connect ECONNREFUSED 127.0.0.1:3000
+        at createConnectionError (node:net:1686:14)
+        at afterConnectMultiple (node:net:1716:16) {
+      errno: -4078,
+      code: 'ECONNREFUSED',
+      syscall: 'connect',
+      address: '127.0.0.1',
+      port: 3000
+    }
+  ]
+}
+
+-ranking-llm.test.ts (17)
+ ❯ tests/unit/lib/llm-router.test.ts (32)
+stderr | tests/unit/lib/llm-router.test.ts > UnifiedLLM.search > 强制走 minimax provider
+AggregateError:
+    at internalConnectMultiple (node:net:1142:49)
+    at afterConnectMultiple (node:net:1723:7) {
+  code: 'ECONNREFUSED',
+  [errors]: [
+    Error: connect ECONNREFUSED ::1:3000
+        at createConnectionError (node:net:1686:14)
+        at afterConnectMultiple (node:net:1716:16) {
+      errno: -4078,
+      code: 'ECONNREFUSED',
+      syscall: 'connect',
+      address: '::1',
+      port: 3000
+    },
+    Error: connect ECONNREFUSED 127.0.0.1:3000
+        at createConnectionError (node:net:1686:14)
+        at afterConnectMultiple (node:net:1716:16) {
+      errno: -4078,
+      code: 'ECONNREFUSED',
+      syscall: 'connect',
+      address: '127.0.0.1',
+      port: 3000
+    }
+  ]
+}
+
+-ranking-llm.test.ts (17)
+ ❯ tests/unit/lib/llm-router.test.ts (32)
+stderr | tests/unit/lib/llm-router.test.ts > UnifiedLLM.search > 强制走 minimax provider
+AggregateError:
+    at internalConnectMultiple (node:net:1142:49)
+    at afterConnectMultiple (node:net:1723:7) {
+  code: 'ECONNREFUSED',
+  [errors]: [
+    Error: connect ECONNREFUSED ::1:3000
+        at createConnectionError (node:net:1686:14)
+        at afterConnectMultiple (node:net:1716:16) {
+      errno: -4078,
+      code: 'ECONNREFUSED',
+      syscall: 'connect',
+      address: '::1',
+      port: 3000
+    },
+    Error: connect ECONNREFUSED 127.0.0.1:3000
+        at createConnectionError (node:net:1686:14)
+        at afterConnectMultiple (node:net:1716:16) {
+      errno: -4078,
+      code: 'ECONNREFUSED',
+      syscall: 'connect',
+      address: '127.0.0.1',
+      port: 3000
+    }
+  ]
+}
+[2026-07-21T03:04:16.524Z] [WARN] [M1a] Ark web search call failed (searchWithArk) {"error":"network error: Failed to execute \"fetch()\" on \"Window\" with URL \"http://localhost:3000/api/ark/search/search_api/web_search\": "}
+
+-ranking-llm.test.ts (17)
+ ❯ tests/unit/lib/llm-router.test.ts (32)
+stderr | tests/unit/lib/llm-router.test.ts > UnifiedLLM.search > provider 不支持 search() 时抛错
+AggregateError:
+    at internalConnectMultiple (node:net:1142:49)
+    at afterConnectMultiple (node:net:1723:7) {
+  code: 'ECONNREFUSED',
+  [errors]: [
+    Error: connect ECONNREFUSED ::1:3000
+        at createConnectionError (node:net:1686:14)
+        at afterConnectMultiple (node:net:1716:16) {
+      errno: -4078,
+      code: 'ECONNREFUSED',
+      syscall: 'connect',
+      address: '::1',
+      port: 3000
+    },
+    Error: connect ECONNREFUSED 127.0.0.1:3000
+        at createConnectionError (node:net:1686:14)
+        at afterConnectMultiple (node:net:1716:16) {
+      errno: -4078,
+      code: 'ECONNREFUSED',
+      syscall: 'connect',
+      address: '127.0.0.1',
+      port: 3000
+    }
+  ]
+}
+
+arser-weekly.test.ts (19)
+ ❯ tests/unit/lib/llm-router.test.ts (32)
+stderr | tests/unit/lib/llm-router.test.ts > UnifiedLLM.search > provider 不支持 search() 时抛错
+AggregateError:
+    at internalConnectMultiple (node:net:1142:49)
+    at afterConnectMultiple (node:net:1723:7) {
+  code: 'ECONNREFUSED',
+  [errors]: [
+    Error: connect ECONNREFUSED ::1:3000
+        at createConnectionError (node:net:1686:14)
+        at afterConnectMultiple (node:net:1716:16) {
+      errno: -4078,
+      code: 'ECONNREFUSED',
+      syscall: 'connect',
+      address: '::1',
+      port: 3000
+    },
+    Error: connect ECONNREFUSED 127.0.0.1:3000
+        at createConnectionError (node:net:1686:14)
+        at afterConnectMultiple (node:net:1716:16) {
+      errno: -4078,
+      code: 'ECONNREFUSED',
+      syscall: 'connect',
+      address: '127.0.0.1',
+      port: 3000
+    }
+  ]
+}
+[2026-07-21T03:04:16.533Z] [WARN] [M1a] Ark web search call failed (searchWithArk) {"error":"network error: Failed to execute \"fetch()\" on \"Window\" with URL \"http://localhost:3000/api/ark/search/search_api/web_search\": "}
+
+arser-weekly.test.ts (19)
+ ❯ tests/unit/lib/llm-router.test.ts (32)
+stderr | tests/unit/lib/llm-router.test.ts > UnifiedLLM.getUsageStats > search() 累加 minimax 计数
+AggregateError:
+    at internalConnectMultiple (node:net:1142:49)
+    at afterConnectMultiple (node:net:1723:7) {
+  code: 'ECONNREFUSED',
+  [errors]: [
+    Error: connect ECONNREFUSED ::1:3000
+        at createConnectionError (node:net:1686:14)
+        at afterConnectMultiple (node:net:1716:16) {
+      errno: -4078,
+      code: 'ECONNREFUSED',
+      syscall: 'connect',
+      address: '::1',
+      port: 3000
+    },
+    Error: connect ECONNREFUSED 127.0.0.1:3000
+        at createConnectionError (node:net:1686:14)
+        at afterConnectMultiple (node:net:1716:16) {
+      errno: -4078,
+      code: 'ECONNREFUSED',
+      syscall: 'connect',
+      address: '127.0.0.1',
+      port: 3000
+    }
+  ]
+}
+
+stderr | tests/unit/lib/parser-weekly.test.ts > M3b parser-weekly > generateWeeklyInsight 主体 > case 1: 空输入 → generateWeekly 被调 1 次 (带空 items) → 返 WeeklyInsight, itemCount=0
+[2026-07-21T03:04:16.701Z] [WARN] [M3b] [tr-1784603056699-pusli6] too few items for weekly (generateWeeklyInsight) {"count":0,"min":3,"weekStart":"2026-07-13","weekEnd":"2026-07-19","usedFallback":false}
+
+arser-weekly.test.ts (19)
+ ❯ tests/unit/lib/llm-router.test.ts (32)
+stderr | tests/unit/lib/llm-router.test.ts > UnifiedLLM.getUsageStats > search() 累加 minimax 计数
+AggregateError:
+    at internalConnectMultiple (node:net:1142:49)
+    at afterConnectMultiple (node:net:1723:7) {
+  code: 'ECONNREFUSED',
+  [errors]: [
+    Error: connect ECONNREFUSED ::1:3000
+        at createConnectionError (node:net:1686:14)
+        at afterConnectMultiple (node:net:1716:16) {
+      errno: -4078,
+      code: 'ECONNREFUSED',
+      syscall: 'connect',
+      address: '::1',
+      port: 3000
+    },
+    Error: connect ECONNREFUSED 127.0.0.1:3000
+        at createConnectionError (node:net:1686:14)
+        at afterConnectMultiple (node:net:1716:16) {
+      errno: -4078,
+      code: 'ECONNREFUSED',
+      syscall: 'connect',
+      address: '127.0.0.1',
+      port: 3000
+    }
+  ]
+}
+[2026-07-21T03:04:16.540Z] [WARN] [M1a] Ark web search call failed (searchWithArk) {"error":"network error: Failed to execute \"fetch()\" on \"Window\" with URL \"http://localhost:3000/api/ark/search/search_api/web_search\": "}
+AggregateError:
+    at internalConnectMultiple (node:net:1142:49)
+    at afterConnectMultiple (node:net:1723:7) {
+  code: 'ECONNREFUSED',
+  [errors]: [
+    Error: connect ECONNREFUSED ::1:3000
+        at createConnectionError (node:net:1686:14)
+        at afterConnectMultiple (node:net:1716:16) {
+      errno: -4078,
+      code: 'ECONNREFUSED',
+      syscall: 'connect',
+      address: '::1',
+      port: 3000
+    },
+    Error: connect ECONNREFUSED 127.0.0.1:3000
+        at createConnectionError (node:net:1686:14)
+        at afterConnectMultiple (node:net:1716:16) {
+      errno: -4078,
+      code: 'ECONNREFUSED',
+      syscall: 'connect',
+      address: '127.0.0.1',
+      port: 3000
+    }
+  ]
+}
+
+ight + cache (2)
+     · weeklyCacheKey helper (1)
+     · cache helper (M4 接入后调真 IndexedDB) (2)
+     · 本周 → 上周 fallback (v1.1.1) (3)
+ ❯ tests/unit/lib/llm-router.test.ts (32)
+stderr | tests/unit/lib/llm-router.test.ts > UnifiedLLM.getUsageStats > search() 累加 minimax 计数
+AggregateError:
+    at internalConnectMultiple (node:net:1142:49)
+    at afterConnectMultiple (node:net:1723:7) {
+  code: 'ECONNREFUSED',
+  [errors]: [
+    Error: connect ECONNREFUSED ::1:3000
+        at createConnectionError (node:net:1686:14)
+        at afterConnectMultiple (node:net:1716:16) {
+      errno: -4078,
+      code: 'ECONNREFUSED',
+      syscall: 'connect',
+      address: '::1',
+      port: 3000
+    },
+    Error: connect ECONNREFUSED 127.0.0.1:3000
+        at createConnectionError (node:net:1686:14)
+        at afterConnectMultiple (node:net:1716:16) {
+      errno: -4078,
+      code: 'ECONNREFUSED',
+      syscall: 'connect',
+      address: '127.0.0.1',
+      port: 3000
+    }
+  ]
+}
+[2026-07-21T03:04:16.542Z] [WARN] [M1a] Ark web search call failed (searchWithArk) {"error":"network error: Failed to execute \"fetch()\" on \"Window\" with URL \"http://localhost:3000/api/ark/search/search_api/web_search\": "}
+
+stderr | tests/unit/lib/parser-weekly.test.ts > M3b parser-weekly > generateWeeklyInsight 主体 > case 1b: 输入 1/2 条 (< WEEKLY_MIN_ITEMS=3) → M3b warn 但仍调 generateWeekly (M1d 守 0 条, M3b 守阈值)
+[2026-07-21T03:04:16.715Z] [WARN] [M3b] [tr-1784603056715-q80sdy] too few items for weekly (generateWeeklyInsight) {"count":1,"min":3,"weekStart":"2026-07-13","weekEnd":"2026-07-19","usedFallback":false}
+
+ight + cache (2)
+     · weeklyCacheKey helper (1)
+     · cache helper (M4 接入后调真 IndexedDB) (2)
+     · 本周 → 上周 fallback (v1.1.1) (3)
+ ❯ tests/unit/lib/llm-router.test.ts (32)
+stderr | tests/unit/lib/llm-router.test.ts > Logger 输出 (回归 smoke) > chat 触发 info 日志 (含 task + provider + reasoning), 日志入 localStorage
+AggregateError:
+    at internalConnectMultiple (node:net:1142:49)
+    at afterConnectMultiple (node:net:1723:7) {
+  code: 'ECONNREFUSED',
+  [errors]: [
+    Error: connect ECONNREFUSED ::1:3000
+        at createConnectionError (node:net:1686:14)
+        at afterConnectMultiple (node:net:1716:16) {
+      errno: -4078,
+      code: 'ECONNREFUSED',
+      syscall: 'connect',
+      address: '::1',
+      port: 3000
+    },
+    Error: connect ECONNREFUSED 127.0.0.1:3000
+        at createConnectionError (node:net:1686:14)
+        at afterConnectMultiple (node:net:1716:16) {
+      errno: -4078,
+      code: 'ECONNREFUSED',
+      syscall: 'connect',
+      address: '127.0.0.1',
+      port: 3000
+    }
+  ]
+}
+
+stderr | tests/unit/lib/parser-weekly.test.ts > M3b parser-weekly > generateWeeklyInsight 主体 > case 1b: 输入 1/2 条 (< WEEKLY_MIN_ITEMS=3) → M3b warn 但仍调 generateWeekly (M1d 守 0 条, M3b 守阈值)
+[2026-07-21T03:04:16.717Z] [WARN] [M3b] [tr-1784603056717-yxfx4h] too few items for weekly (generateWeeklyInsight) {"count":2,"min":3,"weekStart":"2026-07-13","weekEnd":"2026-07-19","usedFallback":false}
+
+ight + cache (2)
+     · weeklyCacheKey helper (1)
+     · cache helper (M4 接入后调真 IndexedDB) (2)
+     · 本周 → 上周 fallback (v1.1.1) (3)
+ ❯ tests/unit/lib/llm-router.test.ts (32)
+stderr | tests/unit/lib/llm-router.test.ts > Logger 输出 (回归 smoke) > chat 触发 info 日志 (含 task + provider + reasoning), 日志入 localStorage
+AggregateError:
+    at internalConnectMultiple (node:net:1142:49)
+    at afterConnectMultiple (node:net:1723:7) {
+  code: 'ECONNREFUSED',
+  [errors]: [
+    Error: connect ECONNREFUSED ::1:3000
+        at createConnectionError (node:net:1686:14)
+        at afterConnectMultiple (node:net:1716:16) {
+      errno: -4078,
+      code: 'ECONNREFUSED',
+      syscall: 'connect',
+      address: '::1',
+      port: 3000
+    },
+    Error: connect ECONNREFUSED 127.0.0.1:3000
+        at createConnectionError (node:net:1686:14)
+        at afterConnectMultiple (node:net:1716:16) {
+      errno: -4078,
+      code: 'ECONNREFUSED',
+      syscall: 'connect',
+      address: '127.0.0.1',
+      port: 3000
+    }
+  ]
+}
+
+stderr | tests/unit/lib/parser-weekly.test.ts > M3b parser-weekly > generateWeeklyInsight 主体 > case 4: user_score_override 优先 → override=9 进 Top 5
+[2026-07-21T03:04:16.722Z] [WARN] [M3b] [tr-1784603056722-yvtyke] too few items for weekly (generateWeeklyInsight) {"count":2,"min":3,"weekStart":"2026-07-13","weekEnd":"2026-07-19","usedFallback":false}
+
+ight + cache (2)
+     · weeklyCacheKey helper (1)
+     · cache helper (M4 接入后调真 IndexedDB) (2)
+     · 本周 → 上周 fallback (v1.1.1) (3)
+ ❯ tests/unit/lib/llm-router.test.ts (32)
+stderr | tests/unit/lib/llm-router.test.ts > Logger 输出 (回归 smoke) > search 触发 info 日志 (含 query + provider), 日 志入 localStorage
+AggregateError:
+    at internalConnectMultiple (node:net:1142:49)
+    at afterConnectMultiple (node:net:1723:7) {
+  code: 'ECONNREFUSED',
+  [errors]: [
+    Error: connect ECONNREFUSED ::1:3000
+        at createConnectionError (node:net:1686:14)
+        at afterConnectMultiple (node:net:1716:16) {
+      errno: -4078,
+      code: 'ECONNREFUSED',
+      syscall: 'connect',
+      address: '::1',
+      port: 3000
+    },
+    Error: connect ECONNREFUSED 127.0.0.1:3000
+        at createConnectionError (node:net:1686:14)
+        at afterConnectMultiple (node:net:1716:16) {
+      errno: -4078,
+      code: 'ECONNREFUSED',
+      syscall: 'connect',
+      address: '127.0.0.1',
+      port: 3000
+    }
+  ]
+}
+
+stderr | tests/unit/lib/parser-weekly.test.ts > M3b parser-weekly > generateWeeklyInsight 主体 > case 6: week 范围默认  → 不传 options → startDate/endDate 是有效 ISO date
+[2026-07-21T03:04:16.724Z] [WARN] [M3b] [tr-1784603056724-452s6y] too few items for weekly (generateWeeklyInsight) {"count":1,"min":3,"weekStart":"2026-07-13","weekEnd":"2026-07-19","usedFallback":false}
+
+ight + cache (2)
+     · weeklyCacheKey helper (1)
+     · cache helper (M4 接入后调真 IndexedDB) (2)
+     · 本周 → 上周 fallback (v1.1.1) (3)
+ ❯ tests/unit/lib/llm-router.test.ts (32)
+stderr | tests/unit/lib/parser-weekly.test.ts > M3b parser-weekly > generateWeeklyInsight 主体 > case 7: week 范围自定义 → 传 weekStart/weekEnd → generateWeekly 收到自定义的 (覆盖默认)
+[2026-07-21T03:04:16.725Z] [WARN] [M3b] [tr-1784603056725-caccn1] too few items for weekly (generateWeeklyInsight) {"count":1,"min":3,"weekStart":"2026-07-06","weekEnd":"2026-07-12","usedFallback":false}
+
+ight + cache (2)
+     · weeklyCacheKey helper (1)
+     · cache helper (M4 接入后调真 IndexedDB) (2)
+     · 本周 → 上周 fallback (v1.1.1) (3)
+ ❯ tests/unit/lib/llm-router.test.ts (32)
+stderr | tests/unit/lib/llm-router.test.ts > Logger 输出 (回归 smoke) > search 触发 info 日志 (含 query + provider), 日 志入 localStorage
+AggregateError:
+    at internalConnectMultiple (node:net:1142:49)
+    at afterConnectMultiple (node:net:1723:7) {
+  code: 'ECONNREFUSED',
+  [errors]: [
+    Error: connect ECONNREFUSED ::1:3000
+        at createConnectionError (node:net:1686:14)
+        at afterConnectMultiple (node:net:1716:16) {
+      errno: -4078,
+      code: 'ECONNREFUSED',
+      syscall: 'connect',
+      address: '::1',
+      port: 3000
+    },
+    Error: connect ECONNREFUSED 127.0.0.1:3000
+        at createConnectionError (node:net:1686:14)
+        at afterConnectMultiple (node:net:1716:16) {
+      errno: -4078,
+      code: 'ECONNREFUSED',
+      syscall: 'connect',
+      address: '127.0.0.1',
+      port: 3000
+    }
+  ]
+}
+[2026-07-21T03:04:16.548Z] [WARN] [M1a] Ark web search call failed (searchWithArk) {"error":"network error: Failed to execute \"fetch()\" on \"Window\" with URL \"http://localhost:3000/api/ark/search/search_api/web_search\": "}
+
+stderr | tests/unit/lib/parser-weekly.test.ts > M3b parser-weekly > generateWeeklyInsight 主体 > case 8: traceId 透传 → 传 traceId → WeeklyInsight.traceId 一致
+[2026-07-21T03:04:16.726Z] [WARN] [M3b] [tr-test-123] too few items for weekly (generateWeeklyInsight) {"count":1,"min":3,"weekStart":"2026-07-13","weekEnd":"2026-07-19","usedFallback":false}
+
+ight + cache (2)
+     · weeklyCacheKey helper (1)
+     · cache helper (M4 接入后调真 IndexedDB) (2)
+     · 本周 → 上周 fallback (v1.1.1) (3)
+ ❯ tests/unit/lib/llm-router.test.ts (32)
+stderr | tests/unit/lib/llm-router.test.ts
+AggregateError:
+    at internalConnectMultiple (node:net:1142:49)
+    at afterConnectMultiple (node:net:1723:7) {
+  code: 'ECONNREFUSED',
+  [errors]: [
+    Error: connect ECONNREFUSED ::1:3000
+        at createConnectionError (node:net:1686:14)
+        at afterConnectMultiple (node:net:1716:16) {
+      errno: -4078,
+      code: 'ECONNREFUSED',
+      syscall: 'connect',
+      address: '::1',
+      port: 3000
+    },
+    Error: connect ECONNREFUSED 127.0.0.1:3000
+        at createConnectionError (node:net:1686:14)
+        at afterConnectMultiple (node:net:1716:16) {
+      errno: -4078,
+      code: 'ECONNREFUSED',
+      syscall: 'connect',
+      address: '127.0.0.1',
+      port: 3000
+    }
+  ]
+}
+
+stderr | tests/unit/lib/parser-weekly.test.ts > M3b parser-weekly > generateWeeklyInsight 主体 > case 9: generateWeekly 抛错 → 主函数抛 (不静默, 周报失败用户必须知道)
+[2026-07-21T03:04:16.727Z] [WARN] [M3b] [tr-1784603056727-q2qbs8] too few items for weekly (generateWeeklyInsight) {"count":1,"min":3,"weekStart":"2026-07-13","weekEnd":"2026-07-19","usedFallback":false}
+
+ight + cache (2)
+     · weeklyCacheKey helper (1)
+     · cache helper (M4 接入后调真 IndexedDB) (2)
+     · 本周 → 上周 fallback (v1.1.1) (3)
+ ❯ tests/unit/lib/llm-router.test.ts (32)
+stderr | tests/unit/lib/parser-weekly.test.ts > M3b parser-weekly > generateWeeklyInsight 主体 > case 10: mock LLM 内容 → generateWeekly 返 "## 模拟周报" → WeeklyInsight.markdown 一致
+[2026-07-21T03:04:16.729Z] [WARN] [M3b] [tr-1784603056729-sze6ub] too few items for weekly (generateWeeklyInsight) {"count":1,"min":3,"weekStart":"2026-07-13","weekEnd":"2026-07-19","usedFallback":false}
+
+ ✓ score → ark:glm-5.2 (v1.5 升级)
+     × weekly → minimax:MiniMax-M3 (v1.1.1 改: ArkCli 浏览器不可用, 走 Minimax + search 联网补 context)
+     × code → minimax:MiniMax-M3 (v1.5 升级)
+     × search → minimax:MiniMax-M3 (v1.5 升级)
+stderr | tests/unit/lib/parser-weekly.test.ts > M3b parser-weekly > getOrGenerateWeeklyInsight + cache > case 11: cache miss → cacheHooks.get 返 null → 走 generate + 内部写缓存 → 返新 WeeklyInsight
+[2026-07-21T03:04:16.732Z] [WARN] [M3b] [tr-1784603056732-ytl788] too few items for weekly (generateWeeklyInsight) {"count":1,"min":3,"weekStart":"2026-01-01","weekEnd":"2026-01-07","usedFallback":false}
+
+stderr | tests/unit/lib/parser-weekly.test.ts > M3b parser-weekly > 本周 → 上周 fallback (v1.1.1) > case 16: 本周 + 上 周 都 <3 → 用本周 (weekStart=本周一, weekEnd=今天, warn log)
+[2026-07-21T03:04:16.754Z] [WARN] [M3b] weekly: both weeks insufficient, using current week (pickWeekRangeWithFallback) {"currentCount":0,"lastCount":0,"currentRange":{"weekStart":"2026-07-20","weekEnd":"2026-07-21"},"lastRange":{"weekStart":"2026-07-13","weekEnd":"2026-07-19"},"minRequired":3}
+[2026-07-21T03:04:16.754Z] [WARN] [M3b] [tr-1784603056753-4rnh11] too few items for weekly (generateWeeklyInsight) {"count":0,"min":3,"weekStart":"2026-07-20","weekEnd":"2026-07-21","usedFallback":false}
+
+(v1.1.1 改: ArkCli 浏览器不可用, 走 Minimax + search 联网补 context)
+     × code → minimax:MiniMax-M3 (v1.5 升级)
+     × search → minimax:MiniMax-M3 (v1.5 升级)
+ search 联网补 context)
+     × code → minimax:MiniMax-M3 (v1.5 升级)
+     × search → minimax:MiniMax-M3 (v1.5 升级)
+stderr | tests/unit/lib/llm-client.test.ts > classifyIntel > SERVER 重试到 maxRetries=2 后抛错 (3 次调用)
+[2026-07-21T03:04:17.477Z] [WARN] [M1d] [tr-1784603056471-5vtvym] retry 2/2 (chatWithRetry) {"task":"summary","code":"SERVER","waitSec":2}
+
+ search 联网补 context)
+     × code → minimax:MiniMax-M3 (v1.5 升级)
+     × search → minimax:MiniMax-M3 (v1.5 升级)
+stderr | tests/unit/lib/llm-minimax/client.test.ts > llm-minimax/client 集成 > 基础 chat > 401 + body 子码=token_expired → 自动 refresh + 重试成功
+[2026-07-21T03:04:17.542Z] [WARN] [M1b] [tr-1784603057542-ba09nk] Minimax HTTP error (doChat) {"status":401,"hasBody":true}
+[2026-07-21T03:04:17.543Z] [WARN] [M1b] [tr-1784603057542-ba09nk] Minimax token expired, force refresh + retry (chat)
+
+  × code → minimax:MiniMax-M3 (v1.5 升级)
+     × search → minimax:MiniMax-M3 (v1.5 升级)
+     ✓ fallback → ark:auto
+stderr | tests/unit/lib/llm-minimax/client.test.ts > llm-minimax/client 集成 > 基础 chat > 401 + body code=invalid_api_key → AUTH (无 refresh 重试)
+[2026-07-21T03:04:17.545Z] [WARN] [M1b] [tr-1784603057544-jnodih] Minimax HTTP error (doChat) {"status":401,"hasBody":true}
+
+stderr | tests/unit/lib/llm-minimax/client.test.ts > llm-minimax/client 集成 > 基础 chat > 429 → RATE_LIMIT + retryAfter
+[2026-07-21T03:04:17.546Z] [WARN] [M1b] [tr-1784603057546-x4w2iq] Minimax HTTP error (doChat) {"status":429,"hasBody":true}
+
+stderr | tests/unit/lib/llm-minimax/client.test.ts > llm-minimax/client 集成 > 基础 chat > 500 → SERVER
+[2026-07-21T03:04:17.547Z] [WARN] [M1b] [tr-1784603057547-hge45s] Minimax HTTP error (doChat) {"status":500,"hasBody":true}
+
+  × code → minimax:MiniMax-M3 (v1.5 升级)
+     × search → minimax:MiniMax-M3 (v1.5 升级)
+     ✓ fallback → ark:auto
+provider 透传 (关键路径不包裹)
+     ✓ traceId 在链路内透传 (withTrace 调用了 provider)
+     × v1.1.1 改: req.timeoutMs 从 UnifiedLLM.chat 透传到 provider.chat (周报大 prompt 走 90s)
+provider 透传 (关键路径不包裹)
+     ✓ traceId 在链路内透传 (withTrace 调用了 provider)
+     × v1.1.1 改: req.timeoutMs 从 UnifiedLLM.chat 透传到 provider.chat (周报大 prompt 走 90s)
+provider 透传 (关键路径不包裹)
+     ✓ traceId 在链路内透传 (withTrace 调用了 provider)
+     × v1.1.1 改: req.timeoutMs 从 UnifiedLLM.chat 透传到 provider.chat (周报大 prompt 走 90s)
+stderr | tests/unit/lib/llm-minimax/client.test.ts > llm-minimax/client 集成 > 基础 chat > 超时 → NETWORK 含 ms
+[2026-07-21T03:04:17.614Z] [WARN] [M1b] [tr-1784603057549-col3d8] Minimax request aborted (timeout) (doChat) {"timeoutMs":50}
+
+provider 透传 (关键路径不包裹)
+     ✓ traceId 在链路内透传 (withTrace 调用了 provider)
+     × v1.1.1 改: req.timeoutMs 从 UnifiedLLM.chat 透传到 provider.chat (周报大 prompt 走 90s)
+stderr | tests/unit/lib/llm-minimax/client.test.ts > llm-minimax/client 集成 > search > search 返回非 JSON → []
+[2026-07-21T03:04:17.620Z] [WARN] [M1b] search response not JSON (parseSearchContent)
+[2026-07-21T03:04:17.620Z] [WARN] [M1b] search returned 0 results (searchWithMinimax) {"query":"q"}
+
+stderr | tests/unit/lib/llm-minimax/client.test.ts > llm-minimax/client 集成 > 日志落地 > 401 → log warn M1b
+[2026-07-21T03:04:17.622Z] [WARN] [M1b] [tr-1784603057621-5naiad] Minimax HTTP error (doChat) {"status":401,"hasBody":true}
+
+  × code → minimax:MiniMax-M3 (v1.5 升级)
+     × search → minimax:MiniMax-M3 (v1.5 升级)
+     ✓ fallback → ark:auto
+升级)
+     × search → minimax:MiniMax-M3 (v1.5 升级)
+     ✓ fallback → ark:auto
+     ✓ forceProvider + forceModel 覆盖
+
+     ✓ fallback → ark:auto
+     ✓ forceProvider + forceModel 覆盖
+     ✓ forceProvider only → 仍走 ROUTE_TABLE 的 model
+stderr | tests/unit/lib/sources-llm-search.test.ts > searchByTemplate > traceId 不传时新建, 传了透传
+[2026-07-21T03:04:18.312Z] [ERROR] [M2b] searchByTemplate failed (searchByTemplate) {"error":"No more mock search script","stack":"Error: No more mock search script\n    at Proxy.<anonymous> (G:\\ai-hub-project\\ai-hub\\tests\\unit\\lib\\sources-llm-search.test.ts:15:23)\n    at Proxy.mockCall (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/spy/dist/index.js:61:17)\n    at Proxy.spy (file:///G:/ai-hub-project/ai-hub/node_modules/tinyspy/dist/index.js:45:80)\n    at G:\\ai-hub-project\\ai-hub\\src\\lib\\sources-llm-search.ts:125:29\n    at Module.safeCall (G:\\ai-hub-project\\ai-hub\\src\\lib\\debug-error-boundary.ts:26:18)\n    at G:\\ai-hub-project\\ai-hub\\src\\lib\\sources-llm-search.ts:124:12\n    at Module.withTrace (G:\\ai-hub-project\\ai-hub\\src\\lib\\debug-trace.ts:40:18)\n    at Module.searchByTemplate (G:\\ai-hub-project\\ai-hub\\src\\lib\\sources-llm-search.ts:116:10)\n    at G:\\ai-hub-project\\ai-hub\\tests\\unit\\lib\\sources-llm-search.test.ts:95:11\n    at file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:533:5"}
+
+stderr | tests/unit/lib/sources-llm-search.test.ts > searchByTemplate > searchIntel 抛错 → safeCall 兜底返回 [] (不抛)
+[2026-07-21T03:04:18.316Z] [ERROR] [M2b] searchByTemplate failed (searchByTemplate) {"error":"token expired","stack":"Error: token expired\n    at G:\\ai-hub-project\\ai-hub\\tests\\unit\\lib\\sources-llm-search.test.ts:100:25\n    at file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:146:14\n    at file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:533:11\n    at runWithTimeout (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:39:7)\n    at runTest (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:1056:17)\n    at runSuite (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:1205:15)\n    at runSuite (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:1205:15)\n    at runFiles (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:1262:5)\n    at startTests (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:1271:3)\n    at file:///G:/ai-hub-project/ai-hub/node_modules/vitest/dist/chunks/runBaseTests.3qpJUEJM.js:126:11"}
+
+stderr | tests/unit/lib/sources-llm-search.test.ts > searchByTemplate > searchIntel 抛 TOKEN_EXPIRED 也降级 (上线提示由 M1d 内部 warn 解决)
+[2026-07-21T03:04:18.318Z] [ERROR] [M2b] searchByTemplate failed (searchByTemplate) {"error":"Minimax token expired","stack":"Error: Minimax token expired\n    at G:\\ai-hub-project\\ai-hub\\tests\\unit\\lib\\sources-llm-search.test.ts:106:17\n    at file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:146:14\n    at file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:533:11\n    at runWithTimeout (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:39:7)\n    at runTest (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:1056:17)\n    at runSuite (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:1205:15)\n    at runSuite (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:1205:15)\n    at runFiles (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:1262:5)\n    at startTests (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:1271:3)\n    at file:///G:/ai-hub-project/ai-hub/node_modules/vitest/dist/chunks/runBaseTests.3qpJUEJM.js:126:11"}
+
+
+     ✓ fallback → ark:auto
+     ✓ forceProvider + forceModel 覆盖
+     ✓ forceProvider only → 仍走 ROUTE_TABLE 的 model
+stderr | tests/unit/lib/sources-llm-search.test.ts > weekly quota > M2b Source.fetch 用完配额直接返 [], 不调 searchIntel
+[2026-07-21T03:04:18.346Z] [WARN] [M2b] weekly quota exceeded, skip (fetch)
+
+model=ROUTE_TABLE.model
+     ✓ score 路由到 ark provider
+     × weekly 路由到 minimax provider (v1.1.1 改)
+     × code 路由到 minimax provider
+stderr | tests/unit/lib/sources-llm-search.test.ts > llmSearchSource > search 抛错 → safeCall 兜底, 不抛
+[2026-07-21T03:04:18.360Z] [ERROR] [M2b] searchByTemplate failed (searchByTemplate) {"error":"net error","stack":"Error: net error\n    at G:\\ai-hub-project\\ai-hub\\tests\\unit\\lib\\sources-llm-search.test.ts:196:25\n    at file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:146:14\n    at file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:533:11\n    at runWithTimeout (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:39:7)\n    at runTest (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:1056:17)\n    at runSuite (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:1205:15)\n    at runSuite (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:1205:15)\n    at runFiles (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:1262:5)\n    at startTests (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:1271:3)\n    at file:///G:/ai-hub-project/ai-hub/node_modules/vitest/dist/chunks/runBaseTests.3qpJUEJM.js:126:11"}
+[2026-07-21T03:04:18.360Z] [ERROR] [M2b] searchByTemplate failed (searchByTemplate) {"error":"No more mock search script","stack":"Error: No more mock search script\n    at Proxy.<anonymous> (G:\\ai-hub-project\\ai-hub\\tests\\unit\\lib\\sources-llm-search.test.ts:15:23)\n    at Proxy.mockCall (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/spy/dist/index.js:61:17)\n    at Proxy.spy (file:///G:/ai-hub-project/ai-hub/node_modules/tinyspy/dist/index.js:45:80)\n    at G:\\ai-hub-project\\ai-hub\\src\\lib\\sources-llm-search.ts:125:29\n    at Module.safeCall (G:\\ai-hub-project\\ai-hub\\src\\lib\\debug-error-boundary.ts:26:18)\n    at G:\\ai-hub-project\\ai-hub\\src\\lib\\sources-llm-search.ts:124:12\n    at Module.withTrace (G:\\ai-hub-project\\ai-hub\\src\\lib\\debug-trace.ts:40:18)\n    at searchByTemplate (G:\\ai-hub-project\\ai-hub\\src\\lib\\sources-llm-search.ts:116:10)\n    at Object.fetch (G:\\ai-hub-project\\ai-hub\\src\\lib\\sources-llm-search.ts:183:7)\n    at G:\\ai-hub-project\\ai-hub\\tests\\unit\\lib\\sources-llm-search.test.ts:197:19"}
+
+model=ROUTE_TABLE.model
+     ✓ score 路由到 ark provider
+     × weekly 路由到 minimax provider (v1.1.1 改)
+     × code 路由到 minimax provider
+
+     ✓ fallback → ark:auto
+     ✓ forceProvider + forceModel 覆盖
+     ✓ forceProvider only → 仍走 ROUTE_TABLE 的 model
+forceModel 覆盖
+     ✓ forceProvider only → 仍走 ROUTE_TABLE 的 model
+     × forceModel only → 仍走 ROUTE_TABLE 的 provider
+forceModel 覆盖
+     ✓ forceProvider only → 仍走 ROUTE_TABLE 的 model
+     × forceModel only → 仍走 ROUTE_TABLE 的 provider
+ABLE 的 model
+     × forceModel only → 仍走 ROUTE_TABLE 的 provider
+     ✓ opts 为 undefined 时等价于空 opts
+   ✓ getProvider (2)
+stderr | tests/unit/stores/intel.store.v2.test.ts > v2 intel.store triggerFetchV2 > source 失败不阻塞其他 (4 源成功, 1  源失败)
+[2026-07-21T03:04:19.075Z] [ERROR] [M8-intel] [tr-1784603059074-709qwn] source failed {"source":"tavily","err":"Error: tavily 429"}
+
+ABLE 的 model
+     × forceModel only → 仍走 ROUTE_TABLE 的 provider
+     ✓ opts 为 undefined 时等价于空 opts
+   ✓ getProvider (2)
+stderr | tests/unit/stores/intel.store.v2.test.ts > v2 intel.store triggerFetchV2 > clusterEvents 失败 -> safeCall 兜底 返 [], rankEvents 收到 []
+[2026-07-21T03:04:19.081Z] [ERROR] [M8-intel] triggerFetchV2.clusterEvents failed (triggerFetchV2.clusterEvents) {"error":"Minimax 500","stack":"Error: Minimax 500\n    at G:\\ai-hub-project\\ai-hub\\tests\\unit\\stores\\intel.store.v2.test.ts:183:47\n    at file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:146:14\n    at file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:533:11\n    at runWithTimeout (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:39:7)\n    at runTest (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:1056:17)\n    at processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at runSuite (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:1205:15)\n    at runSuite (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:1205:15)\n    at runFiles (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:1262:5)\n    at startTests (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:1271:3)"}
+
+ABLE 的 model
+     × forceModel only → 仍走 ROUTE_TABLE 的 provider
+     ✓ opts 为 undefined 时等价于空 opts
+   ✓ getProvider (2)
+stderr | tests/unit/stores/intel.store.v2.test.ts > v2 intel.store triggerFetchV2 > rankEvents 失败 -> safeCall 兜底返 [], 不调 setCachedEvents
+[2026-07-21T03:04:19.083Z] [ERROR] [M8-intel] triggerFetchV2.rankEvents failed (triggerFetchV2.rankEvents) {"error":"Minimax event_rank 500","stack":"Error: Minimax event_rank 500\n    at G:\\ai-hub-project\\ai-hub\\tests\\unit\\stores\\intel.store.v2.test.ts:200:44\n    at file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:146:14\n    at file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:533:11\n    at runWithTimeout (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:39:7)\n    at runTest (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:1056:17)\n    at processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at runSuite (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:1205:15)\n    at runSuite (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:1205:15)\n    at runFiles (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:1262:5)\n    at startTests (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:1271:3)"}
+
+stderr | tests/unit/lib/sources-blogs.test.ts > fetchOfficialBlogs (4 源 parallel) > 单源失败不影响其他 (Promise.allSettled)
+[2026-07-21T03:04:19.088Z] [WARN] [M2a-blogs] blog leiphone fetch failed (fetchOfficialBlogs) {"error":"Blog leiphone RSS 500"}
+[2026-07-21T03:04:19.089Z] [WARN] [M2a-blogs] blog oschina fetch failed (fetchOfficialBlogs) {"error":"Blog oschina RSS 500"}
+[2026-07-21T03:04:19.089Z] [WARN] [M2a-blogs] blog deepmind fetch failed (fetchOfficialBlogs) {"error":"Blog deepmind RSS 500"}
+
+ABLE 的 model
+     × forceModel only → 仍走 ROUTE_TABLE 的 provider
+     ✓ opts 为 undefined 时等价于空 opts
+   ✓ getProvider (2)
+stderr | tests/unit/lib/sources-blogs.test.ts > fetchOfficialBlogs (4 源 parallel) > 全部失败 -> 返回 [] (不抛)
+[2026-07-21T03:04:19.090Z] [WARN] [M2a-blogs] blog leiphone fetch failed (fetchOfficialBlogs) {"error":"Blog leiphone RSS 500"}
+[2026-07-21T03:04:19.090Z] [WARN] [M2a-blogs] blog oschina fetch failed (fetchOfficialBlogs) {"error":"Blog oschina RSS 500"}
+[2026-07-21T03:04:19.090Z] [WARN] [M2a-blogs] blog 36kr fetch failed (fetchOfficialBlogs) {"error":"Blog 36kr RSS 500"}
+[2026-07-21T03:04:19.090Z] [WARN] [M2a-blogs] blog deepmind fetch failed (fetchOfficialBlogs) {"error":"Blog deepmind RSS 500"}
+
+ABLE 的 model
+     × forceModel only → 仍走 ROUTE_TABLE 的 provider
+     ✓ opts 为 undefined 时等价于空 opts
+   ✓ getProvider (2)
+eModel only → 仍走 ROUTE_TABLE 的 provider
+     ✓ opts 为 undefined 时等价于空 opts
+   ✓ getProvider (2)
+   ❯ UnifiedLLM.chat (9)
+eModel only → 仍走 ROUTE_TABLE 的 provider
+     ✓ opts 为 undefined 时等价于空 opts
+   ✓ getProvider (2)
+   ❯ UnifiedLLM.chat (9)
+stderr | tests/unit/lib/llm-client.test.ts > classifyIntel > NETWORK 错误可重试, 第 2 次成功
+[2026-07-21T03:04:19.480Z] [WARN] [M1d] [tr-1784603059480-1ak1bg] retry 1/2 (chatWithRetry) {"task":"summary","code":"NETWORK","waitSec":1}
+
+eModel only → 仍走 ROUTE_TABLE 的 provider
+     ✓ opts 为 undefined 时等价于空 opts
+   ✓ getProvider (2)
+   ❯ UnifiedLLM.chat (9)
+efined 时等价于空 opts
+   ✓ getProvider (2)
+   ❯ UnifiedLLM.chat (9)
+     × summary 路由到 minimax provider, model=ROUTE_TABLE.model
+stderr | tests/unit/lib/parser-classify.test.ts > M3 parser-classify > 失败兜底 (不抛) > M1d 抛错 → 返空 + log error ( 不抛)
+[2026-07-21T03:04:19.802Z] [ERROR] [M3] [tr-1784603059796-bhmeuc] classify failed (classify) {"error":"mock LLM 500","stack":"Error: mock LLM 500\n    at G:\\ai-hub-project\\ai-hub\\tests\\unit\\lib\\parser-classify.test.ts:137:64\n    at file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:146:14\n    at file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:533:11\n    at runWithTimeout (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:39:7)\n    at runTest (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:1056:17)\n    at processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at runSuite (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:1205:15)\n    at runSuite (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:1205:15)\n    at runSuite (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:1205:15)\n    at runFiles (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:1262:5)","count":2}
+
+efined 时等价于空 opts
+   ✓ getProvider (2)
+   ❯ UnifiedLLM.chat (9)
+     × summary 路由到 minimax provider, model=ROUTE_TABLE.model
+stderr | tests/unit/lib/parser-classify.test.ts > M3 parser-classify > onProgress 回调 > M1d 失败 → 调 onProgress(0, count) 兜底
+[2026-07-21T03:04:19.805Z] [ERROR] [M3] [tr-1784603059805-dzpzoz] classify failed (classify) {"error":"mock fail","stack":"Error: mock fail\n    at G:\\ai-hub-project\\ai-hub\\tests\\unit\\lib\\parser-classify.test.ts:191:64\n    at file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:146:14\n    at file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:533:11\n    at runWithTimeout (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:39:7)\n    at runTest (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:1056:17)\n    at processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at runSuite (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:1205:15)\n    at runSuite (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:1205:15)\n    at runSuite (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:1205:15)\n    at runFiles (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:1262:5)","count":3}
+
+efined 时等价于空 opts
+   ✓ getProvider (2)
+   ❯ UnifiedLLM.chat (9)
+     × summary 路由到 minimax provider, model=ROUTE_TABLE.model
+efined 时等价于空 opts
+   ✓ getProvider (2)
+   ❯ UnifiedLLM.chat (9)
+     × summary 路由到 minimax provider, model=ROUTE_TABLE.model
+tProvider (2)
+   ❯ UnifiedLLM.chat (9)
+     × summary 路由到 minimax provider, model=ROUTE_TABLE.model
+     ✓ score 路由到 ark provider
+stderr | tests/unit/stores/infra.store.test.ts > M8 infra.store (v1.1.3) > refreshRanking > getLlmRanking 抛错 → store.modelRanking 保持上次, 不抛
+[2026-07-21T03:04:20.244Z] [WARN] [M8-infra] refreshRanking failed {"error":"Error: boom"}
+
+stderr | tests/unit/stores/infra.store.test.ts > M8 infra.store (v1.1.3) > refreshCampaigns > getLlmCampaigns 抛错 → store.campaigns 保持上次
+[2026-07-21T03:04:20.246Z] [WARN] [M8-infra] refreshCampaigns failed {"error":"Error: fail"}
+
+stderr | tests/unit/stores/infra.store.test.ts > M8 infra.store (v1.1.3) > refreshAll (orchestrator) > 某 action 失败不 影响其他 (并行 + 各 try/catch)
+[2026-07-21T03:04:20.250Z] [WARN] [M8-infra] refreshRanking failed {"error":"Error: ranking fail"}
+
+tProvider (2)
+   ❯ UnifiedLLM.chat (9)
+     × summary 路由到 minimax provider, model=ROUTE_TABLE.model
+     ✓ score 路由到 ark provider
+summary 路由到 minimax provider, model=ROUTE_TABLE.model
+     ✓ score 路由到 ark provider
+     × weekly 路由到 minimax provider (v1.1.1 改)
+summary 路由到 minimax provider, model=ROUTE_TABLE.model
+     ✓ score 路由到 ark provider
+     × weekly 路由到 minimax provider (v1.1.1 改)
+model=ROUTE_TABLE.model
+     ✓ score 路由到 ark provider
+     × weekly 路由到 minimax provider (v1.1.1 改)
+     × code 路由到 minimax provider
+stderr | tests/unit/lib/sources-github.test.ts > fetchGitHubTrending > GitHub 4xx/5xx → 单 topic 失败不 reject, Promise.allSettled 兜底返 []
+[2026-07-21T03:04:20.441Z] [WARN] [M2a-github] github topic fetch failed (fetchGitHubTrending) {"topic":"ai","error":"GitHub API 403 (topic:ai)"}
+[2026-07-21T03:04:20.442Z] [WARN] [M2a-github] github topic fetch failed (fetchGitHubTrending) {"topic":"llm","error":"GitHub API 403 (topic:llm)"}
+[2026-07-21T03:04:20.442Z] [WARN] [M2a-github] github topic fetch failed (fetchGitHubTrending) {"topic":"agent","error":"GitHub API 403 (topic:agent)"}
+[2026-07-21T03:04:20.442Z] [WARN] [M2a-github] github topic fetch failed (fetchGitHubTrending) {"topic":"mcp","error":"GitHub API 403 (topic:mcp)"}
+
+model=ROUTE_TABLE.model
+     ✓ score 路由到 ark provider
+     × weekly 路由到 minimax provider (v1.1.1 改)
+     × code 路由到 minimax provider
+stderr | tests/unit/lib/sources-github.test.ts > githubTrendingSource.fetch > API 失败 → safeCall 返回 []
+[2026-07-21T03:04:20.446Z] [WARN] [M2a-github] github topic fetch failed (fetchGitHubTrending) {"topic":"ai","error":"GitHub API 500 (topic:ai)"}
+[2026-07-21T03:04:20.446Z] [WARN] [M2a-github] github topic fetch failed (fetchGitHubTrending) {"topic":"llm","error":"GitHub API 500 (topic:llm)"}
+[2026-07-21T03:04:20.446Z] [WARN] [M2a-github] github topic fetch failed (fetchGitHubTrending) {"topic":"agent","error":"GitHub API 500 (topic:agent)"}
+[2026-07-21T03:04:20.446Z] [WARN] [M2a-github] github topic fetch failed (fetchGitHubTrending) {"topic":"mcp","error":"GitHub API 500 (topic:mcp)"}
+
+model=ROUTE_TABLE.model
+     ✓ score 路由到 ark provider
+     × weekly 路由到 minimax provider (v1.1.1 改)
+     × code 路由到 minimax provider
+stderr | tests/unit/lib/llm-client.test.ts > generateWeekly > SERVER 错误重试到 maxRetries 后抛错 (search 全失败后 chat 又失败)
+[2026-07-21T03:04:20.493Z] [WARN] [M1d] [tr-1784603060493-00ufo4] retry 1/2 (chatWithRetry) {"task":"weekly","code":"SERVER","waitSec":1}
+
+model=ROUTE_TABLE.model
+     ✓ score 路由到 ark provider
+     × weekly 路由到 minimax provider (v1.1.1 改)
+     × code 路由到 minimax provider
+LLM.chat (9)
+     × summary 路由到 minimax provider, model=ROUTE_TABLE.model
+     ✓ score 路由到 ark provider
+     × weekly 路由到 minimax provider (v1.1.1 改)
+     × code 路由到 minimax provider
+路由到 minimax provider, model=ROUTE_TABLE.model
+     ✓ score 路由到 ark provider
+     × weekly 路由到 minimax provider (v1.1.1 改)
+     × code 路由到 minimax provider
+     ✓ fallback 路由到 ark:auto
+路由到 minimax provider, model=ROUTE_TABLE.model
+     ✓ score 路由到 ark provider
+     × weekly 路由到 minimax provider (v1.1.1 改)
+     × code 路由到 minimax provider
+     ✓ fallback 路由到 ark:auto
+ABLE.model
+     ✓ score 路由到 ark provider
+     × weekly 路由到 minimax provider (v1.1.1 改)
+     × code 路由到 minimax provider
+     ✓ fallback 路由到 ark:auto
+     ✓ req 字段 (除 model) 透传到 provider
+k provider
+     × weekly 路由到 minimax provider (v1.1.1 改)
+     × code 路由到 minimax provider
+     ✓ fallback 路由到 ark:auto
+     ✓ req 字段 (除 model) 透传到 provider
+     ✓ 错误从 provider 透传 (关键路径不包裹)
+stderr | tests/unit/lib/sources-arxiv.test.ts > arxivSource.fetch > 失败 → safeCall 兜底返回 []
+[2026-07-21T03:04:21.448Z] [ERROR] [M2a-arxiv] fetchArxiv failed (fetchArxiv) {"error":"arXiv RSS 500","stack":"Error: arXiv RSS 500\n    at fetchArxiv (G:\\ai-hub-project\\ai-hub\\src\\lib\\sources-arxiv.ts:44:22)\n    at processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at Module.safeCall (G:\\ai-hub-project\\ai-hub\\src\\lib\\debug-error-boundary.ts:26:12)"}
+
+k provider
+     × weekly 路由到 minimax provider (v1.1.1 改)
+     × code 路由到 minimax provider
+     ✓ fallback 路由到 ark:auto
+     ✓ req 字段 (除 model) 透传到 provider
+     ✓ 错误从 provider 透传 (关键路径不包裹)
+× 强制走 minimax provider
+     × ark 即使被注入也不会被 search 使用 (强制 minimax)
+     × provider 不支持 search() 时抛错
+   ❯ UnifiedLLM.getUsageStats (4)
+     ✓ 初始为 0
+     × chat() 累加对应 provider 计数 (v1.1.1: weekly 改 minimax)
+     × search() 累加 minimax 计数
+× 强制走 minimax provider
+     × ark 即使被注入也不会被 search 使用 (强制 minimax)
+     × provider 不支持 search() 时抛错
+   ❯ UnifiedLLM.getUsageStats (4)
+     ✓ 初始为 0
+     × chat() 累加对应 provider 计数 (v1.1.1: weekly 改 minimax)
+     × search() 累加 minimax 计数
+stderr | tests/unit/lib/llm-client.test.ts > generateWeekly > SERVER 错误重试到 maxRetries 后抛错 (search 全失败后 chat 又失败)
+[2026-07-21T03:04:21.503Z] [WARN] [M1d] [tr-1784603060493-00ufo4] retry 2/2 (chatWithRetry) {"task":"weekly","code":"SERVER","waitSec":2}
+
+× 强制走 minimax provider
+     × ark 即使被注入也不会被 search 使用 (强制 minimax)
+     × provider 不支持 search() 时抛错
+   ❯ UnifiedLLM.getUsageStats (4)
+     ✓ 初始为 0
+     × chat() 累加对应 provider 计数 (v1.1.1: weekly 改 minimax)
+     × search() 累加 minimax 计数
+× 强制走 minimax provider
+     × ark 即使被注入也不会被 search 使用 (强制 minimax)
+     × provider 不支持 search() 时抛错
+   ❯ UnifiedLLM.getUsageStats (4)
+     ✓ 初始为 0
+     × chat() 累加对应 provider 计数 (v1.1.1: weekly 改 minimax)
+     × search() 累加 minimax 计数
+× 强制走 minimax provider
+     × ark 即使被注入也不会被 search 使用 (强制 minimax)
+     × provider 不支持 search() 时抛错
+   ❯ UnifiedLLM.getUsageStats (4)
+     ✓ 初始为 0
+     × chat() 累加对应 provider 计数 (v1.1.1: weekly 改 minimax)
+     × search() 累加 minimax 计数
+× 强制走 minimax provider
+     × ark 即使被注入也不会被 search 使用 (强制 minimax)
+     × provider 不支持 search() 时抛错
+   ❯ UnifiedLLM.getUsageStats (4)
+     ✓ 初始为 0
+     × chat() 累加对应 provider 计数 (v1.1.1: weekly 改 minimax)
+     × search() 累加 minimax 计数
+r (v1.1.1 改)
+     × code 路由到 minimax provider
+     ✓ fallback 路由到 ark:auto
+     ✓ req 字段 (除 model) 透传到 provider
+     ✓ 错误从 provider 透传 (关键路径不包裹)
+     ✓ traceId 在链路内透传 (withTrace 调用了 provider)
+ ✓ req 字段 (除 model) 透传到 provider
+     ✓ 错误从 provider 透传 (关键路径不包裹)
+     ✓ traceId 在链路内透传 (withTrace 调用了 provider)
+     × v1.1.1 改: req.timeoutMs 从 UnifiedLLM.chat 透传到 provider.chat (周报大 prompt 走 90s)
+ ✓ req 字段 (除 model) 透传到 provider
+     ✓ 错误从 provider 透传 (关键路径不包裹)
+     ✓ traceId 在链路内透传 (withTrace 调用了 provider)
+     × v1.1.1 改: req.timeoutMs 从 UnifiedLLM.chat 透传到 provider.chat (周报大 prompt 走 90s)
+到 provider
+     ✓ 错误从 provider 透传 (关键路径不包裹)
+     ✓ traceId 在链路内透传 (withTrace 调用了 provider)
+     × v1.1.1 改: req.timeoutMs 从 UnifiedLLM.chat 透传到 provider.chat (周报大 prompt 走 90s)
+   ❯ UnifiedLLM.search (3)
+到 provider
+     ✓ 错误从 provider 透传 (关键路径不包裹)
+     ✓ traceId 在链路内透传 (withTrace 调用了 provider)
+     × v1.1.1 改: req.timeoutMs 从 UnifiedLLM.chat 透传到 provider.chat (周报大 prompt 走 90s)
+   ❯ UnifiedLLM.search (3)
+在链路内透传 (withTrace 调用了 provider)
+     × v1.1.1 改: req.timeoutMs 从 UnifiedLLM.chat 透传到 provider.chat (周报大 prompt 走 90s)
+   ❯ UnifiedLLM.search (3)
+     × 强制走 minimax provider
+     × ark 即使被注入也不会被 search 使用 (强制 minimax)
+stderr | tests/unit/lib/sources-pricing-ark.test.ts > fetchArkPricing > arkcli 返非 0 exit → warn + 用 fixture
+[2026-07-21T03:04:22.573Z] [WARN] [M2c-ark] arkcli non-zero exit (fetchArkPricing) {"status":1,"stderr":"auth failed"}
+
+在链路内透传 (withTrace 调用了 provider)
+     × v1.1.1 改: req.timeoutMs 从 UnifiedLLM.chat 透传到 provider.chat (周报大 prompt 走 90s)
+   ❯ UnifiedLLM.search (3)
+     × 强制走 minimax provider
+     × ark 即使被注入也不会被 search 使用 (强制 minimax)
+stderr | tests/unit/lib/sources-pricing-ark.test.ts > arkPricingSource (Source 接口适配) > fetch() 返回 [] + warn 日志
+[2026-07-21T03:04:22.577Z] [WARN] [M2c-ark] Source.fetch returning [] — use fetchArkPricing() / getArkPricing() directly (fetch)
+
+在链路内透传 (withTrace 调用了 provider)
+     × v1.1.1 改: req.timeoutMs 从 UnifiedLLM.chat 透传到 provider.chat (周报大 prompt 走 90s)
+   ❯ UnifiedLLM.search (3)
+     × 强制走 minimax provider
+     × ark 即使被注入也不会被 search 使用 (强制 minimax)
+在链路内透传 (withTrace 调用了 provider)
+     × v1.1.1 改: req.timeoutMs 从 UnifiedLLM.chat 透传到 provider.chat (周报大 prompt 走 90s)
+   ❯ UnifiedLLM.search (3)
+     × 强制走 minimax provider
+     × ark 即使被注入也不会被 search 使用 (强制 minimax)
+ovider)
+     × v1.1.1 改: req.timeoutMs 从 UnifiedLLM.chat 透传到 provider.chat (周报大 prompt 走 90s)
+   ❯ UnifiedLLM.search (3)
+     × 强制走 minimax provider
+     × ark 即使被注入也不会被 search 使用 (强制 minimax)
+     × provider 不支持 search() 时抛错
+ovider)
+     × v1.1.1 改: req.timeoutMs 从 UnifiedLLM.chat 透传到 provider.chat (周报大 prompt 走 90s)
+   ❯ UnifiedLLM.search (3)
+     × 强制走 minimax provider
+     × ark 即使被注入也不会被 search 使用 (强制 minimax)
+     × provider 不支持 search() 时抛错
+outMs 从 UnifiedLLM.chat 透传到 provider.chat (周报大 prompt 走 90s)
+   ❯ UnifiedLLM.search (3)
+     × 强制走 minimax provider
+     × ark 即使被注入也不会被 search 使用 (强制 minimax)
+     × provider 不支持 search() 时抛错
+   ❯ UnifiedLLM.getUsageStats (4)
+stderr | tests/unit/lib/llm-client.test.ts > generateWeekly > 空 items → 不调 llm.chat + 不调 search, 返 "" (省 30s 超 时 + 配额)
+[2026-07-21T03:04:23.508Z] [WARN] [M1d] [tr-1784603063508-451gts] weekly skipped: no items (generateWeekly)
+
+stderr | tests/unit/lib/llm-client.test.ts > searchIntel > TOKEN_EXPIRED: warn-then-throw (不静默)
+[2026-07-21T03:04:23.513Z] [WARN] [M1d] [tr-1784603063513-mwrav6] Minimax token expired, prompting re-auth (searchIntel)
+
+outMs 从 UnifiedLLM.chat 透传到 provider.chat (周报大 prompt 走 90s)
+   ❯ UnifiedLLM.search (3)
+     × 强制走 minimax provider
+     × ark 即使被注入也不会被 search 使用 (强制 minimax)
+     × provider 不支持 search() 时抛错
+   ❯ UnifiedLLM.getUsageStats (4)
+ax provider
+     × ark 即使被注入也不会被 search 使用 (强制 minimax)
+     × provider 不支持 search() 时抛错
+   ❯ UnifiedLLM.getUsageStats (4)
+ax provider
+     × ark 即使被注入也不会被 search 使用 (强制 minimax)
+     × provider 不支持 search() 时抛错
+   ❯ UnifiedLLM.getUsageStats (4)
+    × ark 即使被注入也不会被 search 使用 (强制 minimax)
+     × provider 不支持 search() 时抛错
+   ❯ UnifiedLLM.getUsageStats (4)
+     ✓ 初始为 0
+stderr | tests/unit/lib/sources-hn.test.ts > hackerNewsSource.fetch > API 失败 → safeCall 兜底返回 [] (不抛)
+[2026-07-21T03:04:23.697Z] [ERROR] [M2a-hn] fetchHackerNews failed (fetchHackerNews) {"error":"HN API 500","stack":"Error: HN API 500\n    at fetchHackerNews (G:\\ai-hub-project\\ai-hub\\src\\lib\\sources-hn.ts:71:22)\n    at processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at Module.safeCall (G:\\ai-hub-project\\ai-hub\\src\\lib\\debug-error-boundary.ts:26:12)"}
+
+    × ark 即使被注入也不会被 search 使用 (强制 minimax)
+     × provider 不支持 search() 时抛错
+   ❯ UnifiedLLM.getUsageStats (4)
+     ✓ 初始为 0
+   × provider 不支持 search() 时抛错
+   ❯ UnifiedLLM.getUsageStats (4)
+     ✓ 初始为 0
+     × chat() 累加对应 provider 计数 (v1.1.1: weekly 改 minimax)
+   × provider 不支持 search() 时抛错
+   ❯ UnifiedLLM.getUsageStats (4)
+     ✓ 初始为 0
+     × chat() 累加对应 provider 计数 (v1.1.1: weekly 改 minimax)
+时抛错
+   ❯ UnifiedLLM.getUsageStats (4)
+     ✓ 初始为 0
+     × chat() 累加对应 provider 计数 (v1.1.1: weekly 改 minimax)
+     × search() 累加 minimax 计数
+时抛错
+   ❯ UnifiedLLM.getUsageStats (4)
+     ✓ 初始为 0
+     × chat() 累加对应 provider 计数 (v1.1.1: weekly 改 minimax)
+     × search() 累加 minimax 计数
+  ✓ 初始为 0
+     × chat() 累加对应 provider 计数 (v1.1.1: weekly 改 minimax)
+     × search() 累加 minimax 计数
+     ✓ getUsageStats 返回副本 (外部修改不影响内部)
+  ✓ 初始为 0
+     × chat() 累加对应 provider 计数 (v1.1.1: weekly 改 minimax)
+     × search() 累加 minimax 计数
+     ✓ getUsageStats 返回副本 (外部修改不影响内部)
+加对应 provider 计数 (v1.1.1: weekly 改 minimax)
+     × search() 累加 minimax 计数
+     ✓ getUsageStats 返回副本 (外部修改不影响内部)
+   ❯ Logger 输出 (回归 smoke) (2)
+max 计数
+     ✓ getUsageStats 返回副本 (外部修改不影响内部)
+   ❯ Logger 输出 (回归 smoke) (2)
+     × chat 触发 info 日志 (含 task + provider + reasoning), 日志入 localStorage
+max 计数
+     ✓ getUsageStats 返回副本 (外部修改不影响内部)
+   ❯ Logger 输出 (回归 smoke) (2)
+     × chat 触发 info 日志 (含 task + provider + reasoning), 日志入 localStorage
+ Logger 输出 (回归 smoke) (2)
+     × chat 触发 info 日志 (含 task + provider + reasoning), 日志入 localStorage
+     × search 触发 info 日志 (含 query + provider), 日志入 localStorage
+ Logger 输出 (回归 smoke) (2)
+     × chat 触发 info 日志 (含 task + provider + reasoning), 日志入 localStorage
+     × search 触发 info 日志 (含 query + provider), 日志入 localStorage
+stderr | tests/unit/views/WeeklyDetailView.test.ts > M9 WeeklyDetailView > miss (id 不在 store) → 显示 not-found
+[2026-07-21T03:04:25.659Z] [WARN] [M9-weekly-detail] weekly not found {"id":"wi-123"}
+
+stderr | tests/unit/lib/sources-pricing-minimax.test.ts > getMinimaxPricing (mock 开关) > mock fetch 失败 → safeCall 返回 []
+[2026-07-21T03:04:26.097Z] [ERROR] [M2c-minimax] getMinimaxPricing-mock failed (getMinimaxPricing-mock) {"error":"minimax-pricing mock fetch 500","stack":"Error: minimax-pricing mock fetch 500\n    at loadMockData (G:\\ai-hub-project\\ai-hub\\src\\lib\\sources-pricing-minimax.ts:74:22)\n    at processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at Module.safeCall (G:\\ai-hub-project\\ai-hub\\src\\lib\\debug-error-boundary.ts:26:12)"}
+
+stderr | tests/unit/lib/sources-pricing-minimax.test.ts > minimaxPricingSource (Source 接口适配) > fetch() 返回 [] + warn 日志 (PricingRecord != RawItem)
+[2026-07-21T03:04:26.099Z] [WARN] [M2c-minimax] Source.fetch returning [] — use fetchMinimaxPricing() directly (PricingRecord != RawItem) (fetch)
+
+stderr | tests/unit/lib/parser-summarize.test.ts > M3 parser-summarize > generateWeekly 抛错 → 返空字符串, log error ( 不抛)
+[2026-07-21T03:04:26.849Z] [ERROR] [M3] [tr-1784603066845-eeos89] summarize failed (summarize) {"error":"mock LLM 500","stack":"Error: mock LLM 500\n    at G:\\ai-hub-project\\ai-hub\\tests\\unit\\lib\\parser-summarize.test.ts:109:63\n    at file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:146:14\n    at file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:533:11\n    at runWithTimeout (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:39:7)\n    at runTest (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:1056:17)\n    at processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at runSuite (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:1205:15)\n    at runSuite (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:1205:15)\n    at runFiles (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:1262:5)\n    at startTests (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:1271:3)","count":1}
+
+stderr | tests/unit/views/InsightDetailView.test.ts > M9 InsightDetailView > getById miss → 渲染 not-found 状态
+[2026-07-21T03:04:29.906Z] [WARN] [M9-detail] item not found {"id":"target-id"}
+
+stderr | tests/unit/lib/debug-error-boundary.test.ts > debug-error-boundary > 失败路径返回 fallback
+[2026-07-21T03:04:31.223Z] [ERROR] [M0] test failed (test) {"error":"boom","stack":"Error: boom\n    at G:\\ai-hub-project\\ai-hub\\tests\\unit\\lib\\debug-error-boundary.test.ts:26:15\n    at Module.safeCall (G:\\ai-hub-project\\ai-hub\\src\\lib\\debug-error-boundary.ts:26:18)\n    at G:\\ai-hub-project\\ai-hub\\tests\\unit\\lib\\debug-error-boundary.test.ts:22:26\n    at file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:146:14\n    at file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:533:11\n    at runWithTimeout (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:39:7)\n    at runTest (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:1056:17)\n    at processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at runSuite (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:1205:15)\n    at runSuite (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:1205:15)"}
+
+stderr | tests/unit/lib/debug-error-boundary.test.ts > debug-error-boundary > 失败时记录 error 日志
+[2026-07-21T03:04:31.225Z] [ERROR] [M0] test failed (test) {"error":"boom","stack":"Error: boom\n    at G:\\ai-hub-project\\ai-hub\\tests\\unit\\lib\\debug-error-boundary.test.ts:38:15\n    at Module.safeCall (G:\\ai-hub-project\\ai-hub\\src\\lib\\debug-error-boundary.ts:26:18)\n    at G:\\ai-hub-project\\ai-hub\\tests\\unit\\lib\\debug-error-boundary.test.ts:34:11\n    at file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:146:14\n    at file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:533:11\n    at runWithTimeout (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:39:7)\n    at runTest (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:1056:17)\n    at processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at runSuite (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:1205:15)\n    at runSuite (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:1205:15)"}
+
+stderr | tests/unit/lib/debug-error-boundary.test.ts > debug-error-boundary > 非 Error 对象也能处理
+[2026-07-21T03:04:31.229Z] [ERROR] [M0] test failed (test) {"error":"string error"}
+
+stderr | tests/unit/lib/debug-error-boundary.test.ts > debug-error-boundary > 保留 stack 信息 (Error 对象)
+[2026-07-21T03:04:31.229Z] [ERROR] [M0] test failed (test) {"error":"with stack","stack":"Error: with stack\n    at G:\\ai-hub-project\\ai-hub\\tests\\unit\\lib\\debug-error-boundary.test.ts:84:15\n    at Module.safeCall (G:\\ai-hub-project\\ai-hub\\src\\lib\\debug-error-boundary.ts:26:18)\n    at G:\\ai-hub-project\\ai-hub\\tests\\unit\\lib\\debug-error-boundary.test.ts:80:11\n    at file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:146:14\n    at file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:533:11\n    at runWithTimeout (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:39:7)\n    at runTest (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:1056:17)\n    at processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at runSuite (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:1205:15)\n    at runSuite (file:///G:/ai-hub-project/ai-hub/node_modules/@vitest/runner/dist/index.js:1205:15)"}
+
+stderr | tests/unit/router/router.test.ts > M9 router > meta.title 触发全局 afterEach 设置 document.title
+[Vue Router warn]: uncaught error during route navigation:
+TypeError: Cannot read properties of undefined (reading 'baseUrl')
+    at G:\ai-hub-project\ai-hub\src\lib\llm-embedding.ts:37:39
+    at processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at VitestExecutor.runModule (file:///G:/ai-hub-project/ai-hub/node_modules/vite-node/dist/client.mjs:399:5)
+    at VitestExecutor.directRequest (file:///G:/ai-hub-project/ai-hub/node_modules/vite-node/dist/client.mjs:381:5)
+    at VitestExecutor.cachedRequest (file:///G:/ai-hub-project/ai-hub/node_modules/vite-node/dist/client.mjs:206:14)
+    at VitestExecutor.dependencyRequest (file:///G:/ai-hub-project/ai-hub/node_modules/vite-node/dist/client.mjs:259:12)
+    at G:\ai-hub-project\ai-hub\src\lib\event-cluster.ts:2:31
+    at VitestExecutor.runModule (file:///G:/ai-hub-project/ai-hub/node_modules/vite-node/dist/client.mjs:399:5)
+    at VitestExecutor.directRequest (file:///G:/ai-hub-project/ai-hub/node_modules/vite-node/dist/client.mjs:381:5)
+    at VitestExecutor.cachedRequest (file:///G:/ai-hub-project/ai-hub/node_modules/vite-node/dist/client.mjs:206:14)
+
+stderr | tests/unit/router/router.test.ts > M9 router > 不匹配 meta.title 时 (例如 /) → 仅显示 baseTitle
+[Vue Router warn]: uncaught error during route navigation:
+TypeError: Cannot read properties of undefined (reading 'baseUrl')
+    at G:\ai-hub-project\ai-hub\src\lib\llm-embedding.ts:37:39
+    at processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at VitestExecutor.runModule (file:///G:/ai-hub-project/ai-hub/node_modules/vite-node/dist/client.mjs:399:5)
+    at VitestExecutor.directRequest (file:///G:/ai-hub-project/ai-hub/node_modules/vite-node/dist/client.mjs:381:5)
+    at VitestExecutor.cachedRequest (file:///G:/ai-hub-project/ai-hub/node_modules/vite-node/dist/client.mjs:206:14)
+    at VitestExecutor.dependencyRequest (file:///G:/ai-hub-project/ai-hub/node_modules/vite-node/dist/client.mjs:259:12)
+    at G:\ai-hub-project\ai-hub\src\lib\event-cluster.ts:2:31
+    at VitestExecutor.runModule (file:///G:/ai-hub-project/ai-hub/node_modules/vite-node/dist/client.mjs:399:5)
+    at VitestExecutor.directRequest (file:///G:/ai-hub-project/ai-hub/node_modules/vite-node/dist/client.mjs:381:5)
+    at VitestExecutor.cachedRequest (file:///G:/ai-hub-project/ai-hub/node_modules/vite-node/dist/client.mjs:206:14) {
+  stackStr: "TypeError: Cannot read properties of undefined (reading 'baseUrl')\n" +
+    '    at G:\\ai-hub-project\\ai-hub\\src\\lib\\llm-embedding.ts:37:39\n' +
+    '    at processTicksAndRejections (node:internal/process/task_queues:104:5)\n' +
+    '    at VitestExecutor.runModule (file:///G:/ai-hub-project/ai-hub/node_modules/vite-node/dist/client.mjs:399:5)\n' +
+    '    at VitestExecutor.directRequest (file:///G:/ai-hub-project/ai-hub/node_modules/vite-node/dist/client.mjs:381:5)\n' +
+    '    at VitestExecutor.cachedRequest (file:///G:/ai-hub-project/ai-hub/node_modules/vite-node/dist/client.mjs:206:14)\n' +
+    '    at VitestExecutor.dependencyRequest (file:///G:/ai-hub-project/ai-hub/node_modules/vite-node/dist/client.mjs:259:12)\n' +
+    '    at G:\\ai-hub-project\\ai-hub\\src\\lib\\event-cluster.ts:2:31\n' +
+    '    at VitestExecutor.runModule (file:///G:/ai-hub-project/ai-hub/node_modules/vite-node/dist/client.mjs:399:5)\n' +
+    '    at VitestExecutor.directRequest (file:///G:/ai-hub-project/ai-hub/node_modules/vite-node/dist/client.mjs:381:5)\n' +
+    '    at VitestExecutor.cachedRequest (file:///G:/ai-hub-project/ai-hub/node_modules/vite-node/dist/client.mjs:206:14)',
+  nameStr: 'TypeError',
+  expected: 'undefined',
+  actual: 'undefined'
+}
+
+ ✓ tests/unit/components/EventCard.test.ts (13)
+ ✓ tests/unit/composables/useInfra.test.ts (6)
+ ✓ tests/unit/composables/useIntel.test.ts (10)
+ ✓ tests/unit/composables/useWeekly.test.ts (5)
+ ✓ tests/unit/lib/debug-error-boundary.test.ts (6)
+ ✓ tests/unit/lib/debug-logger.test.ts (11)
+ ✓ tests/unit/lib/debug-trace.test.ts (9)
+ ✓ tests/unit/lib/debug-url.test.ts (15)
+ ❯ tests/unit/lib/llm-client.test.ts (29) 7084ms
+   ✓ parseJSON (5)
+   ✓ classifyIntel (9) 4035ms
+   ✓ generateWeekly (9) 3022ms
+   ✓ searchIntel (3)
+   ❯ router re-exports (2)
+     × pickRoute 从 llm-router 透传
+     ✓ getProvider 从 llm-router 透传
+   ✓ __test.makeRawItem helper (1)
+ ❯ tests/unit/lib/llm-router.test.ts (32)
+   ❯ ROUTE_TABLE_PUBLIC (2)
+     ✓ 冻结且 6 个 task 都覆盖
+     × 路由策略符合 PRD §7.1 (量大走 Minimax, 质高留 Ark; v1.1.1 weekly 改走 Minimax 因为 ArkCli 浏览器不可用)
+   ❯ pickRoute (10)
+     × summary → minimax:MiniMax-M3 (v1.5 升级)
+     ✓ score → ark:glm-5.2 (v1.5 升级)
+     × weekly → minimax:MiniMax-M3 (v1.1.1 改: ArkCli 浏览器不可用, 走 Minimax + search 联网补 context)
+     × code → minimax:MiniMax-M3 (v1.5 升级)
+     × search → minimax:MiniMax-M3 (v1.5 升级)
+     ✓ fallback → ark:auto
+     ✓ forceProvider + forceModel 覆盖
+     ✓ forceProvider only → 仍走 ROUTE_TABLE 的 model
+     × forceModel only → 仍走 ROUTE_TABLE 的 provider
+     ✓ opts 为 undefined 时等价于空 opts
+   ✓ getProvider (2)
+   ❯ UnifiedLLM.chat (9)
+     × summary 路由到 minimax provider, model=ROUTE_TABLE.model
+     ✓ score 路由到 ark provider
+     × weekly 路由到 minimax provider (v1.1.1 改)
+     × code 路由到 minimax provider
+     ✓ fallback 路由到 ark:auto
+     ✓ req 字段 (除 model) 透传到 provider
+     ✓ 错误从 provider 透传 (关键路径不包裹)
+     ✓ traceId 在链路内透传 (withTrace 调用了 provider)
+     × v1.1.1 改: req.timeoutMs 从 UnifiedLLM.chat 透传到 provider.chat (周报大 prompt 走 90s)
+   ❯ UnifiedLLM.search (3)
+     × 强制走 minimax provider
+     × ark 即使被注入也不会被 search 使用 (强制 minimax)
+     × provider 不支持 search() 时抛错
+   ❯ UnifiedLLM.getUsageStats (4)
+     ✓ 初始为 0
+     × chat() 累加对应 provider 计数 (v1.1.1: weekly 改 minimax)
+     × search() 累加 minimax 计数
+     ✓ getUsageStats 返回副本 (外部修改不影响内部)
+   ❯ Logger 输出 (回归 smoke) (2)
+     × chat 触发 info 日志 (含 task + provider + reasoning), 日志入 localStorage
+     × search 触发 info 日志 (含 query + provider), 日志入 localStorage
+ ✓ tests/unit/lib/parser-classify.dedupe.test.ts (4)
+ ✓ tests/unit/lib/parser-classify.test.ts (12)
+ ✓ tests/unit/lib/parser-summarize.test.ts (6)
+ ✓ tests/unit/lib/parser-weekly.test.ts (19)
+ ✓ tests/unit/lib/scheduler.test.ts (6)
+ ✓ tests/unit/lib/sources-arxiv.test.ts (15)
+ ✓ tests/unit/lib/sources-blogs.test.ts (14)
+ ✓ tests/unit/lib/sources-github.test.ts (11)
+ ✓ tests/unit/lib/sources-hn.test.ts (14)
+ ✓ tests/unit/lib/sources-llm-search.test.ts (15)
+ ✓ tests/unit/lib/sources-pricing-ark.test.ts (12)
+ ✓ tests/unit/lib/sources-pricing-minimax.test.ts (12)
+ ✓ tests/unit/lib/sources-pricing-utils.test.ts (11)
+ ✓ tests/unit/lib/sources-ranking-llm.test.ts (17)
+ ✓ tests/unit/lib/sources-search-templates.test.ts (15)
+ ✓ tests/unit/lib/storage-cache-events.test.ts (7)
+ ✓ tests/unit/lib/storage-cache.test.ts (9)
+ ✓ tests/unit/lib/storage-db.test.ts (4)
+ ✓ tests/unit/lib/storage-queue.test.ts (11)
+ ✓ tests/unit/lib/vendorColor.test.ts (16)
+ ❯ tests/unit/router/router.test.ts (6) 632ms
+   ❯ M9 router (6) 631ms
+     ✓ 路由表 8 条 (5 主 + insight + about + not-found)
+     ✓ 5 主路由 + insight + about 全部懒加载 (component 是函数)
+     ✓ catch-all /:pathMatch(.*)* 兜底 → not-found
+     × meta.title 触发全局 afterEach 设置 document.title 572ms
+     × 不匹配 meta.title 时 (例如 /) → 仅显示 baseTitle
+     ✓ 路由有 meta.title 时类型增强 (RouteMeta interface)
+ ✓ tests/unit/stores/infra.store.test.ts (10)
+ ❯ tests/unit/stores/intel.store.test.ts (0)
+ ✓ tests/unit/stores/intel.store.v2.test.ts (7)
+ ✓ tests/unit/stores/weekly.store.test.ts (9)
+ ✓ tests/unit/views/AboutView.test.ts (2)
+ ✓ tests/unit/views/BriefView.test.ts (7)
+ ✓ tests/unit/views/HomeView.test.ts (3)
+ ✓ tests/unit/views/InfraView.test.ts (7)
+ ✓ tests/unit/views/InsightDetailView.test.ts (4)
+ ✓ tests/unit/views/NotFoundView.test.ts (2)
+ ✓ tests/unit/views/SettingsView.test.ts (2)
+ ✓ tests/unit/views/WeeklyDetailView.test.ts (6)
+ ✓ tests/unit/views/WeeklyView.test.ts (7)
+ ✓ tests/unit/components/infra/CampaignList.test.ts (6)
+ ✓ tests/unit/components/infra/PricingBoard.test.ts (9)
+ ✓ tests/unit/components/infra/RankingList.test.ts (7)
+ ✓ tests/unit/components/intel/CategoryBadge.test.ts (8)
+ ✓ tests/unit/components/intel/FilterBar.test.ts (5)
+ ✓ tests/unit/components/intel/IntelCard.test.ts (8)
+ ✓ tests/unit/components/intel/IntelList.test.ts (19)
+ ✓ tests/unit/components/intel/QueueStatusPanel.test.ts (4)
+ ✓ tests/unit/components/intel/RefreshButton.test.ts (5)
+ ✓ tests/unit/components/intel/ScoreIndicator.test.ts (7)
+ ✓ tests/unit/components/weekly/CategoryBreakdown.test.ts (6)
+ ✓ tests/unit/components/weekly/WeeklyCard.test.ts (6)
+ ✓ tests/unit/components/weekly/WeeklyDetail.test.ts (7)
+ ✓ tests/unit/components/weekly/WeeklyList.test.ts (7)
+ ✓ tests/unit/components/weekly/WeeklyMeta.test.ts (4)
+ ✓ tests/unit/lib/llm-ark/client.test.ts (18)
+ ✓ tests/unit/lib/llm-ark/index.test.ts (5)
+ ✓ tests/unit/lib/llm-minimax/client.test.ts (15)
+ ✓ tests/unit/lib/llm-minimax/index.test.ts (6)
+ ✓ tests/unit/lib/utils/markdown.test.ts (15)
+ ✓ tests/unit/lib/llm-ark/adapters/errors.test.ts (25)
+ ✓ tests/unit/lib/llm-ark/adapters/request.test.ts (7)
+ ✓ tests/unit/lib/llm-ark/adapters/response.test.ts (8)
+ ✓ tests/unit/lib/llm-ark/adapters/search.test.ts (13)
+ ✓ tests/unit/lib/llm-minimax/adapters/errors.test.ts (26)
+ ✓ tests/unit/lib/llm-minimax/adapters/request.test.ts (8)
+ ✓ tests/unit/lib/llm-minimax/adapters/response.test.ts (14)
+ ✓ tests/unit/lib/llm-minimax/adapters/search.test.ts (15)
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯ Failed Suites 1 ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/unit/stores/intel.store.test.ts [ tests/unit/stores/intel.store.test.ts ]
+TypeError: Cannot read properties of undefined (reading 'baseUrl')
+ ❯ src/lib/llm-embedding.ts:37:39
+     35|
+     36| /** Ark API base URL (与 arkProvider 共用, 走 ARK_DEFAULTS.baseUrl 或 VITE_ARK_BASE_URL 覆盖) */
+     37| const DEFAULT_BASE_URL = ARK_DEFAULTS.baseUrl
+       |                                       ^
+     38|
+     39| /** 单次最多 32 条 texts (保守上限, 与 Minimax 时期一致) */
+ ❯ src/lib/event-cluster.ts:2:31
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/21]⎯
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯ Failed Tests 20 ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/unit/lib/llm-client.test.ts > router re-exports > pickRoute 从 llm-router 透传
+AssertionError: expected 'ark' to be 'minimax' // Object.is equality
+
+Expected: "minimax"
+Received: "ark"
+
+ ❯ tests/unit/lib/llm-client.test.ts:441:43
+    439|   it('pickRoute 从 llm-router 透传', () => {
+    440|     expect(typeof pickRoute).toBe('function')
+    441|     expect(pickRoute('summary').provider).toBe('minimax')
+       |                                           ^
+    442|   })
+    443|   it('getProvider 从 llm-router 透传', () => {
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/21]⎯
+
+ FAIL  tests/unit/lib/llm-router.test.ts > ROUTE_TABLE_PUBLIC > 路由策略符合 PRD §7.1 (量大走 Minimax, 质高留 Ark; v1.1.1 weekly 改走 Minimax 因为 ArkCli 浏览器不可用)
+AssertionError: expected 'ark' to be 'minimax' // Object.is equality
+
+Expected: "minimax"
+Received: "ark"
+
+ ❯ tests/unit/lib/llm-router.test.ts:77:49
+     75|
+     76|   it('路由策略符合 PRD §7.1 (量大走 Minimax, 质高留 Ark; v1.1.1 weekly 改走 Minimax 因为 ArkCli 浏览器不可用)'…
+     77|     expect(ROUTE_TABLE_PUBLIC.summary.provider).toBe('minimax')
+       |                                                 ^
+     78|     expect(ROUTE_TABLE_PUBLIC.score.provider).toBe('ark')
+     79|     expect(ROUTE_TABLE_PUBLIC.weekly.provider).toBe('minimax')
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/21]⎯
+
+ FAIL  tests/unit/lib/llm-router.test.ts > pickRoute > summary → minimax:MiniMax-M3 (v1.5 升级)
+AssertionError: expected 'ark' to be 'minimax' // Object.is equality
+
+Expected: "minimax"
+Received: "ark"
+
+ ❯ tests/unit/lib/llm-router.test.ts:90:24
+     88|   it('summary → minimax:MiniMax-M3 (v1.5 升级)', () => {
+     89|     const d = pickRoute('summary')
+     90|     expect(d.provider).toBe('minimax')
+       |                        ^
+     91|     expect(d.model).toBe('MiniMax-M3')
+     92|     expect(d.reasoning).toBeTruthy()
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/21]⎯
+
+ FAIL  tests/unit/lib/llm-router.test.ts > pickRoute > weekly → minimax:MiniMax-M3 (v1.1.1 改: ArkCli 浏览器不可用, 走 Minimax + search 联网补 context)
+AssertionError: expected 'ark' to be 'minimax' // Object.is equality
+
+Expected: "minimax"
+Received: "ark"
+
+ ❯ tests/unit/lib/llm-router.test.ts:103:24
+    101|   it('weekly → minimax:MiniMax-M3 (v1.1.1 改: ArkCli 浏览器不可用, 走 Minimax + search 联网补 context)', () =>…
+    102|     const d = pickRoute('weekly')
+    103|     expect(d.provider).toBe('minimax')
+       |                        ^
+    104|     expect(d.model).toBe('MiniMax-M3')
+    105|   })
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/21]⎯
+
+ FAIL  tests/unit/lib/llm-router.test.ts > pickRoute > code → minimax:MiniMax-M3 (v1.5 升级)
+AssertionError: expected 'ark' to be 'minimax' // Object.is equality
+
+Expected: "minimax"
+Received: "ark"
+
+ ❯ tests/unit/lib/llm-router.test.ts:109:24
+    107|   it('code → minimax:MiniMax-M3 (v1.5 升级)', () => {
+    108|     const d = pickRoute('code')
+    109|     expect(d.provider).toBe('minimax')
+       |                        ^
+    110|     expect(d.model).toBe('MiniMax-M3')
+    111|   })
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/21]⎯
+
+ FAIL  tests/unit/lib/llm-router.test.ts > pickRoute > search → minimax:MiniMax-M3 (v1.5 升级)
+AssertionError: expected 'ark' to be 'minimax' // Object.is equality
+
+Expected: "minimax"
+Received: "ark"
+
+ ❯ tests/unit/lib/llm-router.test.ts:115:24
+    113|   it('search → minimax:MiniMax-M3 (v1.5 升级)', () => {
+    114|     const d = pickRoute('search')
+    115|     expect(d.provider).toBe('minimax')
+       |                        ^
+    116|     expect(d.model).toBe('MiniMax-M3')
+    117|   })
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/21]⎯
+
+ FAIL  tests/unit/lib/llm-router.test.ts > pickRoute > forceModel only → 仍走 ROUTE_TABLE 的 provider
+AssertionError: expected 'ark' to be 'minimax' // Object.is equality
+
+Expected: "minimax"
+Received: "ark"
+
+ ❯ tests/unit/lib/llm-router.test.ts:142:24
+    140|   it('forceModel only → 仍走 ROUTE_TABLE 的 provider', () => {
+    141|     const d = pickRoute('summary', { forceModel: 'whatever' })
+    142|     expect(d.provider).toBe('minimax')
+       |                        ^
+    143|     expect(d.model).toBe('MiniMax-M3') // ROUTE_TABLE 的 model
+    144|   })
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/21]⎯
+
+ FAIL  tests/unit/lib/llm-router.test.ts > UnifiedLLM.chat > summary 路由到 minimax provider, model=ROUTE_TABLE.model
+ArkError: network error: Failed to execute "fetch()" on "Window" with URL "http://localhost:3000/api/ark/api/plan/v3/chat/completions":
+ ❯ Module.mapArkNetworkError src/lib/llm-ark/adapters/errors.ts:101:10
+     99|   if (err instanceof ArkError) return err
+    100|   const message = err instanceof Error ? err.message : String(err)
+    101|   return new ArkError('NETWORK', `network error: ${message}`, undefined, undefined, traceId)
+       |          ^
+    102| }
+    103|
+ ❯ doChat src/lib/llm-ark/client.ts:114:11
+ ❯ Module.withTrace src/lib/debug-trace.ts:40:12
+ ❯ Module.withTrace src/lib/debug-trace.ts:40:12
+ ❯ tests/unit/lib/llm-router.test.ts:169:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/21]⎯
+
+ FAIL  tests/unit/lib/llm-router.test.ts > UnifiedLLM.chat > weekly 路由到 minimax provider (v1.1.1 改)
+ArkError: network error: Failed to execute "fetch()" on "Window" with URL "http://localhost:3000/api/ark/api/plan/v3/chat/completions":
+ ❯ Module.mapArkNetworkError src/lib/llm-ark/adapters/errors.ts:101:10
+     99|   if (err instanceof ArkError) return err
+    100|   const message = err instanceof Error ? err.message : String(err)
+    101|   return new ArkError('NETWORK', `network error: ${message}`, undefined, undefined, traceId)
+       |          ^
+    102| }
+    103|
+ ❯ doChat src/lib/llm-ark/client.ts:114:11
+ ❯ Module.withTrace src/lib/debug-trace.ts:40:12
+ ❯ Module.withTrace src/lib/debug-trace.ts:40:12
+ ❯ tests/unit/lib/llm-router.test.ts:188:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/21]⎯
+
+ FAIL  tests/unit/lib/llm-router.test.ts > UnifiedLLM.chat > code 路由到 minimax provider
+ArkError: network error: Failed to execute "fetch()" on "Window" with URL "http://localhost:3000/api/ark/api/plan/v3/chat/completions":
+ ❯ Module.mapArkNetworkError src/lib/llm-ark/adapters/errors.ts:101:10
+     99|   if (err instanceof ArkError) return err
+    100|   const message = err instanceof Error ? err.message : String(err)
+    101|   return new ArkError('NETWORK', `network error: ${message}`, undefined, undefined, traceId)
+       |          ^
+    102| }
+    103|
+ ❯ doChat src/lib/llm-ark/client.ts:114:11
+ ❯ Module.withTrace src/lib/debug-trace.ts:40:12
+ ❯ Module.withTrace src/lib/debug-trace.ts:40:12
+ ❯ tests/unit/lib/llm-router.test.ts:195:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/21]⎯
+
+ FAIL  tests/unit/lib/llm-router.test.ts > UnifiedLLM.chat > v1.1.1 改: req.timeoutMs 从 UnifiedLLM.chat 透传到 provider.chat (周报大 prompt 走 90s)
+ArkError: network error: Failed to execute "fetch()" on "Window" with URL "http://localhost:3000/api/ark/api/plan/v3/chat/completions":
+ ❯ Module.mapArkNetworkError src/lib/llm-ark/adapters/errors.ts:101:10
+     99|   if (err instanceof ArkError) return err
+    100|   const message = err instanceof Error ? err.message : String(err)
+    101|   return new ArkError('NETWORK', `network error: ${message}`, undefined, undefined, traceId)
+       |          ^
+    102| }
+    103|
+ ❯ doChat src/lib/llm-ark/client.ts:114:11
+ ❯ Module.withTrace src/lib/debug-trace.ts:40:12
+ ❯ Module.withTrace src/lib/debug-trace.ts:40:12
+ ❯ tests/unit/lib/llm-router.test.ts:250:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[12/21]⎯
+
+ FAIL  tests/unit/lib/llm-router.test.ts > UnifiedLLM.search > 强制走 minimax provider
+AssertionError: expected [] to have a length of 1 but got +0
+
+- Expected
++ Received
+
+- 1
++ 0
+
+ ❯ tests/unit/lib/llm-router.test.ts:269:29
+    267|     const u = new UnifiedLLM(undefined, spy)
+    268|     const results = await u.search({ query: 'foo' })
+    269|     expect(spy.searchCalls).toHaveLength(1)
+       |                             ^
+    270|     expect(spy.searchCalls[0]!.query).toBe('foo')
+    271|     expect(results).toHaveLength(1)
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[13/21]⎯
+
+ FAIL  tests/unit/lib/llm-router.test.ts > UnifiedLLM.search > ark 即使被注入也不会被 search 使用 (强制 minimax)
+AssertionError: expected [ { query: 'q' } ] to have a length of +0 but got 1
+
+- Expected
++ Received
+
+- 0
++ 1
+
+ ❯ tests/unit/lib/llm-router.test.ts:279:32
+    277|     const u = new UnifiedLLM(arkSpy, minimaxSpy)
+    278|     const results = await u.search({ query: 'q' })
+    279|     expect(arkSpy.searchCalls).toHaveLength(0)
+       |                                ^
+    280|     expect(minimaxSpy.searchCalls).toHaveLength(1)
+    281|     expect(results[0]!.title).toBe('mm')
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[14/21]⎯
+
+ FAIL  tests/unit/lib/llm-router.test.ts > UnifiedLLM.search > provider 不支持 search() 时抛错
+AssertionError: promise resolved "[]" instead of rejecting
+
+- Expected:
+[Error: rejected promise]
+
++ Received:
+Array []
+
+ ❯ tests/unit/lib/llm-router.test.ts:287:42
+    285|     const spy = createSpyProvider('minimax', { hasSearch: false })
+    286|     const u = new UnifiedLLM(undefined, spy)
+    287|     await expect(u.search({ query: 'q' })).rejects.toThrow(/does not support search/)
+       |                                          ^
+    288|   })
+    289| })
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[15/21]⎯
+
+ FAIL  tests/unit/lib/llm-router.test.ts > UnifiedLLM.getUsageStats > chat() 累加对应 provider 计数 (v1.1.1: weekly 改 minimax)
+AssertionError: expected { ark: 3, minimax: +0 } to deeply equal { ark: 1, minimax: 2 }
+
+- Expected
++ Received
+
+  Object {
+-   "ark": 1,
+-   "minimax": 2,
++   "ark": 3,
++   "minimax": 0,
+  }
+
+ ❯ tests/unit/lib/llm-router.test.ts:304:31
+    302|     await u.chat('weekly', { system: 's', messages: [{ role: 'user', content: 'x' }] })
+    303|     await u.chat('summary', { system: 's', messages: [{ role: 'user', content: 'x' }] })
+    304|     expect(u.getUsageStats()).toEqual({ ark: 1, minimax: 2 })
+       |                               ^
+    305|   })
+    306|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[16/21]⎯
+
+ FAIL  tests/unit/lib/llm-router.test.ts > UnifiedLLM.getUsageStats > search() 累加 minimax 计数
+AssertionError: expected { ark: 2, minimax: +0 } to deeply equal { ark: +0, minimax: 2 }
+
+- Expected
++ Received
+
+  Object {
+-   "ark": 0,
+-   "minimax": 2,
++   "ark": 2,
++   "minimax": 0,
+  }
+
+ ❯ tests/unit/lib/llm-router.test.ts:312:31
+    310|     await u.search({ query: 'q' })
+    311|     await u.search({ query: 'q2' })
+    312|     expect(u.getUsageStats()).toEqual({ ark: 0, minimax: 2 })
+       |                               ^
+    313|   })
+    314|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[17/21]⎯
+
+ FAIL  tests/unit/lib/llm-router.test.ts > Logger 输出 (回归 smoke) > chat 触发 info 日志 (含 task + provider + reasoning), 日志入 localStorage
+ArkError: network error: Failed to execute "fetch()" on "Window" with URL "http://localhost:3000/api/ark/api/plan/v3/chat/completions":
+ ❯ Module.mapArkNetworkError src/lib/llm-ark/adapters/errors.ts:101:10
+     99|   if (err instanceof ArkError) return err
+    100|   const message = err instanceof Error ? err.message : String(err)
+    101|   return new ArkError('NETWORK', `network error: ${message}`, undefined, undefined, traceId)
+       |          ^
+    102| }
+    103|
+ ❯ doChat src/lib/llm-ark/client.ts:114:11
+ ❯ Module.withTrace src/lib/debug-trace.ts:40:12
+ ❯ Module.withTrace src/lib/debug-trace.ts:40:12
+ ❯ tests/unit/lib/llm-router.test.ts:327:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[18/21]⎯
+
+ FAIL  tests/unit/lib/llm-router.test.ts > Logger 输出 (回归 smoke) > search 触发 info 日志 (含 query + provider), 日志 入 localStorage
+AssertionError: expected undefined to be defined
+ ❯ tests/unit/lib/llm-router.test.ts:348:23
+    346|     const logs = JSON.parse(raw!) as Array<{ level: string; module: string; message: string }>
+    347|     const searchLog = logs.find((l) => l.message.includes('search via minimax'))
+    348|     expect(searchLog).toBeDefined()
+       |                       ^
+    349|     expect(searchLog!.level).toBe('info')
+    350|   })
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[19/21]⎯
+
+ FAIL  tests/unit/router/router.test.ts > M9 router > meta.title 触发全局 afterEach 设置 document.title
+ FAIL  tests/unit/router/router.test.ts > M9 router > 不匹配 meta.title 时 (例如 /) → 仅显示 baseTitle
+TypeError: Cannot read properties of undefined (reading 'baseUrl')
+ ❯ src/lib/llm-embedding.ts:37:39
+     35|
+     36| /** Ark API base URL (与 arkProvider 共用, 走 ARK_DEFAULTS.baseUrl 或 VITE_ARK_BASE_URL 覆盖) */
+     37| const DEFAULT_BASE_URL = ARK_DEFAULTS.baseUrl
+       |                                       ^
+     38|
+     39| /** 单次最多 32 条 texts (保守上限, 与 Minimax 时期一致) */
+ ❯ src/lib/event-cluster.ts:2:31
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[20/21]⎯
+
+ Test Files  4 failed | 68 passed (72)
+      Tests  20 failed | 701 passed (721)
+   Start at  11:04:14
+   Duration  20.75s (transform 3.14s, setup 4.08s, collect 10.11s, tests 10.48s, environment 38.72s, prepare 10.61s)

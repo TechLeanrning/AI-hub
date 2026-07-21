@@ -914,6 +914,33 @@ npm run build
 | 7 | BriefView 渲染 | EventCard 替代 / 双模式 | 双模式 (default v2, `?legacy=classify` v1) | 平滑过渡, 用户可对比 |
 | 8 | Embedding 模型 | Minimax embe-1 / Tavily / 其他 | Minimax embe-1 (本 proposal 推荐) | 已有 Minimax 依赖, Plan 内免费 |
 
+### Addendum (2026-07-21): 路由全切火山方舟 Agent Plan glm-5.2
+
+> **状态: ✅ 用户已批准 (2026-07-21, Phase 5 后追加)**
+
+用户决策: 废弃 Minimax M3, 所有 LLM task (chat + search + embedding) 全切火山方舟 agent plan:
+
+- **chat 类 task** (summary/score/weekly/code/search/fallback/ranking/campaigns/pricing/entity_extract/event_rank) -> `ark` + `glm-5.2`
+- **embedding** -> `ark` + `doubao-embedding-vision-250615` (多模态, 纯文本也支持)
+- **search** -> 已有 `arkProvider.search()` (豆包 web_search), 路由表改 provider 即可
+
+**原决策 #4 (event_rank 走 Minimax) 废弃** - agent plan 配额宽裕, 原 7.75x 担忧不再适用。
+**原决策 #8 (embedding 走 Minimax embe-1) 废弃** - 改走 Ark doubao-embedding-vision-250615。
+
+**Minimax adapter 保留** (`src/lib/llm-minimax/` 全目录, 84 个测试依赖) - 路由表不引用, 未来真要删走单独 cleanup PR。`VITE_MINIMAX_API_KEY` 保留作 fallback。
+
+**实施文件** (5 步, 详见 `C:\Users\zym9855\.claude\plans\greedy-inventing-bubble.md`):
+- `src/lib/llm-router.ts` - ROUTE_TABLE 全切 ark
+- `src/lib/llm-embedding.ts` - 重写 Minimax -> Ark (endpoint/env/请求体 `input`/响应 OpenAI 格式/通用 Error)
+- `src/types/llm.ts` + `src/types/event.ts` + `src/lib/event-cluster.ts` + `src/lib/event-ranker.ts` + `src/lib/llm-client.ts` - 注释更新
+- `.env` - 新增 `VITE_ARK_EMBEDDING_MODEL=doubao-embedding-vision-250615`
+
+**风险**:
+1. doubao-embedding-vision-250615 纯文本效果未知 (vision 模型主要给图片+文本) - 效果差换 `doubao-embedding-text-240715` (改 .env 一个变量)
+2. Ark agent plan embedding endpoint 假设 (`/api/ark/api/plan/v3/embeddings`) - 实测时第一个 embedding 调用会暴露
+3. Ark 配额 - 全切后所有 task 用同一配额, 实测确认
+4. Minimax adapter 保留的债务 - 未来 cleanup 需单独 PR
+
 ---
 
 ## 11. 关联文档

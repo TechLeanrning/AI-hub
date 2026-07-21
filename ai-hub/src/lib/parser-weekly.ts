@@ -2,15 +2,22 @@
 // M3b: Weekly Insight 生成 (PRD v1.4 §4.4 + module-specs/M3b-parser-weekly.md)
 // 单文件 ~140 行: 包装 M1d `generateWeekly` + 周范围计算 + Top 5 排序 + cache stub (M4 待接入)
 // 不引入新依赖 (M0 锁包); 失败不静默 (周报失败用户必须知道)
+//
+// v2 (2026-07-21): loadItemsForWeek 加 events fallback
+//   - v2 默认 triggerFetchV2 只写 events 不写 intel -> 周报读 intel 0 条 -> LLM 返空
+//   - 修: loadItemsForWeek 先读 intel (v1), 不足再读 events (v2) 并转 IntelItem 合并
+//   - 转换: Event.{title,summary,category,why_it_matters,final_score} -> IntelItem 同名字段
+//   - 派生: impact_area 从 impact 4 维 >= 7 阈值; time_sensitivity 从 timeframe 映射
 
 import type { IntelCategory, IntelItem, WeeklyInsight } from '@/types/intel'
+import type { Event } from '@/types/event'
 import { generateWeekly, WEEKLY_MIN_ITEMS } from '@/lib/llm-client'
 import { createLogger } from '@/lib/debug-logger'
 import { newTraceId, withTrace } from '@/lib/debug-trace'
 import { safeCall } from '@/lib/debug-error-boundary'
 // M4 接入 (2026-07-06): 走 IndexedDB meta store (cache) + storage-cache (loadItemsForWeek)
 import { getMeta, setMeta } from '@/lib/storage-queue'
-import { getIntelItemsInRange } from '@/lib/storage-cache'
+import { getIntelItemsInRange, getEventsInRange } from '@/lib/storage-cache'
 
 const log = createLogger('M3b')
 
@@ -319,14 +326,79 @@ function countByCategory(items: IntelItem[]): Record<IntelCategory, number> {
  * 拉取指定周的所有 IntelItem
  * M4 接入 (2026-07-06): 调 M4 getIntelItemsInRange(weekStart, weekEnd)
  * safeCall 兜底返 [], 失败不会让主流程炸
+ *
+ * v2 (2026-07-21): 加 events fallback
+ *   - v2 默认 triggerFetchV2 只写 events 不写 intel -> 单读 intel 周报 0 条 -> LLM 返空
+ *   - 修: 先读 intel (v1 path), 再读 events (v2 path) 转 IntelItem 合并
+ *   - 合并策略: 不去重 (intel 与 events 是不同 id 空间, 同事件可能既在 intel 也在 events, 但用户切模式时不会同时写两层)
+ *   - 转换: eventsToIntelItems 派生 impact_area / time_sensitivity
  */
 async function loadItemsForWeek(weekStart: string, weekEnd: string): Promise<IntelItem[]> {
   return safeCall(
     'M3b',
     'loadItemsForWeek',
     async () => {
-      return await getIntelItemsInRange(weekStart, weekEnd)
+      const intelItems = await getIntelItemsInRange(weekStart, weekEnd)
+      const events = await getEventsInRange(weekStart, weekEnd)
+      const eventsAsIntel = eventsToIntelItems(events)
+      if (events.length > 0) {
+        log.info('weekly items: intel + events fallback', {
+          fn: 'loadItemsForWeek',
+          meta: { intelCount: intelItems.length, eventCount: events.length, mergedCount: intelItems.length + eventsAsIntel.length }
+        })
+      }
+      return [...intelItems, ...eventsAsIntel]
     },
     []
   )
+}
+
+/**
+ * v2 (2026-07-21): Event -> IntelItem 转换 (weekly LLM 输入兼容)
+ * - 周报 LLM prompt 期望 IntelItem 结构, v2 默认模式只有 events, 需转换
+ * - 字段映射: title/summary/category/why_it_matters 直接复用
+ * - 派生字段:
+ *   - score: final_score (event-ranker 加权, 范围 1-10 与 IntelItem.score 一致)
+ *   - impact_area: impact 4 维中 >= 7 的维度 (高影响领域)
+ *   - time_sensitivity: timeframe 映射 (today/this_week=short, this_month=medium, watch=long)
+ *   - url/source: 取 sources[0].raw (事件主源)
+ *   - published_at: first_seen (事件首次发现时间)
+ *   - fetched_at/ai_processed_at: evaluated_at (事件评估时间)
+ * - meta.fromEvent 标记, 便于调试 + 后续真要分流时不混淆
+ */
+function eventsToIntelItems(events: Event[]): IntelItem[] {
+  return events.map((evt) => {
+    const primarySource = evt.sources[0]?.raw
+    const impact_area: IntelItem['impact_area'] = []
+    if (evt.impact.model >= 7) impact_area.push('model')
+    if (evt.impact.tool >= 7) impact_area.push('tool')
+    if (evt.impact.cost >= 7) impact_area.push('cost')
+    if (evt.impact.ecosystem >= 7) impact_area.push('ecosystem')
+
+    const time_sensitivity: IntelItem['time_sensitivity'] =
+      evt.timeframe === 'today' || evt.timeframe === 'this_week'
+        ? 'short'
+        : evt.timeframe === 'this_month'
+          ? 'medium'
+          : 'long'
+
+    return {
+      id: evt.id,
+      source: primarySource?.source ?? 'llm-search',
+      external_id: evt.id,
+      title: evt.title,
+      url: primarySource?.url ?? '',
+      snippet: evt.summary,
+      published_at: evt.first_seen,
+      meta: { fromEvent: true, event_id: evt.id, source_count: evt.source_count },
+      category: evt.category,
+      summary: evt.summary,
+      why_it_matters: evt.why_it_matters,
+      impact_area,
+      time_sensitivity,
+      score: evt.final_score,
+      fetched_at: evt.evaluated_at,
+      ai_processed_at: evt.evaluated_at
+    } satisfies IntelItem
+  })
 }

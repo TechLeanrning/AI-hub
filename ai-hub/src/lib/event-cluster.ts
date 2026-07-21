@@ -151,8 +151,10 @@ export function computeConfidence(candidate: Pick<EventCandidate, 'source_count'
 
 /**
  * 调 LLM 抽取 entity + 生成精炼标题
- * - 走 task 'entity_extract' (Minimax MiniMax-M3)
- * - batch 10 条/次, 并发 3
+ * - 走 task 'entity_extract' (Ark glm-5.2)
+ * - batch 10 条/次, 顺序调用 (不并发, 避免配额打爆)
+ * - timeoutMs=60s: glm-5.2 处理 batch=10 接近 30s 边缘, 默认 30s 经常超时 (实测 7/8 失败)
+ * - maxTokens=3000: 10 条 entity JSON 输出约 2-3k tokens, 2000 边缘会截断
  * - 失败兜底: 返空 entities + raw.title, 不阻塞聚类
  */
 async function extractEntities(
@@ -190,7 +192,8 @@ async function extractEntities(
             system: ENTITY_EXTRACT_PROMPT,
             messages: [{ role: 'user', content: JSON.stringify(batch) }],
             jsonMode: true,
-            maxTokens: 2000
+            maxTokens: 3000,
+            timeoutMs: 60000
           }, traceId)
           const parsed = parseJSON<EntityExtractResult[]>(
             res.content,

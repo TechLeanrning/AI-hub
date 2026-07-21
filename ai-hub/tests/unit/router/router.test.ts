@@ -30,8 +30,8 @@ beforeEach(() => {
 })
 
 describe('M9 router', () => {
-  it('路由表 8 条 (5 主 + insight + about + not-found)', () => {
-    expect(router.getRoutes()).toHaveLength(8)
+  it('路由表 9 条 (5 主 + insight + event + about + not-found)', () => {
+    expect(router.getRoutes()).toHaveLength(9)
   })
 
   it('5 主路由 + insight + about 全部懒加载 (component 是函数)', () => {

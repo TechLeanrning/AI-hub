@@ -35,8 +35,7 @@ import {
   setCachedIntel,
   getIntelItemsInRange,
   setCachedEvents,
-  getEventsInRange,
-  getTopEventsByScore
+  getEventsInRange
 } from '@/lib/storage-cache'
 import { useConfigStore } from './config.store'
 

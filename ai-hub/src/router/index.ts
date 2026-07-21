@@ -53,6 +53,14 @@ const routes: RouteRecordRaw[] = [
     meta: { title: '情报详情' }
   },
   {
+    // v2 (2026-07-21): 事件详情 (BriefView 默认走 v2 EventList, 点击跳此路由)
+    // 与 /insight/:id 共存: /insight 查 IntelItem (v1 文章级), /event 查 Event (v2 事件级)
+    path: '/event/:id',
+    name: 'event-detail',
+    component: () => import('@/views/EventDetailView.vue'),
+    meta: { title: '事件详情' }
+  },
+  {
     path: '/settings',
     name: 'settings',
     component: () => import('@/views/SettingsView.vue'),

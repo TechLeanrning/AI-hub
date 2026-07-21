@@ -31,6 +31,13 @@ export const routes: RouteRecordRaw[] = [
     meta: { title: '情报详情' }
   },
   {
+    // v2 (2026-07-21): 事件详情 (BriefView 默认 v2 EventList 点击跳此路由)
+    path: '/event/:id',
+    name: 'event-detail',
+    component: () => import('@/views/EventDetailView.vue'),
+    meta: { title: '事件详情' }
+  },
+  {
     path: '/settings',
     name: 'settings',
     component: () => import('@/views/SettingsView.vue'),

@@ -18,7 +18,7 @@ import type { SourceType } from '../lib/source-weights'
 
 /**
  * LLM 抽取的事件实体
- * - 由 task 'entity_extract' (Minimax) 从 RawItem.title + snippet 抽出
+ * - 由 task 'entity_extract' (Ark glm-5.2) 从 RawItem.title + snippet 抽出
  * - 用于 signature 生成 (同事件 = 同 model + vendor + action + month)
  *
  * @example
@@ -47,7 +47,7 @@ export interface Entity {
  * 事件候选 - Layer 1 (event-cluster) 输出
  * - 由 clusterEvents(raws, traceId) 生成
  * - 多源关联 (source_count >= 2 才晋升为 candidate, 单源过滤)
- * - 含 embedding (768-dim, Minimax embe-1) 用于 cosine 聚类兜底
+ * - 含 embedding (Ark doubao-embedding-vision-250615, 维度由模型决定) 用于 cosine 聚类兜底
  * - confidence 由 computeConfidence(candidate) 计算 (多源验证)
  */
 export interface EventCandidate {
@@ -69,7 +69,7 @@ export interface EventCandidate {
   }>
   /** LLM 抽取的实体 (model/vendor/action/date 组合, 单个) */
   entities: Entity
-  /** 768-dim (Minimax embe-1), 用于 cosine 聚类兜底 */
+  /** Ark doubao-embedding-vision-250615 向量 (维度由模型决定), 用于 cosine 聚类兜底 */
   embedding: number[]
   /** 事件首次发现时间 (ISO 8601) */
   first_seen: string
