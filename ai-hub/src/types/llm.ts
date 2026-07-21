@@ -4,7 +4,25 @@
 // v1.1.2 扩: ranking (LLM 推断 Top 8) / campaigns (LLM 联网抓活动) / pricing (LLM 联网抓价格)
 //   - 路由都走 minimax (类似 weekly: 长输出 + 需联网)
 //   - 走 §10.11 L3 扩展, 不破旧 ROUTE_TABLE 6 个 entry
-export type LLMTask = 'summary' | 'score' | 'weekly' | 'code' | 'search' | 'fallback' | 'ranking' | 'campaigns' | 'pricing'
+//
+// v2 (2026-07-21, proposal 2026-07-21-intelligence-pipeline-v2.md) 扩:
+//   - entity_extract: LLM 抽 entity (model/vendor/action/date), 走 minimax (量大)
+//   - event_rank: 事件价值评估 (类似 score, 但输入是 EventCandidate), 走 minimax (Ark 配额会超 7.75x)
+//   - embedding: Minimax embe-1 (768-dim), 用于 event-cluster cosine 聚类兜底
+//   - 走 §10.11 L3 扩展, 不破旧 ROUTE_TABLE 9 个 entry
+export type LLMTask =
+  | 'summary'
+  | 'score'
+  | 'weekly'
+  | 'code'
+  | 'search'
+  | 'fallback'
+  | 'ranking'
+  | 'campaigns'
+  | 'pricing'
+  | 'entity_extract'
+  | 'event_rank'
+  | 'embedding'
 export type Provider = 'ark' | 'minimax'
 
 export interface ChatRequest {

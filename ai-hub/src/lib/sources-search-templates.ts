@@ -13,10 +13,17 @@
 //   - 新版 DAILY 注入今天日期, WEEKLY 注入本周一~今天日期范围
 //   - 让搜索引擎拿到强时间锚点, 返回真正当天/当周的内容
 //
+// v2 (2026-07-21, proposal 2026-07-21-intelligence-pipeline-v2.md §2.2.5): Query 窄化
+//   - 诊断坑 #2: 旧 DAILY 模板塞 10+ 关键词 (AI/LLM/Agent/MCP/...) 太宽, 搜索引擎返回营销号
+//   - 加 4 个 site 限定窄模板 (openai-official / anthropic-official / arxiv-papers / hf-trending)
+//   - 每个窄模板带 source_weight / source_type / vendor meta (withWeight helper)
+//   - 保留 DAILY/WEEKLY 作兜底 (覆盖面广, 营销号风险高但作为补充源)
+//
 // 不引入新依赖 (M0 锁包)
 
 import type { RawItem } from '@/types/intel'
 import type { SearchResult } from '@/types/llm'
+import type { SourceType } from './source-weights'
 
 /**
  * 模板接口 (spec §2)
@@ -52,6 +59,66 @@ function getCurrentWeekRange(): { weekStart: Date; weekEnd: Date } {
   const thisMonday = new Date(now)
   thisMonday.setDate(now.getDate() - offsetToThisMonday)
   return { weekStart: thisMonday, weekEnd: now }
+}
+
+// === v2 (2026-07-21) helper: 月份标签 + withWeight ===
+
+const EN_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December']
+
+/**
+ * 当前月份标签 (中/英/紧凑/年)
+ * - 与 sources-ranking-llm.ts currentMonthLabels 同款逻辑, 不 export 避免改 lib 公开接口
+ * - 窄模板 buildQuery 用 en 字段 (site:openai.com new model release announcement July 2026)
+ */
+function currentMonthLabels(): { zh: string; en: string; compact: string; year: string } {
+  const now = new Date()
+  const year = now.getFullYear()
+  const month = now.getMonth() + 1
+  return {
+    zh: `${year}年${month}月`,
+    en: `${year} ${EN_MONTHS[month - 1]}`,
+    compact: `${year} ${month}月`,
+    year: `${year}`
+  }
+}
+
+/**
+ * v2 withWeight helper: 生成带 source_weight / source_type / vendor meta 的 toRawItems
+ * - 包装 SearchResult -> RawItem 转换, 自动注入可信度元数据
+ * - source_weight 用于 event-ranker.final_score 加权 (proposal §2.4.1)
+ * - source_type 用于 event-cluster.computeConfidence 多源验证 (proposal §2.3.5)
+ * - vendor 用于 entity_extract LLM 抽取锚点
+ *
+ * @param prefix         external_id 前缀 (避免和 M2a 重复)
+ * @param templateId     source_template 值 (M3 parser 二次过滤用)
+ * @param weight         1-10, 静态权重 (official=10, paper=9, repo=7)
+ * @param sourceType     源类型 (进 meta.source_type)
+ * @param vendor         厂商名 (进 meta.vendor)
+ */
+function withWeight(
+  prefix: string,
+  templateId: string,
+  weight: number,
+  sourceType: SourceType,
+  vendor: string
+): (results: SearchResult[], query: string) => RawItem[] {
+  return (results, query) =>
+    results.map((r, i) => ({
+      source: 'llm-search',
+      external_id: `${prefix}-${Date.now()}-${i}`,
+      title: r.title,
+      url: r.url,
+      snippet: r.snippet,
+      published_at: r.publishedAt ?? new Date().toISOString(),
+      meta: {
+        query,
+        source_template: templateId,
+        source_weight: weight,
+        source_type: sourceType,
+        vendor
+      }
+    }))
 }
 
 // === Template 1: 价格变化追踪 ===
@@ -144,13 +211,56 @@ export const WEEKLY_PRODUCT_TEMPLATE: SearchTemplate = {
     }))
 }
 
+// === v2 (2026-07-21) Template 5-8: 4 个 site 限定窄模板 ===
+// proposal §2.2.5: 解决坑 #2 (query 太宽), 每个模板 site 限定 + 厂商锚点 + 月份动态
+// - 走豆包 web_search (内网可达), site: 限定域名避免营销号
+// - 每个模板带 source_weight / source_type / vendor (withWeight helper)
+// - 与 DAILY/WEEKLY 兜底共存: 4 窄模板拿精准官方源, DAILY/WEEKLY 拿综合兜底
+
+export const OPENAI_OFFICIAL_TEMPLATE: SearchTemplate = {
+  id: 'openai-official',
+  description: 'OpenAI 官方动态 (site 限定)',
+  template: 'site:openai.com new model release announcement {month}',
+  buildQuery: () => `site:openai.com new model release announcement ${currentMonthLabels().en}`,
+  toRawItems: withWeight('openai-official', 'openai-official', 10, 'official', 'openai')
+}
+
+export const ANTHROPIC_OFFICIAL_TEMPLATE: SearchTemplate = {
+  id: 'anthropic-official',
+  description: 'Anthropic 官方动态 (site 限定)',
+  template: 'site:anthropic.com news Claude release {month}',
+  buildQuery: () => `site:anthropic.com news Claude release ${currentMonthLabels().en}`,
+  toRawItems: withWeight('anthropic-official', 'anthropic-official', 10, 'official', 'anthropic')
+}
+
+export const ARXIV_PAPERS_TEMPLATE: SearchTemplate = {
+  id: 'arxiv-papers',
+  description: 'arXiv AI 论文 (site 限定)',
+  template: 'arxiv cs.AI cs.LG {month} LLM agent benchmark',
+  buildQuery: () => `arxiv cs.AI cs.LG ${currentMonthLabels().en} LLM agent benchmark`,
+  toRawItems: withWeight('arxiv-papers', 'arxiv-papers', 9, 'paper', 'arxiv')
+}
+
+export const HF_TRENDING_TEMPLATE: SearchTemplate = {
+  id: 'hf-trending',
+  description: 'HuggingFace 新模型 (site 限定)',
+  template: 'site:huggingface.co new model trending {month}',
+  buildQuery: () => `site:huggingface.co new model trending ${currentMonthLabels().en}`,
+  toRawItems: withWeight('hf-trending', 'hf-trending', 8, 'repo', 'huggingface')
+}
+
 /**
  * 内置模板列表 - 给上层 (M4 调度 / DebugPanel) 选择用
  * 顺序按 spec §4.2 排 (v1.1.7: 加 daily-product 在 weekly 前)
+ * v2 (2026-07-21): 加 4 个 site 限定窄模板 (proposal §2.2.5)
  */
 export const searchTemplates: readonly SearchTemplate[] = [
   PRICE_CHANGE_TEMPLATE,
   OFFICIAL_ANNOUNCEMENT_TEMPLATE,
   DAILY_PRODUCT_TEMPLATE,
-  WEEKLY_PRODUCT_TEMPLATE
+  WEEKLY_PRODUCT_TEMPLATE,
+  OPENAI_OFFICIAL_TEMPLATE,
+  ANTHROPIC_OFFICIAL_TEMPLATE,
+  ARXIV_PAPERS_TEMPLATE,
+  HF_TRENDING_TEMPLATE
 ] as const

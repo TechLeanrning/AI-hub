@@ -5,7 +5,9 @@ export type IntelCategory = 'L0' | 'L1' | 'L2' | 'L3' | 'L4'
 
 /** 原始情报 (数据源输出,未经 LLM 处理) */
 export interface RawItem {
-  source: 'hn' | 'github' | 'arxiv' | 'blog' | 'pricing' | 'llm-search'
+  // v2 (2026-07-21) 扩: 加 'tavily' | 'rss-mirror' (proposal §2.2.3 §2.2.4)
+  // 走 §10.11 L3 扩展, 不破旧源 (hn/arxiv 保留为类型, v1.1.6 已从 ALL_SOURCES 移除但类型宽容)
+  source: 'hn' | 'github' | 'arxiv' | 'blog' | 'pricing' | 'llm-search' | 'tavily' | 'rss-mirror'
   external_id: string
   title: string
   url: string

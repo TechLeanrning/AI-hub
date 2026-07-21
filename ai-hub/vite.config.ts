@@ -53,6 +53,35 @@ export default defineConfig({
         target: 'https://ark.cn-beijing.volces.com',
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/api\/ark/, '')
+      },
+      // v2 (2026-07-21, proposal 2026-07-21-intelligence-pipeline-v2.md §3.3): 三源融合 dev proxy
+      // - /api/tavily -> Tavily API (专为 AI agent 设计的搜索, 返回结构化结果 + score)
+      // - /api/rss/* -> 4 个官方 RSS 镜像 (openai/deepmind/arxiv/hf, 解决 GFW 屏蔽)
+      // prod 由 nginx 反代等价路径 (见 proposal §3.3 nginx 配置片段)
+      '/api/tavily': {
+        target: 'https://api.tavily.com',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/api\/tavily/, '')
+      },
+      '/api/rss/openai': {
+        target: 'https://openai.com',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/api\/rss\/openai/, '/blog/rss.xml')
+      },
+      '/api/rss/deepmind': {
+        target: 'https://deepmind.google',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/api\/rss\/deepmind/, '/blog/rss.xml')
+      },
+      '/api/rss/arxiv-cs.AI': {
+        target: 'http://export.arxiv.org',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/api\/rss\/arxiv-cs\.AI/, '/rss/cs.AI')
+      },
+      '/api/rss/hf-trending': {
+        target: 'https://huggingface.co',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/api\/rss\/hf-trending/, '/blog/feed.xml')
       }
     }
   }

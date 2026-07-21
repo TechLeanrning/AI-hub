@@ -65,7 +65,16 @@ const ROUTE_TABLE: Record<LLMTask, RouteDecision> = {
   // v1.1.2 扩: ranking/campaigns/pricing 走 minimax (类似 weekly: 长输出 + 联网)
   ranking:  { provider: 'minimax', model: 'MiniMax-M3',         reasoning: 'v1.1.2 ranking LLM 推断, 长输出走 minimax' },
   campaigns:{ provider: 'minimax', model: 'MiniMax-M3',         reasoning: 'v1.1.2 campaigns LLM 联网抓, 走 minimax' },
-  pricing:  { provider: 'minimax', model: 'MiniMax-M3',         reasoning: 'v1.1.2 pricing LLM 联网抓, 走 minimax' }
+  pricing:  { provider: 'minimax', model: 'MiniMax-M3',         reasoning: 'v1.1.2 pricing LLM 联网抓, 走 minimax' },
+  // v2 (2026-07-21, proposal 2026-07-21-intelligence-pipeline-v2.md §2.4.2) 扩:
+  //   entity_extract / event_rank 走 chat 路由, embedding 走独立 embedTexts() 函数
+  //   - entity_extract: 抽 entity (model/vendor/action/date), 量大走 Minimax
+  //   - event_rank: 事件评估 (类似 score, 但输入是 EventCandidate), 走 Minimax (Ark 20k/月配额会超 7.75x, 见 proposal §6)
+  //   - embedding: Minimax embe-1 (768-dim), 实际调用走 llm-embedding.ts embedTexts(),
+  //     此 entry 仅用于 ROUTE_TABLE_PUBLIC 完整性 + DebugPanel 展示
+  entity_extract: { provider: 'minimax', model: 'MiniMax-M3', reasoning: 'v2 抽 entity, 量大走 Minimax' },
+  event_rank:     { provider: 'minimax', model: 'MiniMax-M3', reasoning: 'v2 事件评估, Ark 配额会超 7.75x, 走 Minimax' },
+  embedding:      { provider: 'minimax', model: 'embe-1',      reasoning: 'v2 embedding, 实际走 embedTexts(), 此 entry 仅用于调试 UI' }
 }
 
 /** 暴露给测试 + 调试 UI 的路由表 (不可变快照) */
