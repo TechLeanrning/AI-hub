@@ -569,10 +569,7 @@ async function writeCache<T>(key: string, value: T): Promise<void> {
   await setMeta(key, { value, updatedAt: new Date().toISOString() } satisfies CachedPayload<T>)
 }
 
-/**
- * 读 cache (无视 TTL, 给 fallback 用) - 与 readCache 区别: 不检查时间
- */
-async function readCacheStale<T>(key: string): Promise<T | null> {
+export async function readCacheStale<T>(key: string): Promise<T | null> {
   const cached = await getMeta(key)
   if (!cached || typeof cached !== 'object' || !('value' in cached)) return null
   return (cached as CachedPayload<T>).value

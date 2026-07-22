@@ -14,7 +14,7 @@ import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import type { ModelRanking, VendorCampaign, PricingRecord } from '@/types/source'
 import { createLogger } from '@/lib/debug-logger'
-import { getLlmRanking, getLlmCampaigns, getLlmPricing, resetDailyQuota, getDailyQuotaStatus } from '@/lib/sources-ranking-llm'
+import { getLlmRanking, getLlmCampaigns, getLlmPricing, resetDailyQuota, getDailyQuotaStatus, readCacheStale } from '@/lib/sources-ranking-llm'
 
 const log = createLogger('M8-infra')
 
@@ -33,6 +33,34 @@ export const useInfraStore = defineStore('infra', () => {
   const campaigns = ref<VendorCampaign[]>([])
   const llmPricing = ref<PricingRecord[]>([])
   const lastAutoRefresh = ref<string | null>(null)
+
+  /**
+   * v1.1.13: 初始化时从 IndexedDB 读缓存回填 state (页面刷新后不丢数据)
+   * - 不调 LLM, 不消耗配额
+   * - 读 stale cache (无视 TTL), 上次刷新什么就显示什么
+   */
+  async function initFromCache(): Promise<void> {
+    try {
+      log.info('initFromCache start')
+      const [ranking, camp, pricing] = await Promise.all([
+        readCacheStale<ModelRanking[]>('last-known-ranking'),
+        readCacheStale<VendorCampaign[]>('last-known-campaigns'),
+        readCacheStale<PricingRecord[]>('last-known-pricing')
+      ])
+      if (ranking && ranking.length > 0) modelRanking.value = ranking
+      if (camp && camp.length > 0) campaigns.value = camp
+      if (pricing && pricing.length > 0) llmPricing.value = pricing
+      log.info('initFromCache done', {
+        meta: {
+          rankingCount: modelRanking.value.length,
+          campaignsCount: campaigns.value.length,
+          llmPricingCount: llmPricing.value.length
+        }
+      })
+    } catch (err) {
+      log.warn('initFromCache failed', { meta: { error: String(err) } })
+    }
+  }
 
   /**
    * v1.1.3: 刷新模型多维排名 (LLM 实时搜 Top 10 × 8 维)
@@ -122,6 +150,8 @@ export const useInfraStore = defineStore('infra', () => {
     refreshCampaigns,
     refreshLlmPricing,
     refreshAll,
+    // v1.1.13: 初始化从 IndexedDB 读缓存
+    initFromCache,
     // v1.1.3 dev 工具: 重置每日 LLM 配额 (测试期被锁后用)
     resetDailyQuota,
     getDailyQuotaStatus

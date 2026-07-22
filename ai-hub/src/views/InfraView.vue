@@ -37,6 +37,8 @@ const {
   refreshLlmPricing,
   // v1.1.5: 页面级 "刷新全部" (并行刷 3 section, 解决同步刷新诉求)
   refreshAll,
+  // v1.1.13: 初始化从 IndexedDB 读缓存
+  initFromCache,
   // v1.1.3 dev 工具
   resetDailyQuota,
   getDailyQuotaStatus
@@ -60,7 +62,11 @@ async function handleRefreshAll(): Promise<void> {
 }
 
 // v1.1.4: 不再 onMounted 自动 refreshAll (用户决策) — 进页面默认读 IndexedDB 缓存
-// 只有用户点 3 个刷新按钮 / [重置 (dev)] 才触发 LLM 调用
+// v1.1.13: onMounted 调用 initFromCache 从 IndexedDB 读缓存回填 state (不消耗配额)
+import { onMounted } from 'vue'
+onMounted(() => {
+  void initFromCache()
+})
 void refreshQuotaInfo()
 </script>
 

@@ -33,6 +33,8 @@ export interface UseInfraReturn {
   refreshCampaigns: () => Promise<void>
   refreshLlmPricing: () => Promise<void>
   refreshAll: () => Promise<void>
+  // v1.1.13: 初始化从 IndexedDB 读缓存
+  initFromCache: () => Promise<void>
   // v1.1.3 dev 工具
   resetDailyQuota: () => Promise<void>
   getDailyQuotaStatus: () => Promise<{ used: number; limit: number; resetAt: string }>
@@ -59,6 +61,8 @@ export function useInfra(): UseInfraReturn {
     refreshCampaigns: () => store.refreshCampaigns(),
     refreshLlmPricing: () => store.refreshLlmPricing(),
     refreshAll: () => store.refreshAll(),
+    // v1.1.13: 初始化从 IndexedDB 读缓存
+    initFromCache: () => store.initFromCache(),
     // v1.1.3 dev 工具
     resetDailyQuota: () => store.resetDailyQuota(),
     getDailyQuotaStatus: () => store.getDailyQuotaStatus()
