@@ -29,6 +29,14 @@
 //   - PRICING_USER_TEMPLATE 加 "每 vendor 最多 2 模型" 约束
 //   - RANKING_SYSTEM 改回严格 7:3 强约束 (v1.1.5 "不强制比例" 实测 LLM 经常返 5:5)
 //
+// v1.1.10 (2026-07-22, 用户反馈 "ranking 漏 glm-5.2 / pricing 国内 10+海外 3 / 只抓旗舰"):
+//   - ranking: 3 个 search query 加 GLM/智谱; 加 OpenRouter 真实模型候选池注入 prompt (A+B 双路合并)
+//   - ranking 比例保持 7:3 不变 (用户只说 pricing 改 10:3)
+//   - pricing: 新增 PRICING_DOMESTIC_TOP=10 / PRICING_OVERSEAS_TOP=3 常量 + enforcePricingRatio
+//   - pricing: filterFlagshipAndValuePerVendor -> filterFlagshipPerVendor (砍 value 分支, 只留旗舰)
+//   - 删 VALUE_PATTERNS / isValueModel / pickCheapest (死代码)
+//   - PRICING prompt 改 "每 vendor 只 1 旗舰" (推翻 v1.1.9 "旗舰+性价比 2 个" 决策)
+//
 // v1.1.3 关键修复 (2026-07-14): MiniMax-M3 不返 JSON, 改用 markdown 表格输出
 //   - 角色/约束放 system 消息, schema/格式要求放 user 消息 (实测 M3 只遵循 user 指令)
 //   - parseJSON 改 parseMarkdownTable (utils/markdown.ts) -- v1.1.8 又改回 parseJSON
@@ -174,6 +182,10 @@ const log = createLogger('M2c-llm-ranking')
 export const EXPECTED_RANKING_COUNT = 80  // 10 model × 8 dim = 80 entries
 export const DOMESTIC_RATIO = 7          // 7 国内 (v1.1.5: 6 -> 7, per user 2026-07-14)
 export const OVERSEAS_RATIO = 3          // 3 海外 (v1.1.5: 4 -> 3, per user 2026-07-14)
+// v1.1.10: pricing 国内 top 10 + 海外 top 3 (per user 2026-07-21 第三轮反馈)
+// 独立于 ranking 的 DOMESTIC_RATIO/OVERSEAS_RATIO (ranking 保持 7:3 不变)
+export const PRICING_DOMESTIC_TOP = 10
+export const PRICING_OVERSEAS_TOP = 3
 
 /** 提案 §2.6: 每日 LLM call 60 上限 (v1.1.4: 30 -> 60, 搜索次数翻倍)
  *  - ranking fetch 用 3 个 search query (国内/海外/综合) = 3 quota
@@ -228,6 +240,20 @@ function isDomestic(vendor: string): boolean {
   return DOMESTIC_VENDORS.has(vendor.toLowerCase().trim())
 }
 
+// === v1.1.10: 海外 vendor 白名单 (ranking OpenRouter 候选池过滤, 避免 100+ 模型全塞 LLM) ===
+/**
+ * 海外厂商白名单 (与 PRICING_SYSTEM prompt 中 "海外: OpenAI/Anthropic/Google/Meta/Mistral/Cohere" 对齐)
+ * 用于 fetchRankingInternal 拉 OpenRouter 候选池时过滤, 只保留主流海外 vendor
+ */
+const OVERSEAS_WHITELIST = new Set(['openai', 'anthropic', 'google'])
+
+/**
+ * v1.1.11: 海外厂商优先级 (pricing 海外 top 3 选择用, 不按价格排)
+ * per user 2026-07-22 反馈 "没有 gpt 和 claude" - 旧版按价格排序, OpenAI/Google 因价格低被挤出 top 3
+ * 优先级: OpenAI > Anthropic > Google > Meta > Mistral > Cohere (三大厂优先)
+ */
+const OVERSEAS_PRIORITY = ['openai', 'anthropic', 'google', 'meta', 'mistral', 'cohere']
+
 // === v1.1.9: 老模型黑名单 + 旗舰/性价比 pattern (module scope) ===
 
 /**
@@ -239,7 +265,8 @@ const OLD_MODEL_PATTERNS = [
   /gpt-?[34]\b/i, /gpt-?3\.5/i, /claude-?[23]\b/i, /claude-?instant/i,
   /deepseek-?v[23]\b/i, /qwen-?[12]\b/i, /qwen-?max-?old/i,
   /glm-?[34]\b/i, /mistral-?7b/i, /llama-?[12]\b/i,
-  /step/i  // 砍 stepfun / Step 系列
+  /step/i,  // 砍 stepfun / Step 系列
+  /\bo1\b/i  // v1.1.12: o1 系列 (o1/o1-pro/o1-mini, 2024 年老 reasoning 模型, 价格极高但非当前旗舰)
 ]
 
 function isOldModel(model: string): boolean {
@@ -248,6 +275,7 @@ function isOldModel(model: string): boolean {
 
 /**
  * v1.1.9: 旗舰模型 pattern (per user 2026-07-21 反馈 "每厂商最多 2 模型 (旗舰+性价比)")
+ * v1.1.10: 保留, 用于 filterFlagshipPerVendor (砍 value 分支后只剩旗舰识别)
  * 匹配 max/pro/opus/ultra/plus/premium/large/big/flagship/top/seed/pangu 等
  */
 const FLAGSHIP_PATTERNS = [
@@ -255,43 +283,104 @@ const FLAGSHIP_PATTERNS = [
   /\blarge\b/i, /\bbig\b/i, /\bflagship\b/i, /\btop\b/i, /\bseed\b/i, /\bpangu\b/i
 ]
 
-/**
- * v1.1.9: 性价比模型 pattern (轻量/便宜版)
- * 匹配 mini/haiku/flash/lite/nano/small/turbo/air/swift/light 等
- */
-const VALUE_PATTERNS = [
-  /\bmini\b/i, /\bhaiku\b/i, /\bflash\b/i, /\blite\b/i, /\bnano\b/i, /\bsmall\b/i,
-  /\bturbo\b/i, /\bair\b/i, /\bswift\b/i, /\blight\b/i
-]
-
 function isFlagship(model: string): boolean {
   return FLAGSHIP_PATTERNS.some((p) => p.test(model))
 }
-function isValueModel(model: string): boolean {
-  return VALUE_PATTERNS.some((p) => p.test(model))
+
+/**
+ * v1.1.11: 非旗舰黑名单 (性价比/小版本/轻量模型)
+ * 用于 filterFlagshipPerVendor 先过滤掉非旗舰, 避免 mini/flash/lite/haiku 等被误选为旗舰
+ * per user 2026-07-22 反馈 "旗舰判断不对, 有的都不是旗舰"
+ * v1.1.12: 加 fast/quick/instant (per user 反馈 "claude-opus-4.7-fast 不是旗舰")
+ * v1.1.12: 移除 turbo (turbo 在腾讯 hunyuan-turbo 是旗舰, 不是通用非旗舰标识)
+ */
+const NON_FLAGSHIP_PATTERNS = [
+  /\bmini\b/i, /\bflash\b/i, /\blite\b/i, /\bhaiku\b/i, /\bnano\b/i,
+  /\bsmall\b/i, /\bair\b/i, /\bswift\b/i, /\blight\b/i,
+  /\bedge\b/i, /\bdistill\b/i, /\bpreview\b/i, /\bbeta\b/i,
+  /\bfast\b/i, /\bquick\b/i, /\binstant\b/i
+]
+
+function isNonFlagship(model: string): boolean {
+  return NON_FLAGSHIP_PATTERNS.some((p) => p.test(model))
 }
 
-/** 按 outputPrice 降序, 取最贵 (旗舰候选) */
+/** 按 outputPrice 降序, 取最贵 (旗舰候选; v1.1.10: filterFlagshipPerVendor 唯一 picker, 砍 value 后不再需要 pickCheapest) */
 function pickMostExpensive(records: PricingRecord[]): PricingRecord | undefined {
   if (records.length === 0) return undefined
   return records.slice().sort((a, b) => (b.outputPrice ?? 0) - (a.outputPrice ?? 0))[0]
 }
 
-/** 按 outputPrice 升序, 取最便宜 (性价比候选) */
-function pickCheapest(records: PricingRecord[]): PricingRecord | undefined {
-  if (records.length === 0) return undefined
-  return records.slice().sort((a, b) => (a.outputPrice ?? Infinity) - (b.outputPrice ?? Infinity))[0]
+/**
+ * v1.1.11: 从 model 名提取版本号 (用于 filterFlagshipPerVendor 的 "最新版本号 fallback")
+ * per user 2026-07-22 反馈 "minimax 是 m1, kimi 是 k2" - "最贵 fallback" 选了老版本高价模型
+ *
+ * 提取规则: 找 model 名里所有数字 (含小数), 取最大的
+ * - "deepseek-v4" -> 4, "kimi-k3" -> 3, "glm-5.2" -> 5.2
+ * - "minimax-M3" -> 3, "gpt-5.6-pro" -> 5.6, "qwen3-max" -> 3
+ * - "command-r-plus" -> 0 (无数字)
+ */
+function extractVersionNumber(model: string): number {
+  const matches = model.match(/\d+(\.\d+)?/g)
+  if (!matches || matches.length === 0) return 0
+  return Math.max(...matches.map(Number))
 }
 
 /**
- * v1.1.9: 每厂商最多 2 模型 (旗舰 + 性价比)
- * - vendor 模型 ≤ 2: 全保留
- * - vendor 模型 > 2:
- *   - 旗舰 = 匹配 FLAGSHIP_PATTERNS 的最贵那条; 无匹配则全组最贵
- *   - 性价比 = 匹配 VALUE_PATTERNS 的最便宜那条; 无匹配则全组最便宜 (排除旗舰)
- * - vendor 只有 1 模型 (e.g. FALLBACK_PRICING): 全保留 (不强制凑 2 个)
+ * v1.1.11: 按版本号降序, 取最新 (替代 "最贵 fallback")
+ * 用于 filterFlagshipPerVendor 无 flagship pattern 时的 fallback
+ * - minimax-m1 (1) vs minimax-M3 (3) -> M3 (新旗舰)
+ * - kimi-k2 (2) vs kimi-k3 (3) -> k3 (新旗舰)
+ * - deepseek-v4 (4) vs deepseek-r1 (1) -> v4 (新旗舰)
  */
-function filterFlagshipAndValuePerVendor(records: PricingRecord[]): PricingRecord[] {
+function pickLatestVersion(records: PricingRecord[]): PricingRecord | undefined {
+  if (records.length === 0) return undefined
+  return records.slice().sort((a, b) => extractVersionNumber(b.model) - extractVersionNumber(a.model))[0]
+}
+
+/**
+ * v1.1.12: 模型名提取 regex (用于 extractLatestModelsFromSearch)
+ * 匹配已知 vendor 前缀 + 至少含一个数字的完整模型名
+ * e.g. kimi-k3, glm-5.2, deepseek-v4, gpt-5.6-pro, claude-opus-4.8, minimax-M3, qwen3-max
+ */
+const MODEL_NAME_PATTERN = /\b(kimi|glm|deepseek|qwen|claude|gpt|gemini|llama|mistral|doubao|minimax|ernie|spark|hunyuan|pangu|command-r)[\w.-]*\d[\w.-]*/gi
+
+/**
+ * v1.1.12: 从搜索结果提取 "当年新发布" 模型名
+ * 用于 ranking prompt 注入 (新模型权重高) + pricing filterFlagshipPerVendor 优先选
+ * per user 2026-07-22 "结合搜索判断最新模型打分, 新的模型权重要高一点"
+ *
+ * 提取规则:
+ * - snippet 含当年年份 (e.g. "2026") 或 "最新" "新发布" "new release" 等
+ * - 从这些 snippet 里 regex 提取模型名 (vendor 前缀 + 版本号)
+ * - 返回 Set<string>, 元素为 model 名 (小写)
+ */
+function extractLatestModelsFromSearch(results: SearchResult[], year: string): Set<string> {
+  const latest = new Set<string>()
+  for (const r of results) {
+    const text = `${r.title} ${r.snippet}`.toLowerCase()
+    if (text.includes(year) || text.includes('最新') || text.includes('新发布') || text.includes('new release')) {
+      const matches = text.match(MODEL_NAME_PATTERN)
+      if (matches) {
+        for (const m of matches) {
+          latest.add(m)
+        }
+      }
+    }
+  }
+  return latest
+}
+
+/**
+ * v1.1.10: 每厂商只 1 旗舰模型 (推翻 v1.1.9 "旗舰+性价比 2 个" 决策, per user 2026-07-21 第三轮反馈)
+ * - vendor 模型 ≤ 1: 全保留 (Q3 工程决策, 保证 vendor 不消失)
+ * - vendor 模型 > 1:
+ *   - v1.1.12: 优先选搜索证实最新的模型 (latestModels 集合里的)
+ *   - 旗舰 = 匹配 FLAGSHIP_PATTERNS 的最新版本那条 (v1.1.12: pickMostExpensive -> pickLatestVersion)
+ *   - 无匹配则全组最新版本 (Q2 决策: 最新版本 fallback)
+ *   - 砍掉所有性价比/小版本变体 (不再保留 mini/flash/lite/fast 等)
+ */
+function filterFlagshipPerVendor(records: PricingRecord[], latestModels?: Set<string>): PricingRecord[] {
   const byVendor = new Map<string, PricingRecord[]>()
   for (const r of records) {
     const v = r.vendor.toLowerCase().trim()
@@ -302,38 +391,82 @@ function filterFlagshipAndValuePerVendor(records: PricingRecord[]): PricingRecor
 
   const out: PricingRecord[] = []
   for (const [, group] of byVendor) {
-    if (group.length <= 2) {
+    if (group.length <= 1) {
+      // v1.1.10: vendor 只有 1 模型全保留 (Q3 决策)
       out.push(...group)
       continue
     }
-    // 旗舰: 优先匹配 flagship pattern, 取最贵
-    const flagshipMatches = group.filter((r) => isFlagship(r.model))
-    const pickedFlagship = pickMostExpensive(flagshipMatches.length > 0 ? flagshipMatches : group)
-    // 性价比: 优先匹配 value pattern, 取最便宜 (排除旗舰)
-    const valueCandidates = group.filter((r) => r !== pickedFlagship)
-    const valueMatches = valueCandidates.filter((r) => isValueModel(r.model))
-    const pickedValue = valueMatches.length > 0
-      ? pickCheapest(valueMatches)
-      : pickCheapest(valueCandidates)
-    if (pickedFlagship) out.push(pickedFlagship)
-    if (pickedValue && pickedValue !== pickedFlagship) out.push(pickedValue)
+    // v1.1.11: 先过滤掉非旗舰 (mini/flash/lite/haiku/nano/air/fast 等), 避免性价比模型被误选为旗舰
+    const candidates = group.filter((r) => !isNonFlagship(r.model))
+    // 极端情况: 全被过滤掉 (vendor 全是 mini/flash) -> 保留原组走 fallback, 不丢 vendor
+    const pool = candidates.length > 0 ? candidates : group
+
+    // v1.1.12: 优先选搜索证实最新的模型 (per user "结合搜索判断最新模型")
+    if (latestModels && latestModels.size > 0) {
+      const latestInGroup = pool.filter((r) => latestModels.has(r.model.toLowerCase()))
+      if (latestInGroup.length > 0) {
+        const picked = pickLatestVersion(latestInGroup)
+        if (picked) { out.push(picked); continue }
+      }
+    }
+
+    // v1.1.12: flagshipMatches 用 pickLatestVersion 代替 pickMostExpensive
+    // 旧版按价格选会选老但贵的模型 (o1-pro $600 > gpt-5.6-pro $15), 按版本号选最新更合理
+    const flagshipMatches = pool.filter((r) => isFlagship(r.model))
+    const picked = flagshipMatches.length > 0
+      ? pickLatestVersion(flagshipMatches)
+      : pickLatestVersion(pool)
+    if (picked) out.push(picked)
   }
   return out
 }
 
 /**
- * v1.1.9: 强制 7:3 国内:海外比例 (per user 2026-07-21 反馈 "7 国内 3 国外")
- * - 按平均分降序排国内组 -> 取前 7
- * - 按平均分降序排海外组 -> 取前 3
+ * v1.1.11: 8 维度加权权重 (per RANKING_SYSTEM "优先考虑: 1. Coding 2. Agent 3. 推理" 顺序)
+ * coding/agent/reasoning 占 70% (0.25+0.25+0.20), 避免简单平均让 speed/tool 稀释核心能力分
+ * per user 2026-07-22 反馈 "kimi-3 排名靠后" - 简单平均让 coding/agent 强但 speed 一般的模型被拉低
+ */
+const RANKING_WEIGHTS: Record<string, number> = {
+  coding: 0.25,
+  agent: 0.25,
+  reasoning: 0.20,
+  math: 0.10,
+  multimodal: 0.10,
+  general: 0.05,
+  speed: 0.025,
+  tool: 0.025
+}
+
+/**
+ * v1.1.11: 计算加权分 (coding/agent/reasoning 占 70%)
+ * 共享给 lib enforceDomesticOverseasRatio + UI RankingList.vue, 保证选模型和展示排序一致
+ * per user 2026-07-22 反馈 "deepseek-v4 比 kimi/glm 高" - lib 加权选模型但 UI 简单平均排展示, 不一致
+ */
+export function computeWeightedScore(scores: Record<string, number>): number {
+  let sum = 0
+  for (const [dim, w] of Object.entries(RANKING_WEIGHTS)) {
+    const v = scores[dim]
+    if (typeof v === 'number' && !Number.isNaN(v)) sum += v * w
+  }
+  return sum
+}
+
+/**
+ * v1.1.11: 简单平均 -> 加权平均 (coding/agent/reasoning 占 70%, per RANKING_SYSTEM 优先级)
+ * - 按加权分降序排国内组 -> 取前 7
+ * - 按加权分降序排海外组 -> 取前 3
  * - 拼接返回 (国内优先, 8 dim × 7 + 8 dim × 3 = 80 entries, 符合 EXPECTED_RANKING_COUNT)
  * - 不足时保留全部 (不补 NULL, e.g. 国内只有 5 个就 5 个)
  */
 function enforceDomesticOverseasRatio(results: LlmRankingResult[]): LlmRankingResult[] {
   const withAvg = results.map((r) => {
-    const s = r.scores ?? ({} as Record<string, number>)
-    const vals = [s.coding, s.agent, s.reasoning, s.math, s.multimodal, s.general, s.speed, s.tool]
-      .filter((v): v is number => typeof v === 'number' && !Number.isNaN(v))
-    const avg = vals.length > 0 ? vals.reduce((a, b) => a + b, 0) / vals.length : 0
+    const s: Record<string, number> = r.scores ?? {}
+    // v1.1.11: 加权平均 (替代简单平均), coding/agent/reasoning 占 70%
+    let avg = 0
+    for (const [dim, w] of Object.entries(RANKING_WEIGHTS)) {
+      const v = s[dim]
+      if (typeof v === 'number' && !Number.isNaN(v)) avg += v * w
+    }
     return { r, avg }
   })
   const domestic = withAvg.filter((x) => isDomestic(x.r.vendor)).sort((a, b) => b.avg - a.avg)
@@ -342,9 +475,70 @@ function enforceDomesticOverseasRatio(results: LlmRankingResult[]): LlmRankingRe
     ...domestic.slice(0, DOMESTIC_RATIO),
     ...overseas.slice(0, OVERSEAS_RATIO)
   ]
-  log.info('ranking: enforce 7:3 ratio', {
+  log.info('ranking: enforce 7:3 ratio (weighted)', {
     fn: 'enforceDomesticOverseasRatio',
     meta: { totalInput: results.length, domesticCount: domestic.length, overseasCount: overseas.length, pickedCount: picked.length }
+  })
+  return picked.map((x) => x.r)
+}
+
+/**
+ * v1.1.10: 强制 pricing 国内 top 10 + 海外 top 3 (per user 2026-07-21 第三轮反馈)
+ * v1.1.11: 海外不按价格排, 改用 OVERSEAS_PRIORITY 厂商优先级选 top 3
+ *   per user 2026-07-22 反馈 "没有 gpt 和 claude" - 旧版按价格排序, OpenAI/Google 因价格低被挤出
+ * - 国内: 按 (inputPrice + outputPrice) 降序排 -> 取前 10
+ * - 海外: 按 OVERSEAS_PRIORITY 顺序 (openai > anthropic > google > meta > mistral > cohere), 每厂商取最高分那条
+ * - 不足时保留全部 (不补 NULL, e.g. 国内只 6 个就 6 个)
+ */
+function enforcePricingRatio(records: PricingRecord[]): PricingRecord[] {
+  const withScore = records.map((r) => ({
+    r,
+    score: (r.inputPrice ?? 0) + (r.outputPrice ?? 0)
+  }))
+  // 国内: 按价格降序 top 10 (国内厂商多, 按价格排合理)
+  const domestic = withScore
+    .filter((x) => isDomestic(x.r.vendor))
+    .sort((a, b) => b.score - a.score)
+    .slice(0, PRICING_DOMESTIC_TOP)
+
+  // v1.1.11: 海外按厂商优先级选 top 3 (不按价格排, 三大厂优先)
+  // 每厂商取最高分那条 (filterFlagshipPerVendor 之后通常每厂商只 1 条, 这里兼容多条)
+  const overseasByVendor = new Map<string, { r: PricingRecord; score: number }>()
+  for (const x of withScore) {
+    if (isDomestic(x.r.vendor)) continue
+    const v = x.r.vendor
+    const prev = overseasByVendor.get(v)
+    if (!prev || x.score > prev.score) overseasByVendor.set(v, x)
+  }
+  const overseasPicked: { r: PricingRecord; score: number }[] = []
+  // 优先按 OVERSEAS_PRIORITY 顺序选
+  for (const v of OVERSEAS_PRIORITY) {
+    const found = overseasByVendor.get(v)
+    if (found) {
+      overseasPicked.push(found)
+      if (overseasPicked.length >= PRICING_OVERSEAS_TOP) break
+    }
+  }
+  // 补充: OVERSEAS_PRIORITY 不够 top 3, 补其他海外 vendor (按价格降序)
+  if (overseasPicked.length < PRICING_OVERSEAS_TOP) {
+    const remaining = [...overseasByVendor.entries()]
+      .filter(([v]) => !OVERSEAS_PRIORITY.includes(v))
+      .sort(([, a], [, b]) => b.score - a.score)
+    for (const [, x] of remaining) {
+      if (overseasPicked.length >= PRICING_OVERSEAS_TOP) break
+      overseasPicked.push(x)
+    }
+  }
+
+  const picked = [...domestic, ...overseasPicked]
+  log.info('pricing: enforce 10:3 ratio (overseas by priority)', {
+    fn: 'enforcePricingRatio',
+    meta: {
+      totalInput: records.length,
+      domesticCount: domestic.length,
+      overseasCount: overseasPicked.length,
+      pickedCount: picked.length
+    }
   })
   return picked.map((x) => x.r)
 }
@@ -390,7 +584,7 @@ async function readCacheStale<T>(key: string): Promise<T | null> {
 // v1.1.5 旧版 "不强制比例, 按真实竞争力分布" -> LLM 经常返 5:5 / 4:6, 不符合用户预期
 // 改回严格 7:3 + v1.1.9 加 enforceDomesticOverseasRatio 解析后兜底
 // v1.1.8: 月份动态化 (旧版 "2026 年 7 月最新" 下月过期), 改函数注入 ${m.zh}
-const RANKING_SYSTEM = (m: { zh: string }) => `你是一名 AI 行业研究分析师，负责生成 ${m.zh} 最新的大语言模型能力榜单。
+const RANKING_SYSTEM = (m: { zh: string; year: string }) => `你是一名 AI 行业研究分析师，负责生成 ${m.zh} 最新的大语言模型能力榜单。
 
 你的任务：
 根据联网搜索结果、公开 benchmark、开发者反馈和市场信息，
@@ -471,14 +665,23 @@ tool: API、MCP、函数调用生态
 - 不要机械按照训练数据印象评分
 - 必须结合 ${m.zh} 最新搜索结果
 - 如果搜索信息不足：选择确定存在的模型，不要编造
+- **优先从 OpenRouter 候选池选模型 (候选池是真实存在模型, 必含 glm-5.2/deepseek-v4/kimi-k2 等); 候选池外模型需搜索结果明确证实 2026 年新发布**
+- **搜索证实的 ${m.year} 年最新发布模型, 核心维度 (coding/agent/reasoning) 评估时权重更高, 建议不低于 8 分, 但仍需基于真实能力评估, 不要机械加分**
 - 数字越大越强（10=最强, 1=最弱）
 - 严格 7:3 比例: 7 个中国模型 + 3 个海外模型
 
 输出目标：生成一个接近真实 AI 市场竞争格局的榜单。`
 
 // v1.1.9: user 模板 - 严格 7:3 比例 (替代 v1.1.8 "不强制比例")
-const RANKING_USER_TEMPLATE = (context: string) => `联网搜索结果:
+// v1.1.10: 加 candidates 参数, 注入 OpenRouter 真实模型候选池 (解决 LLM 凭印象漏 glm-5.2 等真实存在模型)
+const RANKING_USER_TEMPLATE = (context: string, candidates: string[], latestModels: string[]) => `联网搜索结果:
 ${context}
+
+OpenRouter 真实模型候选池 (必选优先, ${candidates.length} 个, 来自 OpenRouter API 真实存在模型):
+${candidates.length > 0 ? candidates.map((c) => `- ${c}`).join('\n') : '- (候选池为空, 凭搜索结果生成)'}
+
+搜索证实的 ${new Date().getFullYear()} 年最新发布模型 (核心维度 coding/agent/reasoning 权重更高, 建议不低于 8 分, 但需基于真实能力):
+${latestModels.length > 0 ? latestModels.map((m) => `- ${m}`).join('\n') : '- (搜索未提取到明确最新模型, 凭搜索结果判断)'}
 
 请只输出 1 个 JSON 数组, 不要任何其他文字/标题/分析/总结/markdown 包裹. 严格按以下 schema, 共 10 个对象:
 
@@ -503,8 +706,9 @@ ${context}
 
 约束:
 - **严格 10 个对象: 7 个中国模型 + 3 个海外模型** (中国: DeepSeek/Qwen/GLM/Kimi/Doubao/MiniMax/百度/讯飞/腾讯/华为/百川/零一/美团; 海外: OpenAI/Anthropic/Google/Meta/Mistral/Cohere)
+- **优先从 OpenRouter 候选池选模型 (候选池是真实存在模型, 必含 glm-5.2/deepseek-v4/kimi-k2 等); 候选池外模型需搜索结果明确证实 2026 年新发布**
 - vendor 用英文小写
-- model 用最新版本号 (V4/V3.1/4.5/4.8/5/5.6 等), 严禁 V2/V3 等老版本
+- model 用最新版本号 (V4/V3.1/4.5/4.8/5/5.6/5.2 等), 严禁 V2/V3 等老版本
 - 每一个对象必须包含明确完整模型版本号, model 必须包含：主版本号和产品等级后缀（如果官方存在）
 - scores 内 8 维度数字是 1-10 整数 (**10=最强, 1=最弱**)
 - reason ≤40 字中文
@@ -514,8 +718,11 @@ ${context}
 
 // v1.1.8: user 模板 - JSON schema (替代 markdown 表格), 加 currency 字段支持双货币
 // v1.1.9: 加 "每 vendor 最多 2 模型 (旗舰+性价比)" 约束
-const PRICING_USER_TEMPLATE = (context: string) => `联网搜索结果:
+const PRICING_USER_TEMPLATE = (context: string, latestModels: string[]) => `联网搜索结果:
 ${context}
+
+搜索证实的 ${new Date().getFullYear()} 年最新发布模型 (优先列为该厂商旗舰):
+${latestModels.length > 0 ? latestModels.map((m) => `- ${m}`).join('\n') : '- (搜索未提取到明确最新模型, 凭搜索结果判断)'}
 
 请只输出 1 个 JSON 数组, 不要任何其他文字/解释/markdown 包裹:
 
@@ -542,7 +749,7 @@ ${context}
 
 约束:
 - vendor 用英文小写
-- **每 vendor 最多 2 个模型: 1 个旗舰 (max/pro/opus/large 等) + 1 个性价比 (mini/flash/lite 等), 不要列小版本变体**
+- **每 vendor 只 1 个旗舰模型 (max/pro/opus/large/ultra/plus 等 OR 最新版本号如 glm-5.2/deepseek-v4/kimi-k2), 不要列性价比 (mini/flash/lite/haiku) 或小版本变体**
 - inputPrice / outputPrice: 数字
 - currency: "CNY" (人民币 元/千tokens) 或 "USD" (美元/千tokens), 必填
   - 国产模型 (DeepSeek/Qwen/GLM/Kimi/Doubao/MiniMax/百度/讯飞/腾讯/华为/百川/零一/美团) 用 CNY
@@ -568,13 +775,16 @@ function isValidDimension(s: string): s is RankingDimension {
  */
 async function fetchRankingInternal(traceId: string): Promise<ModelRanking[]> {
   const m = currentMonthLabels()
+  // v1.1.10: 3 个 search query 加 GLM/智谱 (原 query 漏 GLM 导致 LLM 凭印象漏 glm-5.2)
   const queries = [
-    `${m.zh} AI 旗舰模型 最新发布 DeepSeek Qwen Claude GPT Gemini Llama Mistral`,
-    `AI LLM leaderboard ranking ${m.en} flagship comparison coding agent`,
-    `最新大模型对比 ${m.year} 国产 海外 旗舰模型 综合 百川 零一万物 Cohere`
+    `${m.zh} AI 旗舰模型 最新发布 DeepSeek Qwen GLM 智谱 Claude GPT Gemini Llama Mistral`,
+    `AI LLM leaderboard ranking ${m.en} flagship comparison coding agent GLM Zhipu`,
+    `最新大模型对比 ${m.year} 国产 海外 旗舰模型 综合 智谱 GLM 百川 零一万物 Cohere`
   ]
 
-  const searchResults: SearchResult[][] = await Promise.all(
+  // v1.1.10: 并行拉 OpenRouter 真实模型候选池 (复用 fetchOpenRouterPricing, 不消耗 LLM 配额)
+  // 解决 LLM 凭印象漏 glm-5.2 等真实存在模型的问题 (Q4 决策: A+B 双路合并)
+  const searchResultsPromise = Promise.all(
     queries.map(async (q) => {
       try {
         const r = await arkProvider.search!({ query: q, maxResults: 10 })
@@ -585,6 +795,39 @@ async function fetchRankingInternal(traceId: string): Promise<ModelRanking[]> {
       }
     })
   )
+  const openRouterCandidatesPromise = (async (): Promise<string[]> => {
+    try {
+      const orRecords = await fetchOpenRouterPricing(traceId)
+      const filtered = orRecords
+        .filter((r) => !isOldModel(r.model)) // 复用 v1.1.9 OLD_MODEL_PATTERNS
+        .filter((r) => {
+          const v = r.vendor.toLowerCase()
+          return isDomestic(v) || OVERSEAS_WHITELIST.has(v)
+        })
+      // 按 vendor 取最贵那条 (旗舰候选), 收集 "vendor/model" 字符串
+      const byVendor = new Map<string, PricingRecord>()
+      for (const r of filtered) {
+        const v = r.vendor.toLowerCase()
+        const prev = byVendor.get(v)
+        if (!prev || (r.outputPrice ?? 0) > (prev.outputPrice ?? 0)) byVendor.set(v, r)
+      }
+      const candidates = [...byVendor.values()].map((r) => `${r.vendor}/${r.model}`)
+      log.info('ranking: OpenRouter candidates', {
+        fn: 'fetchRankingInternal',
+        meta: { totalPulled: orRecords.length, afterFilter: filtered.length, candidateCount: candidates.length }
+      })
+      return candidates
+    } catch (err) {
+      log.warn('ranking: OpenRouter candidates failed, will use search only', {
+        fn: 'fetchRankingInternal',
+        meta: { error: String(err) }
+      })
+      return [] // safe fallback: 空候选池, LLM 仍能凭搜索结果生成
+    }
+  })()
+
+  const [searchResults, openRouterCandidates] = await Promise.all([searchResultsPromise, openRouterCandidatesPromise])
+
   // dedupe by URL (preserve order)
   const seen = new Set<string>()
   const allResults: SearchResult[] = []
@@ -596,11 +839,13 @@ async function fetchRankingInternal(traceId: string): Promise<ModelRanking[]> {
   }
   const top = allResults.slice(0, 30)
   const context = top.map((r) => `- [${r.title}](${r.url}) ${r.snippet}`).join('\n')
-  log.info('ranking: aggregated search results', { fn: 'fetchRankingInternal', meta: { queries: queries.length, dedupedCount: top.length } })
+  // v1.1.12: 从搜索结果提取 "2026 新发布" 模型名, 注入 prompt (新模型权重高)
+  const latestModels = extractLatestModelsFromSearch(allResults, m.year)
+  log.info('ranking: aggregated search results', { fn: 'fetchRankingInternal', meta: { queries: queries.length, dedupedCount: top.length, candidateCount: openRouterCandidates.length, latestModelCount: latestModels.size } })
 
   const res = await chatWithRetry('ranking', {
     system: RANKING_SYSTEM(m),
-    messages: [{ role: 'user', content: RANKING_USER_TEMPLATE(context) }],
+    messages: [{ role: 'user', content: RANKING_USER_TEMPLATE(context, openRouterCandidates, [...latestModels]) }],
     // v1.1.8: 改回 jsonMode (glm-5.2 jsonMode 稳定, 不再需要 markdown 兜底)
     jsonMode: true,
     maxTokens: 6000,
@@ -950,6 +1195,7 @@ export const llmCampaignsSource: Source = {
 // 旧版 prompt 列具体厂商 -> M3 经常塞过时价格; 新版: 行业价格分析师 + 真实性优先
 // v1.1.8: 价格单位改双货币 (CNY 元/千tokens + USD 美元/千tokens), 由 LLM 按 vendor 国籍选
 // v1.1.9: 加 "每 vendor 最多 2 模型" 约束 (per user 2026-07-21 反馈)
+// v1.1.10: 推翻 v1.1.9, 改 "每 vendor 只 1 旗舰" (per user 2026-07-21 第三轮反馈 "只抓旗舰模型")
 const PRICING_SYSTEM = `你是一名 AI API 价格分析师。
 
 任务：
@@ -960,9 +1206,10 @@ const PRICING_SYSTEM = `你是一名 AI API 价格分析师。
 选择规则
 ====================
 
-每厂商最多 2 个模型:
-- 1 个旗舰模型 (max/pro/opus/large/ultra/plus 等)
-- 1 个性价比模型 (mini/flash/lite/haiku 等)
+每厂商只 1 个旗舰模型:
+- 旗舰 = max/pro/opus/large/ultra/plus 等 OR 最新版本号 (glm-5.2/deepseek-v4/kimi-k2/minimax-M3 等)
+- 不要列性价比 (mini/flash/lite/haiku/fast) 或小版本变体
+- **优先选搜索证实的当年最新发布模型作为该厂商旗舰**
 
 不要列小版本变体或历史版本.
 
@@ -1002,7 +1249,7 @@ const PRICING_SYSTEM = `你是一名 AI API 价格分析师。
  *  quota cost: 5 search + 1 chat = 6 quota (< DAILY_LLM_CALL_LIMIT=60 ✓)
  *  v1.1.8: 扩海外厂商 (加 Llama/Mistral/Cohere) + 国产补齐 (百川/零一/美团)
  */
-async function fetchPricingInternal(traceId: string): Promise<PricingRecord[]> {
+async function fetchPricingInternal(traceId: string): Promise<{ records: PricingRecord[]; latestModels: Set<string> }> {
   const m = currentMonthLabels()
   const queries = [
     `AI API 价格 ${m.compact} 最新旗舰 GPT Claude DeepSeek Llama Mistral 元/千tokens`,
@@ -1035,11 +1282,13 @@ async function fetchPricingInternal(traceId: string): Promise<PricingRecord[]> {
   }
   const top = allResults.slice(0, 40)
   const context = top.map((r) => `- [${r.title}](${r.url}) ${r.snippet}`).join('\n')
-  log.info('pricing: aggregated search results', { fn: 'fetchPricingInternal', meta: { queries: queries.length, dedupedCount: top.length } })
+  // v1.1.12: 从搜索结果提取 "2026 新发布" 模型名, 注入 prompt + 传给 filterFlagshipPerVendor
+  const latestModels = extractLatestModelsFromSearch(allResults, m.year)
+  log.info('pricing: aggregated search results', { fn: 'fetchPricingInternal', meta: { queries: queries.length, dedupedCount: top.length, latestModelCount: latestModels.size } })
 
   const res = await chatWithRetry('pricing', {
     system: PRICING_SYSTEM,
-    messages: [{ role: 'user', content: PRICING_USER_TEMPLATE(context) }],
+    messages: [{ role: 'user', content: PRICING_USER_TEMPLATE(context, [...latestModels]) }],
     // v1.1.8: 改回 jsonMode (glm-5.2 jsonMode 稳定)
     jsonMode: true,
     maxTokens: 3000,
@@ -1063,18 +1312,19 @@ async function fetchPricingInternal(traceId: string): Promise<PricingRecord[]> {
   // v1.1.7: 加国产 top 10 补齐 4 家 (百度/讯飞/腾讯/华为), 价格为近似估值
   // v1.1.8: 加 currency 字段 (国产 CNY, 海外 USD), 加 Llama/Mistral/Cohere 海外模型
   // v1.1.9: fallback 每 vendor 只 1 模型 (后续 filterFlagshipAndValuePerVendor 不会破坏)
+  // v1.1.10: 仍兼容 (filterFlagshipPerVendor 对 vendor ≤ 1 全保留)
   const FALLBACK_PRICING: PricingRecord[] = [
     // 国产 (CNY 元/千tokens)
     { vendor: 'deepseek', model: 'deepseek-v4', inputPrice: 0.27, outputPrice: 1.1, currency: 'CNY', contextWindow: 64000, changedAt: new Date().toISOString(), meta: { source: 'llm-fetched-v1.1.5' } },
     { vendor: 'qwen', model: 'qwen3-max', inputPrice: 0.4, outputPrice: 1.2, currency: 'CNY', contextWindow: 128000, changedAt: new Date().toISOString(), meta: { source: 'llm-fetched-v1.1.5' } },
     { vendor: 'glm', model: 'glm-5.2', inputPrice: 1.0, outputPrice: 3.0, currency: 'CNY', contextWindow: 128000, changedAt: new Date().toISOString(), meta: { source: 'llm-fetched-v1.1.5' } },
     { vendor: 'doubao', model: 'doubao-seed-1.6', inputPrice: 0.8, outputPrice: 2.0, currency: 'CNY', contextWindow: 128000, changedAt: new Date().toISOString(), meta: { source: 'llm-fetched-v1.1.5' } },
-    { vendor: 'kimi', model: 'kimi-k2', inputPrice: 1.0, outputPrice: 3.0, currency: 'CNY', contextWindow: 128000, changedAt: new Date().toISOString(), meta: { source: 'llm-fetched-v1.1.5' } },
+    { vendor: 'kimi', model: 'kimi-k3', inputPrice: 1.0, outputPrice: 3.0, currency: 'CNY', contextWindow: 128000, changedAt: new Date().toISOString(), meta: { source: 'llm-fetched-v1.1.5' } },
     { vendor: 'minimax', model: 'minimax-M3', inputPrice: 1.0, outputPrice: 3.0, currency: 'CNY', contextWindow: 128000, changedAt: new Date().toISOString(), meta: { source: 'llm-fetched-v1.1.5' } },
     // v1.1.7: 国产 top 10 补齐 (百度/讯飞/腾讯/华为, 近似价, LLM 搜到实际价会覆盖)
     { vendor: 'baidu', model: 'ernie-4.5', inputPrice: 2.0, outputPrice: 6.0, currency: 'CNY', contextWindow: 128000, changedAt: new Date().toISOString(), meta: { source: 'llm-fetched-v1.1.7' } },
     { vendor: 'iflytek', model: 'spark-4.0', inputPrice: 1.5, outputPrice: 5.0, currency: 'CNY', contextWindow: 128000, changedAt: new Date().toISOString(), meta: { source: 'llm-fetched-v1.1.7' } },
-    { vendor: 'tencent', model: 'hunyuan-t1', inputPrice: 1.5, outputPrice: 5.0, currency: 'CNY', contextWindow: 256000, changedAt: new Date().toISOString(), meta: { source: 'llm-fetched-v1.1.7' } },
+    { vendor: 'tencent', model: 'hunyuan-turbo', inputPrice: 1.5, outputPrice: 5.0, currency: 'CNY', contextWindow: 256000, changedAt: new Date().toISOString(), meta: { source: 'llm-fetched-v1.1.7' } },
     { vendor: 'huawei', model: 'pangu-5', inputPrice: 3.0, outputPrice: 8.0, currency: 'CNY', contextWindow: 32000, changedAt: new Date().toISOString(), meta: { source: 'llm-fetched-v1.1.7' } },
     // v1.1.8: 海外 (USD 美元/千tokens)
     { vendor: 'openai', model: 'gpt-5.6', inputPrice: 1.11, outputPrice: 3.33, currency: 'USD', contextWindow: 256000, changedAt: new Date().toISOString(), meta: { source: 'llm-fetched-v1.1.8' } },
@@ -1122,22 +1372,24 @@ async function fetchPricingInternal(traceId: string): Promise<PricingRecord[]> {
   log.info('pricing: after filter', { fn: 'fetchPricingInternal', meta: { rawRowCount: parsed.length, filteredCount: filtered.length } })
 
   // v1.1.5: 兜底 - LLM 完全没返 / 全被 filter 掉 -> 用 fallback 默认价格
+  // v1.1.12: 返回 { records, latestModels } 把搜索信号传给 getLlmPricing -> filterFlagshipPerVendor
   if (filtered.length === 0) {
     log.warn('pricing: no valid rows after filter, using fallback defaults', { fn: 'fetchPricingInternal' })
-    return FALLBACK_PRICING
+    return { records: FALLBACK_PRICING, latestModels }
   }
-  return filtered
+  return { records: filtered, latestModels }
 }
 
 /**
  * v1.1.8: 对外 pricing 入口 - 先调 OpenRouter (免费, 100+ 模型), 再调 LLM 搜 (补国产小厂)
  * v1.1.9: 合并后走 filterFlagshipAndValuePerVendor (每 vendor 最多 2 模型, 旗舰+性价比)
+ * v1.1.10: 改 filterFlagshipPerVendor (只 1 旗舰) + enforcePricingRatio (国内 10 + 海外 3)
  *
  * 合并策略:
  * - OpenRouter 为主 (覆盖 OpenAI/Anthropic/Google/Meta/Mistral/Cohere/DeepSeek/Qwen/GLM 等 100+ 模型)
  * - LLM 搜补缺 (OpenRouter 没覆盖的国产小厂 e.g. 百度/讯飞/腾讯/华为/百川/零一/美团)
  * - 按 vendor+model 去重 (OpenRouter 优先, 因为是官方价格源)
- * - v1.1.9: 去重后走 filterFlagshipAndValuePerVendor (每 vendor ≤ 2 模型: 旗舰+性价比)
+ * - v1.1.10: 去重后走 filterFlagshipPerVendor (每 vendor 只 1 旗舰) + enforcePricingRatio (国内 10 + 海外 3)
  * - 配额: 只 LLM 调用计数 (OpenRouter 不消耗 LLM 配额)
  *
  * fallback 链:
@@ -1156,13 +1408,16 @@ export async function getLlmPricing(): Promise<PricingRecord[]> {
     return safeCall('M2c-llm-ranking', 'getLlmPricing', async () => {
       try {
         // v1.1.8: 并发拉 OpenRouter + LLM 搜 (OpenRouter 免费, 不消耗 LLM 配额)
-        const [openRouterPricing, llmPricing] = await Promise.all([
+        // v1.1.12: fetchPricingInternal 返 { records, latestModels } 传搜索信号
+        const [openRouterPricing, llmResult] = await Promise.all([
           fetchOpenRouterPricing(traceId).catch((err) => {
             log.warn('OpenRouter pricing failed, will use LLM only', { fn: 'getLlmPricing', meta: { error: String(err) } })
             return [] as PricingRecord[]
           }),
           fetchPricingInternal(traceId)
         ])
+        const llmPricing = llmResult.records
+        const latestModels = llmResult.latestModels
 
         // v1.1.9: OpenRouter 数据也走 OLD_MODEL_PATTERNS 过滤 (避免老模型 gpt-4/claude-3 等)
         const cleanOpenRouter = openRouterPricing.filter((r) => !isOldModel(r.model))
@@ -1185,8 +1440,11 @@ export async function getLlmPricing(): Promise<PricingRecord[]> {
           }
         }
 
-        // v1.1.9: 每厂商最多 2 模型 (旗舰 + 性价比)
-        const filtered = filterFlagshipAndValuePerVendor(merged)
+        // v1.1.10: 每厂商只 1 旗舰 (推翻 v1.1.9 "旗舰+性价比 2 个" 决策)
+        // v1.1.12: 传 latestModels 让 filterFlagshipPerVendor 优先选搜索证实的最新模型
+        const flagshipFiltered = filterFlagshipPerVendor(merged, latestModels)
+        // v1.1.10: 强制国内 top 10 + 海外 top 3 (per user 2026-07-21 第三轮反馈)
+        const filtered = enforcePricingRatio(flagshipFiltered)
 
         log.info('pricing: merged + filtered', {
           fn: 'getLlmPricing',
@@ -1194,7 +1452,9 @@ export async function getLlmPricing(): Promise<PricingRecord[]> {
             openRouterCount: openRouterPricing.length,
             cleanOpenRouterCount: cleanOpenRouter.length,
             llmCount: llmPricing.length,
+            latestModelCount: latestModels.size,
             mergedCount: merged.length,
+            flagshipFilteredCount: flagshipFiltered.length,
             filteredCount: filtered.length
           }
         })
@@ -1224,7 +1484,19 @@ export const __test = {
   isDomestic, DOMESTIC_VENDORS,
   enforceDomesticOverseasRatio,
   isOldModel, OLD_MODEL_PATTERNS,
-  isFlagship, isValueModel, FLAGSHIP_PATTERNS, VALUE_PATTERNS,
-  pickMostExpensive, pickCheapest,
-  filterFlagshipAndValuePerVendor
+  isFlagship, FLAGSHIP_PATTERNS,
+  pickMostExpensive,
+  // v1.1.10: 砍 value 分支, 删 isValueModel/VALUE_PATTERNS/pickCheapest; 加 enforcePricingRatio + 常量
+  filterFlagshipPerVendor,
+  enforcePricingRatio,
+  PRICING_DOMESTIC_TOP, PRICING_OVERSEAS_TOP,
+  OVERSEAS_WHITELIST,
+  // v1.1.11: 加非旗舰黑名单 + 加权权重 + 版本号 fallback + 海外优先级
+  isNonFlagship, NON_FLAGSHIP_PATTERNS,
+  RANKING_WEIGHTS,
+  computeWeightedScore,
+  pickLatestVersion, extractVersionNumber,
+  OVERSEAS_PRIORITY,
+  // v1.1.12: 搜索信号提取 (从 snippet 提取当年新发布模型名)
+  extractLatestModelsFromSearch, MODEL_NAME_PATTERN
 }

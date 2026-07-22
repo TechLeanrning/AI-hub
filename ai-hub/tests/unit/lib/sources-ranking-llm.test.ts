@@ -55,7 +55,7 @@ vi.mock('@/lib/sources-pricing-openrouter', () => ({
   fetchOpenRouterPricing: (traceId: string) => mockOpenRouter(traceId)
 }))
 
-import { getLlmRanking, getLlmCampaigns, getLlmPricing, llmRankingSource, llmCampaignsSource, llmPricingSource, EXPECTED_RANKING_COUNT, DOMESTIC_RATIO, OVERSEAS_RATIO, DAILY_LLM_CALL_LIMIT, __test } from '@/lib/sources-ranking-llm'
+import { getLlmRanking, getLlmCampaigns, getLlmPricing, llmRankingSource, llmCampaignsSource, llmPricingSource, EXPECTED_RANKING_COUNT, DOMESTIC_RATIO, OVERSEAS_RATIO, PRICING_DOMESTIC_TOP, PRICING_OVERSEAS_TOP, DAILY_LLM_CALL_LIMIT, __test } from '@/lib/sources-ranking-llm'
 
 describe('M2c-llm-ranking constants (v1.1.5)', () => {
   it('EXPECTED_RANKING_COUNT = 80 (10 model × 8 dim, v1.1.5: cost->tool)', () => {
@@ -64,6 +64,10 @@ describe('M2c-llm-ranking constants (v1.1.5)', () => {
   it('DOMESTIC_RATIO = 7, OVERSEAS_RATIO = 3 (7:3 国内:海外, per user 2026-07-14 决策)', () => {
     expect(DOMESTIC_RATIO).toBe(7)
     expect(OVERSEAS_RATIO).toBe(3)
+  })
+  it('PRICING_DOMESTIC_TOP = 10, PRICING_OVERSEAS_TOP = 3 (10:3 pricing 国内:海外, per user 2026-07-21 v1.1.10)', () => {
+    expect(PRICING_DOMESTIC_TOP).toBe(10)
+    expect(PRICING_OVERSEAS_TOP).toBe(3)
   })
   it('DAILY_LLM_CALL_LIMIT = 60 (v1.1.4: 搜索次数翻倍, 30 -> 60)', () => {
     expect(DAILY_LLM_CALL_LIMIT).toBe(60)
@@ -360,30 +364,35 @@ describe('getLlmPricing', () => {
   })
 
   // v1.1.5: LLM 完全没返 -> fallback 默认价格
-  it('v1.1.5: LLM 返回空数组 -> fallback 16 个默认价格 (v1.1.8: 13 + Llama/Mistral/Cohere = 16)', async () => {
+  // v1.1.10: enforcePricingRatio 截断到 13 (10 国内 + 3 海外)
+  // v1.1.11: 海外 top 3 改按 OVERSEAS_PRIORITY (openai/anthropic/google 优先), 不再按价格
+  it('v1.1.5: LLM 返回空数组 -> fallback 默认价格 (v1.1.11: 海外按厂商优先)', async () => {
     mockArkSearch.mockResolvedValue([])
     mockChat.mockResolvedValueOnce({
       content: JSON.stringify([])  // 空数组
     })
     const result = await getLlmPricing()
-    // v1.1.8: fallback 默认 16 个 (v1.1.7 13 + 海外开源 3: Llama/Mistral/Cohere)
-    expect(result).toHaveLength(16)
+    // v1.1.10: fallback 16 个 -> filterFlagshipPerVendor (每 vendor 1 模型全保留) -> enforcePricingRatio (国内 top 10 + 海外 top 3) = 13
+    expect(result).toHaveLength(13)
+    // 国内 top 10: 全保留 (FALLBACK 正好 10 个国内 vendor)
     expect(result.map((r) => r.vendor)).toContain('deepseek')
-    expect(result.map((r) => r.vendor)).toContain('openai')
-    expect(result.map((r) => r.model)).toContain('gpt-5.6')
     expect(result.map((r) => r.model)).toContain('glm-5.2')
     // v1.1.7: 国产 top 10 补齐
     expect(result.map((r) => r.vendor)).toContain('baidu')
     expect(result.map((r) => r.vendor)).toContain('iflytek')
     expect(result.map((r) => r.vendor)).toContain('tencent')
     expect(result.map((r) => r.vendor)).toContain('huawei')
-    // v1.1.8: 海外开源补齐
-    expect(result.map((r) => r.vendor)).toContain('meta')
-    expect(result.map((r) => r.vendor)).toContain('mistral')
-    expect(result.map((r) => r.vendor)).toContain('cohere')
+    // v1.1.11: 海外 top 3 按 OVERSEAS_PRIORITY: openai + anthropic + google (三大厂优先, 不按价格)
+    expect(result.map((r) => r.vendor)).toContain('openai')
+    expect(result.map((r) => r.vendor)).toContain('anthropic')
+    expect(result.map((r) => r.vendor)).toContain('google')
+    // v1.1.11: cohere/mistral/meta 优先级靠后, 被截断
+    expect(result.map((r) => r.vendor)).not.toContain('cohere')
+    expect(result.map((r) => r.vendor)).not.toContain('mistral')
+    expect(result.map((r) => r.vendor)).not.toContain('meta')
     // v1.1.8: 海外模型 currency=USD, 国产 currency=CNY
-    const openai = result.find((r) => r.vendor === 'openai')
-    expect(openai!.currency).toBe('USD')
+    const anthropic = result.find((r) => r.vendor === 'anthropic')
+    expect(anthropic!.currency).toBe('USD')
     const deepseek = result.find((r) => r.vendor === 'deepseek')
     expect(deepseek!.currency).toBe('CNY')
   })
@@ -558,8 +567,8 @@ describe('enforceDomesticOverseasRatio (v1.1.9)', () => {
   })
 })
 
-// v1.1.9: 每厂商最多 2 模型 (旗舰 + 性价比) (per user 2026-07-21 反馈)
-describe('filterFlagshipAndValuePerVendor (v1.1.9)', () => {
+// v1.1.10: 每厂商只 1 旗舰 (推翻 v1.1.9 旗舰+性价比 2 个决策, per user 2026-07-21 第 3 轮反馈)
+describe('filterFlagshipPerVendor (v1.1.10)', () => {
   function mkPricing(vendor: string, model: string, outputPrice: number): PricingRecord {
     return {
       vendor, model,
@@ -572,107 +581,86 @@ describe('filterFlagshipAndValuePerVendor (v1.1.9)', () => {
     }
   }
 
-  it('vendor 有 5 模型 -> 保留 2 (1 旗舰 + 1 性价比)', () => {
-    // openai 5 个: gpt-5.6 (旗舰候选, 最贵), gpt-5.6-pro (旗舰 pattern), gpt-5.6-mini (性价比 pattern), gpt-5.6-nano (性价比 pattern), gpt-5.6-air (性价比 pattern)
+  it('vendor 有 5 模型 -> 只留 1 旗舰 (gpt-5.6-pro)', () => {
+    // openai 5 个: gpt-5.6 (无 pattern, 最贵候选无), gpt-5.6-pro (pro 旗舰 pattern, 12), gpt-5.6-mini/nano/air (value pattern, 不算旗舰)
     const input = [
-      mkPricing('openai', 'gpt-5.6', 10),         // 旗舰 pattern 无, 但最贵
-      mkPricing('openai', 'gpt-5.6-pro', 12),     // 旗舰 pattern (pro), 最贵
-      mkPricing('openai', 'gpt-5.6-mini', 2),     // 性价比 pattern (mini), 最便宜
-      mkPricing('openai', 'gpt-5.6-nano', 1),     // 性价比 pattern (nano), 但 mini 比 nano 贵, 取最便宜= nano
-      mkPricing('openai', 'gpt-5.6-air', 3)       // 性价比 pattern (air)
+      mkPricing('openai', 'gpt-5.6', 10),
+      mkPricing('openai', 'gpt-5.6-pro', 12),     // pro -> flagship pattern, 最贵
+      mkPricing('openai', 'gpt-5.6-mini', 2),
+      mkPricing('openai', 'gpt-5.6-nano', 1),
+      mkPricing('openai', 'gpt-5.6-air', 3)
     ]
-    const result = __test.filterFlagshipAndValuePerVendor(input)
-    expect(result).toHaveLength(2)
-    // 旗舰: flagship pattern 匹配 [gpt-5.6-pro(12), gpt-5.6-mini, gpt-5.6-nano, gpt-5.6-air] (后 3 个也匹配 value 但 value 不算 flagship pattern)
-    // 等等, FLAGSHIP_PATTERNS 是 max/pro/opus 等, VALUE_PATTERNS 是 mini/nano 等
-    // gpt-5.6-pro matches pro -> flagship
-    // gpt-5.6 matches nothing (no flagship pattern) -> not flagship
-    // gpt-5.6-mini/nano/air match mini/nano/air -> value
-    // So flagship matches = [gpt-5.6-pro]
-    // pickMostExpensive([gpt-5.6-pro]) = gpt-5.6-pro (12)
-    const flagship = result.find((r) => r.model === 'gpt-5.6-pro')
-    expect(flagship).toBeDefined()
-    expect(flagship!.outputPrice).toBe(12)
-    // 性价比: value pattern matches from remaining = [gpt-5.6-mini, gpt-5.6-nano, gpt-5.6-air]
-    // pickCheapest -> gpt-5.6-nano (1)
-    const value = result.find((r) => r.model === 'gpt-5.6-nano')
-    expect(value).toBeDefined()
-    expect(value!.outputPrice).toBe(1)
+    const result = __test.filterFlagshipPerVendor(input)
+    expect(result).toHaveLength(1)
+    // 旗舰: FLAGSHIP_PATTERNS 匹配 [gpt-5.6-pro] -> pickMostExpensive -> gpt-5.6-pro (12)
+    expect(result[0].model).toBe('gpt-5.6-pro')
+    expect(result[0].outputPrice).toBe(12)
   })
 
-  it('vendor 只有 1 模型 -> 全保留 (不强制凑 2 个)', () => {
+  it('vendor 只有 1 模型 -> 全保留 (Q3 工程决策: ≤1 不丢 vendor)', () => {
     const input = [
       mkPricing('openai', 'gpt-5.6', 10),
       mkPricing('anthropic', 'claude-opus-4.8', 12),
       mkPricing('google', 'gemini-3-pro', 8)
     ]
-    const result = __test.filterFlagshipAndValuePerVendor(input)
+    const result = __test.filterFlagshipPerVendor(input)
     expect(result).toHaveLength(3)  // 每 vendor 1 模型, 全保留
   })
 
-  it('vendor 只有 2 模型 -> 全保留', () => {
+  it('vendor 有 2 模型无旗舰 pattern -> 取最新版本号 (v1.1.11: 替代最贵 fallback)', () => {
+    // v1.1.10: vendor > 1 时强制 1 旗舰
+    // v1.1.11: 无 flagship pattern 时走 pickLatestVersion (不是 pickMostExpensive)
     const input = [
       mkPricing('openai', 'gpt-5.6', 10),
       mkPricing('openai', 'gpt-5.6-mini', 2)
     ]
-    const result = __test.filterFlagshipAndValuePerVendor(input)
-    expect(result).toHaveLength(2)
+    const result = __test.filterFlagshipPerVendor(input)
+    expect(result).toHaveLength(1)
+    // 过滤掉 mini -> candidates = [gpt-5.6] -> 无 flagship pattern -> pickLatestVersion -> gpt-5.6
+    expect(result[0].model).toBe('gpt-5.6')
   })
 
-  it('vendor 有 4 模型但无旗舰 pattern -> 取最贵作旗舰 + 最便宜作性价比', () => {
-    // 都不匹配 flagship/value pattern (无 max/pro/mini/nano 等)
+  it('vendor 有 4 模型无旗舰 pattern -> 取最新版本号 (v1.1.11: pickLatestVersion 替代最贵 fallback)', () => {
+    // 都不匹配 flagship pattern (无 max/pro 等), 也不匹配 NON_FLAGSHIP (无 mini/flash 等)
+    // v1.1.11: 无 flagship pattern -> pickLatestVersion (按版本号降序)
     const input = [
-      mkPricing('deepseek', 'deepseek-v4', 5),
-      mkPricing('deepseek', 'deepseek-r1', 4),
-      mkPricing('deepseek', 'deepseek-coder', 3),
-      mkPricing('deepseek', 'deepseek-math', 2)
+      mkPricing('deepseek', 'deepseek-v4', 5),     // version 4
+      mkPricing('deepseek', 'deepseek-r1', 4),     // version 1
+      mkPricing('deepseek', 'deepseek-coder', 3),  // version 0 (无数字)
+      mkPricing('deepseek', 'deepseek-math', 2)    // version 0 (无数字)
     ]
-    const result = __test.filterFlagshipAndValuePerVendor(input)
-    expect(result).toHaveLength(2)
-    // 旗舰: 无 flagship pattern 匹配 -> 全组最贵 = deepseek-v4 (5)
-    expect(result.find((r) => r.model === 'deepseek-v4')).toBeDefined()
-    // 性价比: 无 value pattern 匹配 -> 全组最便宜 (排除旗舰) = deepseek-math (2)
-    expect(result.find((r) => r.model === 'deepseek-math')).toBeDefined()
+    const result = __test.filterFlagshipPerVendor(input)
+    expect(result).toHaveLength(1)
+    // pickLatestVersion: deepseek-v4 (version 4) > deepseek-r1 (1) > coder (0) = math (0)
+    expect(result[0].model).toBe('deepseek-v4')
   })
 
-  it('vendor 只有旗舰没性价比 (3 个都匹配旗舰 pattern) -> 取最贵旗舰 + 最便宜 (排除旗舰)', () => {
-    // 3 个都匹配 flagship pattern (max/pro/large), 无 value pattern
+  it('多 vendor 各自独立过滤 (openai 3->1 + anthropic 2->1 + google 1->1 = 3)', () => {
     const input = [
-      mkPricing('anthropic', 'claude-opus-4.8', 12),     // opus -> flagship
-      mkPricing('anthropic', 'claude-sonnet-pro', 8),    // pro -> flagship
-      mkPricing('anthropic', 'claude-large', 10)         // large -> flagship
-    ]
-    const result = __test.filterFlagshipAndValuePerVendor(input)
-    expect(result).toHaveLength(2)
-    // 旗舰: claude-opus-4.8 (最贵 12)
-    expect(result.find((r) => r.model === 'claude-opus-4.8')).toBeDefined()
-    // 性价比: 全组最便宜 (排除 opus) = claude-sonnet-pro (8)
-    expect(result.find((r) => r.model === 'claude-sonnet-pro')).toBeDefined()
-  })
-
-  it('多 vendor 各自独立过滤', () => {
-    const input = [
-      // openai 3 个 -> 2
+      // openai 3 个 -> 1 (gpt-5.6-pro 旗舰)
       mkPricing('openai', 'gpt-5.6', 10),
       mkPricing('openai', 'gpt-5.6-mini', 2),
       mkPricing('openai', 'gpt-5.6-pro', 12),
-      // anthropic 2 个 -> 2 (≤ 2 全保留)
+      // anthropic 2 个 -> 1 (claude-opus-4.8 旗舰 pattern)
       mkPricing('anthropic', 'claude-opus-4.8', 12),
       mkPricing('anthropic', 'claude-haiku', 1),
-      // google 1 个 -> 1
+      // google 1 个 -> 1 (≤1 全保留)
       mkPricing('google', 'gemini-3-pro', 8)
     ]
-    const result = __test.filterFlagshipAndValuePerVendor(input)
-    // openai 2 + anthropic 2 + google 1 = 5
-    expect(result).toHaveLength(5)
+    const result = __test.filterFlagshipPerVendor(input)
+    // openai 1 + anthropic 1 + google 1 = 3
+    expect(result).toHaveLength(3)
     const openai = result.filter((r) => r.vendor === 'openai')
-    expect(openai).toHaveLength(2)
-    expect(openai.map((r) => r.model).sort()).toEqual(['gpt-5.6-mini', 'gpt-5.6-pro'])
+    expect(openai).toHaveLength(1)
+    expect(openai[0].model).toBe('gpt-5.6-pro')
     const anthropic = result.filter((r) => r.vendor === 'anthropic')
-    expect(anthropic).toHaveLength(2)
+    expect(anthropic).toHaveLength(1)
+    expect(anthropic[0].model).toBe('claude-opus-4.8')
+    const google = result.filter((r) => r.vendor === 'google')
+    expect(google).toHaveLength(1)
   })
 
-  it('OpenRouter 集成: OpenRouter 返 5 个 openai 模型 -> getLlmPricing 过滤后只留 2', async () => {
+  it('OpenRouter 集成: OpenRouter 返 5 个 openai 模型 -> getLlmPricing 过滤后只留 1', async () => {
     // 模拟 OpenRouter 真实返回: openai 有 5 个模型 (gpt-5.6 + gpt-5.6-mini + gpt-5.6-nano + gpt-5.6-pro + gpt-5.6-air)
     mockOpenRouter.mockResolvedValueOnce([
       mkPricing('openai', 'gpt-5.6', 10),
@@ -687,9 +675,595 @@ describe('filterFlagshipAndValuePerVendor (v1.1.9)', () => {
     mockChat.mockResolvedValueOnce({ content: JSON.stringify([]) })
 
     const result = await getLlmPricing()
-    // openai 应只 2 条 (旗舰 gpt-5.6-pro + 性价比 gpt-5.6-nano)
+    // openai 应只 1 条 (旗舰 gpt-5.6-pro)
     const openaiModels = result.filter((r) => r.vendor === 'openai')
-    expect(openaiModels).toHaveLength(2)
-    expect(openaiModels.map((r) => r.model).sort()).toEqual(['gpt-5.6-nano', 'gpt-5.6-pro'])
+    expect(openaiModels).toHaveLength(1)
+    expect(openaiModels[0].model).toBe('gpt-5.6-pro')
+  })
+})
+
+// v1.1.10: pricing 10:3 强制 (国内 top 10 + 海外 top 3, per user 2026-07-21 v1.1.10)
+describe('enforcePricingRatio (v1.1.10)', () => {
+  function mkPricing(vendor: string, model: string, outputPrice: number): PricingRecord {
+    return {
+      vendor, model,
+      inputPrice: outputPrice * 0.3,
+      outputPrice,
+      currency: 'USD',
+      contextWindow: 128000,
+      changedAt: '2026-07-21T00:00:00Z',
+      meta: { source: 'openrouter' }
+    }
+  }
+
+  it('15 国内 + 9 海外 (3 厂商) -> 10 + 3 (v1.1.11: 海外按厂商优先级选 top 3)', () => {
+    // 15 国内 (deepseek 5 + qwen 5 + glm 5), 每组 5 个价格 1-5
+    const domestic: PricingRecord[] = []
+    for (const v of ['deepseek', 'qwen', 'glm']) {
+      for (let i = 1; i <= 5; i++) {
+        domestic.push(mkPricing(v, `${v}-v${i}`, i * 2))
+      }
+    }
+    // v1.1.11: 海外 3 厂商 (openai 4 + anthropic 4 + google 1), 让 OVERSEAS_PRIORITY 能选满 top 3
+    const overseas: PricingRecord[] = []
+    for (const v of ['openai', 'anthropic']) {
+      for (let i = 1; i <= 4; i++) {
+        overseas.push(mkPricing(v, `${v}-v${i}`, i * 3))
+      }
+    }
+    overseas.push(mkPricing('google', 'gemini-3-pro', 8))
+    const input = [...domestic, ...overseas]
+    const result = __test.enforcePricingRatio(input)
+    expect(result).toHaveLength(13)
+    const resultDomestic = result.filter((r) => __test.isDomestic(r.vendor))
+    const resultOverseas = result.filter((r) => !__test.isDomestic(r.vendor))
+    expect(resultDomestic).toHaveLength(10)
+    expect(resultOverseas).toHaveLength(3)
+    // 国内 top 10: 按价格降序 (不变)
+    const domesticPrices = resultDomestic.map((r) => r.outputPrice ?? 0).sort((a, b) => b - a)
+    expect(domesticPrices[0]).toBe(10)
+    expect(domesticPrices[9]).toBeGreaterThanOrEqual(4)
+    // v1.1.11: 海外按 OVERSEAS_PRIORITY 选 top 3 (openai > anthropic > google)
+    // 每厂商取最高分: openai-v4 (12), anthropic-v4 (12), gemini-3-pro (8)
+    expect(resultOverseas.map((r) => r.vendor)).toEqual(['openai', 'anthropic', 'google'])
+    expect(resultOverseas[0]!.model).toBe('openai-v4')
+    expect(resultOverseas[1]!.model).toBe('anthropic-v4')
+    expect(resultOverseas[2]!.model).toBe('gemini-3-pro')
+  })
+
+  it('国内不足 10 (只 6) -> 6 + 3 (v1.1.11: 海外按厂商优先级 top 3, mistral 被截断)', () => {
+    const domestic = [
+      mkPricing('deepseek', 'deepseek-v4', 5),
+      mkPricing('qwen', 'qwen-max', 4),
+      mkPricing('glm', 'glm-5.2', 6),
+      mkPricing('baidu', 'ernie-5', 3),
+      mkPricing('doubao', 'doubao-pro', 4),
+      mkPricing('kimi', 'kimi-k2', 5)
+    ]
+    const overseas = [
+      mkPricing('openai', 'gpt-5.6-pro', 12),
+      mkPricing('anthropic', 'claude-opus-4.8', 10),
+      mkPricing('google', 'gemini-3-pro', 8),
+      mkPricing('mistral', 'mistral-large', 7)  // 优先级第 4, 被截断
+    ]
+    const input = [...domestic, ...overseas]
+    const result = __test.enforcePricingRatio(input)
+    expect(result).toHaveLength(9)
+    const resultDomestic = result.filter((r) => __test.isDomestic(r.vendor))
+    const resultOverseas = result.filter((r) => !__test.isDomestic(r.vendor))
+    expect(resultDomestic).toHaveLength(6)
+    expect(resultOverseas).toHaveLength(3)
+    // v1.1.11: 海外 top 3 = openai/anthropic/google (mistral 优先级第 4, 被截断)
+    expect(resultOverseas.map((r) => r.vendor)).toEqual(['openai', 'anthropic', 'google'])
+  })
+
+  it('海外不足 3 (只 2) -> 10 + 2 (不补 NULL)', () => {
+    // 12 国内 (足够 top 10)
+    const domestic: PricingRecord[] = []
+    for (const v of ['deepseek', 'qwen', 'glm']) {
+      for (let i = 1; i <= 4; i++) {
+        domestic.push(mkPricing(v, `${v}-v${i}`, i * 2))
+      }
+    }
+    const overseas = [
+      mkPricing('openai', 'gpt-5.6-pro', 12),
+      mkPricing('anthropic', 'claude-opus-4.8', 10)
+    ]
+    const input = [...domestic, ...overseas]
+    const result = __test.enforcePricingRatio(input)
+    // 10 国内 + 2 海外 = 12 (不补 NULL)
+    expect(result).toHaveLength(12)
+    const resultDomestic = result.filter((r) => __test.isDomestic(r.vendor))
+    const resultOverseas = result.filter((r) => !__test.isDomestic(r.vendor))
+    expect(resultDomestic).toHaveLength(10)
+    expect(resultOverseas).toHaveLength(2)
+    // v1.1.11: 只有 openai + anthropic, google 缺, 补充也没有其他海外 -> 10 + 2
+    expect(resultOverseas.map((r) => r.vendor)).toEqual(['openai', 'anthropic'])
+  })
+
+  it('空数组 -> []', () => {
+    const result = __test.enforcePricingRatio([])
+    expect(result).toEqual([])
+  })
+})
+
+// v1.1.10: ranking 加 OpenRouter 候选池注入 prompt (per user 2026-07-21 "模型市场也结合下搜索")
+describe('ranking OpenRouter 候选池 (v1.1.10)', () => {
+  it('fetchOpenRouterPricing 返 50 模型 -> RANKING prompt 注入候选池 (含 "OpenRouter 真实模型候选池")', async () => {
+    // 模拟 OpenRouter 返 21 个模型, 含国内 (deepseek) + 海外白名单 (openai)
+    // 价格随版本递增 (v1=1, v2=2, ... v10=10), 让 byVendor 取最贵 -> v10
+    const orRecords: PricingRecord[] = []
+    for (let i = 0; i < 10; i++) {
+      orRecords.push({
+        vendor: 'deepseek', model: `deepseek-v${i + 1}`,
+        inputPrice: i + 1, outputPrice: i + 1, currency: 'USD',
+        contextWindow: 128000, changedAt: '2026-07-21T00:00:00Z',
+        meta: { source: 'openrouter' }
+      })
+    }
+    for (let i = 0; i < 10; i++) {
+      orRecords.push({
+        vendor: 'openai', model: `gpt-5.${i + 1}-pro`,
+        inputPrice: (i + 1) * 2, outputPrice: (i + 1) * 2, currency: 'USD',
+        contextWindow: 128000, changedAt: '2026-07-21T00:00:00Z',
+        meta: { source: 'openrouter' }
+      })
+    }
+    // 加老模型 (应被 isOldModel 过滤)
+    orRecords.push({
+      vendor: 'openai', model: 'gpt-4-turbo',
+      inputPrice: 5, outputPrice: 10, currency: 'USD',
+      contextWindow: 128000, changedAt: '2026-07-21T00:00:00Z',
+      meta: { source: 'openrouter' }
+    })
+
+    mockOpenRouter.mockResolvedValueOnce(orRecords)
+    // ark search 返空 (候选池注入测试, 不依赖搜索结果)
+    mockArkSearch.mockResolvedValue([])
+    // chatWithRetry 截获 prompt 文本, 验证候选池注入
+    let capturedPrompt = ''
+    mockChat.mockImplementationOnce((task: string, req: { messages: Array<{ content: string }> }) => {
+      if (task === 'ranking') {
+        capturedPrompt = req.messages.map((m) => m.content).join('\n')
+      }
+      return Promise.resolve({ content: JSON.stringify([]) })
+    })
+
+    await getLlmRanking()
+
+    // 验证 OpenRouter 被调用拉候选池
+    expect(mockOpenRouter).toHaveBeenCalled()
+    // 验证 prompt 含 "OpenRouter 真实模型候选池" 关键词
+    expect(capturedPrompt).toContain('OpenRouter 真实模型候选池')
+    // 验证候选池含 OpenRouter 返回的最贵模型 (byVendor 取 outputPrice 最高, v10 / gpt-5.10-pro)
+    expect(capturedPrompt).toContain('deepseek-v10')
+    expect(capturedPrompt).toContain('gpt-5.10-pro')
+    // 验证老模型 gpt-4-turbo 被过滤
+    expect(capturedPrompt).not.toContain('gpt-4-turbo')
+  })
+
+  it('fetchOpenRouterPricing 抛错 -> 候选池空, LLM 仍能凭搜索生成 (fallback)', async () => {
+    // OpenRouter 抛错 (网络/rate limit)
+    mockOpenRouter.mockRejectedValueOnce(new Error('network error'))
+    // ark search 返结果 (注意: 字段是 snippet 不是 content)
+    mockArkSearch.mockResolvedValue([
+      { title: 'GLM-5.2 发布', url: 'https://example.com/glm', snippet: '智谱发布 GLM-5.2 旗舰模型' }
+    ])
+    // chatWithRetry 截获 prompt, 验证候选池段为空但仍能调 LLM
+    let capturedPrompt = ''
+    mockChat.mockImplementationOnce((task: string, req: { messages: Array<{ content: string }> }) => {
+      if (task === 'ranking') {
+        capturedPrompt = req.messages.map((m) => m.content).join('\n')
+      }
+      return Promise.resolve({ content: JSON.stringify([]) })
+    })
+
+    await getLlmRanking()
+
+    // 验证 OpenRouter 被调用 (即使抛错)
+    expect(mockOpenRouter).toHaveBeenCalled()
+    // 验证 prompt 含 "OpenRouter 真实模型候选池" 标题但候选列表为空 (0 个)
+    expect(capturedPrompt).toContain('OpenRouter 真实模型候选池')
+    // 验证 LLM 仍被调用 (不因 OpenRouter 抛错而中断)
+    expect(mockChat).toHaveBeenCalled()
+  })
+})
+
+// v1.1.11: 非旗舰黑名单 (per user 2026-07-22 反馈 "旗舰判断不对, 有的都不是旗舰")
+// v1.1.12: 砍 turbo (turbo 是 Tencent hunyuan-turbo 旗舰), 加 fast/quick/instant
+describe('isNonFlagship (v1.1.11)', () => {
+  it('mini/flash/lite/haiku/nano/air/swift/light/edge/distill/preview/beta/fast/quick/instant -> true', () => {
+    expect(__test.isNonFlagship('gpt-5.6-mini')).toBe(true)
+    expect(__test.isNonFlagship('gemini-3-flash')).toBe(true)
+    expect(__test.isNonFlagship('claude-haiku-lite')).toBe(true)
+    expect(__test.isNonFlagship('qwen3-nano')).toBe(true)
+    expect(__test.isNonFlagship('gpt-5.6-air')).toBe(true)
+    expect(__test.isNonFlagship('mistral-swift')).toBe(true)
+    expect(__test.isNonFlagship('llama-light')).toBe(true)
+    expect(__test.isNonFlagship('glm-edge')).toBe(true)
+    expect(__test.isNonFlagship('qwen-distill')).toBe(true)
+    expect(__test.isNonFlagship('gpt-5.6-preview')).toBe(true)
+    expect(__test.isNonFlagship('claude-beta')).toBe(true)
+    // v1.1.12: 加 fast/quick/instant (claude-opus-4.7-fast 不是旗舰)
+    expect(__test.isNonFlagship('claude-opus-4.7-fast')).toBe(true)
+    expect(__test.isNonFlagship('gpt-5.6-quick')).toBe(true)
+    expect(__test.isNonFlagship('gemini-3-instant')).toBe(true)
+  })
+
+  it('v1.1.12: turbo -> false (turbo 是 Tencent hunyuan-turbo 旗舰, 不再算非旗舰)', () => {
+    expect(__test.isNonFlagship('deepseek-turbo')).toBe(false)
+    expect(__test.isNonFlagship('hunyuan-turbo')).toBe(false)
+  })
+
+  it('旗舰 model (max/pro/opus/ultra/large + 版本号如 v4/k3/5.2) -> false', () => {
+    expect(__test.isNonFlagship('qwen3-max')).toBe(false)
+    expect(__test.isNonFlagship('gpt-5.6-pro')).toBe(false)
+    expect(__test.isNonFlagship('claude-opus-4.8')).toBe(false)
+    expect(__test.isNonFlagship('gemini-ultra')).toBe(false)
+    expect(__test.isNonFlagship('mistral-large-3')).toBe(false)
+    expect(__test.isNonFlagship('deepseek-v4')).toBe(false)
+    expect(__test.isNonFlagship('kimi-k3')).toBe(false)
+    expect(__test.isNonFlagship('glm-5.2')).toBe(false)
+  })
+
+  it('大小写不敏感 (Mini/FLASH/Haiku 都匹配)', () => {
+    expect(__test.isNonFlagship('GPT-5.6-Mini')).toBe(true)
+    expect(__test.isNonFlagship('Claude-FLASH')).toBe(true)
+    expect(__test.isNonFlagship('QWEN-HAIKU')).toBe(true)
+  })
+})
+
+// v1.1.11: filterFlagshipPerVendor 加黑名单过滤 (per user 2026-07-22 "旗舰判断不对")
+describe('filterFlagshipPerVendor 黑名单过滤 (v1.1.11)', () => {
+  function mkPricing(vendor: string, model: string, outputPrice: number): PricingRecord {
+    return {
+      vendor, model,
+      inputPrice: outputPrice * 0.3,
+      outputPrice,
+      currency: 'USD',
+      contextWindow: 128000,
+      changedAt: '2026-07-22T00:00:00Z',
+      meta: { source: 'openrouter' }
+    }
+  }
+
+  it('vendor 有 5 模型含 mini/nano/air -> 过滤后只留旗舰候选, 选 pro', () => {
+    // openai 5 个: gpt-5.6(10) + gpt-5.6-pro(12) + gpt-5.6-mini(2) + gpt-5.6-nano(1) + gpt-5.6-air(3)
+    // v1.1.11: 先过滤掉 mini/nano/air -> candidates = [gpt-5.6, gpt-5.6-pro]
+    // flagship matches = [gpt-5.6-pro] -> picked = gpt-5.6-pro
+    const input = [
+      mkPricing('openai', 'gpt-5.6', 10),
+      mkPricing('openai', 'gpt-5.6-pro', 12),
+      mkPricing('openai', 'gpt-5.6-mini', 2),
+      mkPricing('openai', 'gpt-5.6-nano', 1),
+      mkPricing('openai', 'gpt-5.6-air', 3)
+    ]
+    const result = __test.filterFlagshipPerVendor(input)
+    expect(result).toHaveLength(1)
+    expect(result[0].model).toBe('gpt-5.6-pro')
+    expect(result[0].outputPrice).toBe(12)
+  })
+
+  it('vendor 全是非旗舰 (全是 mini/flash) -> fallback 保留原组取最新版本号 (不丢 vendor)', () => {
+    // 极端情况: vendor 全是 mini/flash, candidates 为空 -> pool = group -> pickLatestVersion
+    const input = [
+      mkPricing('somemodel', 'somemodel-mini-v1', 2),   // version 1
+      mkPricing('somemodel', 'somemodel-flash-v3', 3),   // version 3
+      mkPricing('somemodel', 'somemodel-nano-v2', 1)     // version 2
+    ]
+    const result = __test.filterFlagshipPerVendor(input)
+    expect(result).toHaveLength(1)
+    // candidates 全被过滤 -> fallback pool = group -> pickLatestVersion -> flash-v3 (version 3)
+    expect(result[0].model).toBe('somemodel-flash-v3')
+  })
+
+  it('vendor 有 m1 + M3 (无 flagship pattern) -> 选 M3 (最新版本, 不是最贵)', () => {
+    // per user 2026-07-22 反馈 "minimax 是 m1"
+    // m1 是老推理模型 (定价高), M3 是新通用旗舰 (定价低)
+    const input = [
+      mkPricing('minimax', 'minimax-m1', 10),   // version 1, 最贵
+      mkPricing('minimax', 'minimax-M3', 5)     // version 3, 便宜
+    ]
+    const result = __test.filterFlagshipPerVendor(input)
+    expect(result).toHaveLength(1)
+    // 无 flagship pattern -> pickLatestVersion -> M3 (version 3 > 1)
+    expect(result[0].model).toBe('minimax-M3')
+  })
+
+  it('vendor 有 k2 + k3 (无 flagship pattern) -> 选 k3 (最新版本, 不是最贵)', () => {
+    // per user 2026-07-22 反馈 "kimi 是 k2"
+    const input = [
+      mkPricing('kimi', 'kimi-k2', 8),   // version 2, 最贵
+      mkPricing('kimi', 'kimi-k3', 4)    // version 3, 便宜
+    ]
+    const result = __test.filterFlagshipPerVendor(input)
+    expect(result).toHaveLength(1)
+    expect(result[0].model).toBe('kimi-k3')
+  })
+
+  it('vendor 有旗舰 + mini, mini 价格更高 -> 仍选旗舰 (黑名单先过滤掉 mini)', () => {
+    // 关键: 没有 v1.1.11 黑名单时, mini 价格 15 > pro 12, 会被误选为旗舰
+    // v1.1.11: 先过滤掉 mini -> candidates = [gpt-5.6-pro] -> picked = gpt-5.6-pro
+    const input = [
+      mkPricing('openai', 'gpt-5.6-pro', 12),
+      mkPricing('openai', 'gpt-5.6-mini', 15)  // 比 pro 还贵, 但不是旗舰
+    ]
+    const result = __test.filterFlagshipPerVendor(input)
+    expect(result).toHaveLength(1)
+    expect(result[0].model).toBe('gpt-5.6-pro')
+    expect(result[0].outputPrice).toBe(12)
+  })
+})
+
+// v1.1.11: enforceDomesticOverseasRatio 加权平均 (per user 2026-07-22 "kimi-3 排名靠后")
+describe('enforceDomesticOverseasRatio 加权平均 (v1.1.11)', () => {
+  it('RANKING_WEIGHTS 权重和 = 1.0 (coding/agent/reasoning 占 70%)', () => {
+    const weightSum = Object.values(__test.RANKING_WEIGHTS).reduce((a, b) => a + b, 0)
+    expect(weightSum).toBeCloseTo(1.0, 10)
+    // coding/agent/reasoning 占 70%
+    const coreSum = __test.RANKING_WEIGHTS.coding + __test.RANKING_WEIGHTS.agent + __test.RANKING_WEIGHTS.reasoning
+    expect(coreSum).toBeCloseTo(0.70, 10)
+  })
+
+  it('coding/agent/reasoning 高但 speed 低 -> 加权后排前面 (简单平均会被 speed 拉低)', () => {
+    // model A (kimi-k3): coding/agent/reasoning=10, math/multimodal=7, general=7, speed/tool=5
+    //   简单平均 = (10+10+10+7+7+7+5+5)/8 = 61/8 = 7.625
+    //   加权平均 = 10*0.25 + 10*0.25 + 10*0.20 + 7*0.10 + 7*0.10 + 7*0.05 + 5*0.025 + 5*0.025 = 9.0
+    // model B (deepseek-fast): coding/agent/reasoning=7, 其他=10
+    //   简单平均 = (7+7+7+7+7+7+10+10)/8 = 62/8 = 7.75 (B > A, 错误!)
+    //   加权平均 = 7*0.25 + 7*0.25 + 7*0.20 + 7*0.10 + 7*0.10 + 7*0.05 + 10*0.025 + 10*0.025 = 7.15 (A > B, 正确!)
+    const input = [
+      {
+        vendor: 'kimi', model: 'kimi-k3',
+        scores: { coding: 10, agent: 10, reasoning: 10, math: 7, multimodal: 7, general: 7, speed: 5, tool: 5 },
+        reason: 'kimi-k3 核心能力强但 speed 低'
+      },
+      {
+        vendor: 'deepseek', model: 'deepseek-fast',
+        scores: { coding: 7, agent: 7, reasoning: 7, math: 7, multimodal: 7, general: 7, speed: 10, tool: 10 },
+        reason: 'deepseek-fast 核心一般但 speed 高'
+      },
+      // 6 个低分国内 model (凑够 8 国内, 让 enforce 7:3 砍掉 1 个低分)
+      ...['qwen', 'glm', 'doubao', 'minimax', 'baidu', 'iflytek'].map((v, i) => ({
+        vendor: v, model: `${v}-v${i}`,
+        scores: { coding: 3, agent: 3, reasoning: 3, math: 3, multimodal: 3, general: 3, speed: 3, tool: 3 },
+        reason: `${v}-low`
+      })),
+      // 3 海外 (不影响国内排序)
+      { vendor: 'openai', model: 'gpt-5.6', scores: { coding: 9, agent: 9, reasoning: 9, math: 9, multimodal: 9, general: 9, speed: 9, tool: 9 }, reason: 'openai' },
+      { vendor: 'anthropic', model: 'claude-opus-4.8', scores: { coding: 9, agent: 9, reasoning: 9, math: 9, multimodal: 9, general: 9, speed: 9, tool: 9 }, reason: 'anthropic' },
+      { vendor: 'google', model: 'gemini-3-pro', scores: { coding: 9, agent: 9, reasoning: 9, math: 9, multimodal: 9, general: 9, speed: 9, tool: 9 }, reason: 'google' }
+    ]
+
+    const result = __test.enforceDomesticOverseasRatio(input)
+    // 国内 top 7: A(9.0) + B(7.15) + 5 个低分(3.0) = 7 (砍掉 1 个低分)
+    const domestic = result.filter((r) => __test.isDomestic(r.vendor))
+    expect(domestic).toHaveLength(7)
+    // A (kimi-k3) 加权分最高 (9.0), 应排第一
+    expect(domestic[0]!.model).toBe('kimi-k3')
+    // B (deepseek-fast) 加权分第二 (7.15), 应排第二
+    expect(domestic[1]!.model).toBe('deepseek-fast')
+  })
+
+  it('8 维同分 -> 加权后排序不变 (权重和=1.0, 同分 model 加权后仍同分)', () => {
+    // 验证: 同分 model 加权后不会改变相对顺序 (权重和=1.0 保证)
+    function mkRank(vendor: string, model: string, score: number) {
+      return {
+        vendor, model,
+        scores: { coding: score, agent: score, reasoning: score, math: score, multimodal: score, general: score, speed: score, tool: score },
+        reason: `${vendor}-${model}`
+      }
+    }
+    const input = [
+      mkRank('deepseek', 'd1', 10),
+      mkRank('qwen', 'q1', 9),
+      mkRank('glm', 'g1', 8),
+      mkRank('kimi', 'k1', 7),
+      mkRank('openai', 'o1', 10),
+      mkRank('anthropic', 'a1', 9),
+      mkRank('google', 'g2', 8)
+    ]
+    const result = __test.enforceDomesticOverseasRatio(input)
+    // 4 国内 + 3 海外 = 7
+    expect(result).toHaveLength(7)
+    // 国内按分降序: deepseek(10) > qwen(9) > glm(8) > kimi(7)
+    const domestic = result.filter((r) => __test.isDomestic(r.vendor))
+    expect(domestic[0]!.vendor).toBe('deepseek')
+    expect(domestic[1]!.vendor).toBe('qwen')
+    expect(domestic[2]!.vendor).toBe('glm')
+    expect(domestic[3]!.vendor).toBe('kimi')
+  })
+})
+
+// v1.1.11: 版本号提取 + 最新版本选择 (per user 2026-07-22 "minimax 是 m1, kimi 是 k2")
+describe('extractVersionNumber + pickLatestVersion (v1.1.11)', () => {
+  it('extractVersionNumber: 从 model 名提取最大版本号', () => {
+    expect(__test.extractVersionNumber('deepseek-v4')).toBe(4)
+    expect(__test.extractVersionNumber('kimi-k3')).toBe(3)
+    expect(__test.extractVersionNumber('glm-5.2')).toBe(5.2)
+    expect(__test.extractVersionNumber('minimax-M3')).toBe(3)
+    expect(__test.extractVersionNumber('gpt-5.6-pro')).toBe(5.6)
+    expect(__test.extractVersionNumber('qwen3-max')).toBe(3)
+    expect(__test.extractVersionNumber('command-r-plus')).toBe(0)  // 无数字
+  })
+
+  it('pickLatestVersion: minimax-m1 vs M3 -> M3 (新旗舰, 不选最贵)', () => {
+    const records: PricingRecord[] = [
+      { vendor: 'minimax', model: 'minimax-m1', inputPrice: 1, outputPrice: 10, currency: 'CNY', contextWindow: 128000, changedAt: '2026-07-22T00:00:00Z', meta: { source: 'openrouter' } },
+      { vendor: 'minimax', model: 'minimax-M3', inputPrice: 1, outputPrice: 5, currency: 'CNY', contextWindow: 128000, changedAt: '2026-07-22T00:00:00Z', meta: { source: 'openrouter' } }
+    ]
+    // m1 (version 1) vs M3 (version 3) -> M3
+    const result = __test.pickLatestVersion(records)
+    expect(result!.model).toBe('minimax-M3')
+    // M3 价格 5 比 m1 的 10 低, 但版本更新, 选 M3 (不选最贵)
+  })
+
+  it('pickLatestVersion: kimi-k2 vs k3 -> k3 (新旗舰, 不选最贵)', () => {
+    const records: PricingRecord[] = [
+      { vendor: 'kimi', model: 'kimi-k2', inputPrice: 1, outputPrice: 8, currency: 'CNY', contextWindow: 128000, changedAt: '2026-07-22T00:00:00Z', meta: { source: 'openrouter' } },
+      { vendor: 'kimi', model: 'kimi-k3', inputPrice: 1, outputPrice: 4, currency: 'CNY', contextWindow: 128000, changedAt: '2026-07-22T00:00:00Z', meta: { source: 'openrouter' } }
+    ]
+    const result = __test.pickLatestVersion(records)
+    expect(result!.model).toBe('kimi-k3')
+  })
+
+  it('pickLatestVersion: 空数组 -> undefined', () => {
+    expect(__test.pickLatestVersion([])).toBeUndefined()
+  })
+})
+
+// v1.1.12: isOldModel 加 o1 系列 (per user 2026-07-22 "OpenAI 居然是 o1-pro")
+describe('isOldModel o1 系列 (v1.1.12)', () => {
+  it('o1/o1-pro/o1-mini -> true (2024 老 reasoning 模型, 价格极高但非当前旗舰)', () => {
+    expect(__test.isOldModel('o1')).toBe(true)
+    expect(__test.isOldModel('o1-pro')).toBe(true)
+    expect(__test.isOldModel('o1-mini')).toBe(true)
+    expect(__test.isOldModel('O1-Pro')).toBe(true)  // 大小写不敏感
+  })
+
+  it('o3 不被过滤 (o3 是 2025+ 模型, 不在 o1 pattern 里)', () => {
+    // 注意: MODEL_NAME_PATTERN 也排除了 o1/o3, 但 isOldModel 只过滤 o1
+    expect(__test.isOldModel('o3')).toBe(false)
+    expect(__test.isOldModel('o3-pro')).toBe(false)
+  })
+})
+
+// v1.1.12: 从搜索结果提取当年新发布模型名 (per user "结合搜索判断最新模型打分")
+describe('extractLatestModelsFromSearch (v1.1.12)', () => {
+  it('snippet 含当年年份 + 模型名 -> 提取', () => {
+    const results = [
+      { title: 'Kimi K3 发布', url: 'https://k.com', snippet: '2026 年 kimi-k3 旗舰模型发布, 编程能力强' },
+      { title: 'GLM 5.2', url: 'https://g.com', snippet: '智谱 glm-5.2 2026 新发布' },
+      { title: 'DeepSeek V4', url: 'https://d.com', snippet: 'deepseek-v4 2026 年最新发布' }
+    ]
+    const latest = __test.extractLatestModelsFromSearch(results, '2026')
+    expect(latest.has('kimi-k3')).toBe(true)
+    expect(latest.has('glm-5.2')).toBe(true)
+    expect(latest.has('deepseek-v4')).toBe(true)
+    expect(latest.size).toBe(3)
+  })
+
+  it('snippet 不含年份/最新/新发布 -> 不提取', () => {
+    const results = [
+      { title: 'Old news', url: 'https://o.com', snippet: 'kimi-k2 is a good model for coding' },
+      { title: 'Random', url: 'https://r.com', snippet: 'deepseek-v3 was released last year' }
+    ]
+    const latest = __test.extractLatestModelsFromSearch(results, '2026')
+    expect(latest.size).toBe(0)
+  })
+
+  it('snippet 含 "最新" 或 "新发布" -> 提取 (不需要年份)', () => {
+    const results = [
+      { title: '最新模型', url: 'https://n.com', snippet: '最新发布的 kimi-k3 模型很强' },
+      { title: 'New release', url: 'https://e.com', snippet: 'new release: glm-5.2 is available now' }
+    ]
+    const latest = __test.extractLatestModelsFromSearch(results, '2026')
+    expect(latest.has('kimi-k3')).toBe(true)
+    expect(latest.has('glm-5.2')).toBe(true)
+  })
+
+  it('不匹配的 vendor 前缀 -> 不提取', () => {
+    const results = [
+      { title: 'Unknown', url: 'https://u.com', snippet: '2026 年 xyz-123 模型发布' }
+    ]
+    const latest = __test.extractLatestModelsFromSearch(results, '2026')
+    expect(latest.size).toBe(0)
+  })
+})
+
+// v1.1.12: filterFlagshipPerVendor 加 latestModels 参数优先选搜索证实的最新模型
+describe('filterFlagshipPerVendor + latestModels (v1.1.12)', () => {
+  function mkPricing(vendor: string, model: string, outputPrice: number): PricingRecord {
+    return {
+      vendor, model,
+      inputPrice: outputPrice * 0.3,
+      outputPrice,
+      currency: 'CNY',
+      contextWindow: 128000,
+      changedAt: '2026-07-22T00:00:00Z',
+      meta: { source: 'openrouter' }
+    }
+  }
+
+  it('latestModels 含 kimi-k3 -> 优先选 k3 (即使 k2 版本号也匹配, k3 是搜索证实的最新)', () => {
+    const input = [
+      mkPricing('kimi', 'kimi-k2', 8),
+      mkPricing('kimi', 'kimi-k3', 4)
+    ]
+    const latestModels = new Set(['kimi-k3'])
+    const result = __test.filterFlagshipPerVendor(input, latestModels)
+    expect(result).toHaveLength(1)
+    expect(result[0].model).toBe('kimi-k3')
+  })
+
+  it('latestModels 含 gpt-5.6 (非 pro) -> 优先选 gpt-5.6 而非 gpt-5.6-pro', () => {
+    // 搜索证实 gpt-5.6 是最新, 但 FLAGSHIP_PATTERNS 会匹配 pro
+    // v1.1.12: latestModels 优先级 > FLAGSHIP_PATTERNS
+    const input = [
+      mkPricing('openai', 'gpt-5.6', 10),
+      mkPricing('openai', 'gpt-5.6-pro', 12)
+    ]
+    const latestModels = new Set(['gpt-5.6'])
+    const result = __test.filterFlagshipPerVendor(input, latestModels)
+    expect(result).toHaveLength(1)
+    expect(result[0].model).toBe('gpt-5.6')
+  })
+
+  it('latestModels 空 -> 走原逻辑 pickLatestVersion (fallback)', () => {
+    const input = [
+      mkPricing('kimi', 'kimi-k2', 8),
+      mkPricing('kimi', 'kimi-k3', 4)
+    ]
+    const result = __test.filterFlagshipPerVendor(input, new Set())
+    expect(result).toHaveLength(1)
+    // 无 latestModels -> pickLatestVersion -> k3 (version 3 > 2)
+    expect(result[0].model).toBe('kimi-k3')
+  })
+
+  it('latestModels 含模型不在 vendor 组里 -> 不影响该 vendor 选择', () => {
+    const input = [
+      mkPricing('openai', 'gpt-5.6', 10),
+      mkPricing('openai', 'gpt-5.6-pro', 12)
+    ]
+    // latestModels 只有 kimi-k3, 不影响 openai
+    const latestModels = new Set(['kimi-k3'])
+    const result = __test.filterFlagshipPerVendor(input, latestModels)
+    expect(result).toHaveLength(1)
+    // openai 组无 latestModels 匹配 -> flagship pattern [gpt-5.6-pro] -> pickLatestVersion -> pro
+    expect(result[0].model).toBe('gpt-5.6-pro')
+  })
+})
+
+// v1.1.12: getLlmPricing 集成 - 搜索信号传到 filterFlagshipPerVendor
+describe('getLlmPricing 搜索信号集成 (v1.1.12)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockGetMeta.mockImplementation((key: string) => {
+      if (key === 'dailyLlmCallCount') return Promise.resolve(0)
+      if (key === 'lastDailyReset') return Promise.resolve(new Date().toISOString())
+      return Promise.resolve(null)
+    })
+    mockSetMeta.mockResolvedValue(undefined)
+    mockOpenRouter.mockResolvedValue([])
+  })
+
+  it('搜索结果含 "2026 kimi-k3" -> latestModels 注入 -> pricing 选 kimi-k3 (非 k2)', async () => {
+    // 搜索结果提到 kimi-k3 是 2026 最新
+    mockArkSearch.mockResolvedValue([
+      { title: 'Kimi K3', url: 'https://k.com', snippet: '2026 年 kimi-k3 发布, 月之暗面最新旗舰' }
+    ])
+    // LLM 返 2 个 kimi 模型: k2 (旧) + k3 (新)
+    mockChat.mockResolvedValueOnce({
+      content: JSON.stringify([
+        { vendor: 'kimi', model: 'kimi-k2', inputPrice: 1.0, outputPrice: 3.0, currency: 'CNY', contextWindow: 128000, reason: '旧旗舰' },
+        { vendor: 'kimi', model: 'kimi-k3', inputPrice: 1.2, outputPrice: 4.0, currency: 'CNY', contextWindow: 256000, reason: '2026 新旗舰' }
+      ])
+    })
+
+    const result = await getLlmPricing()
+    // kimi 应只 1 条, 且是 k3 (搜索证实的最新, 不是 k2)
+    const kimi = result.filter((r) => r.vendor === 'kimi')
+    expect(kimi).toHaveLength(1)
+    expect(kimi[0].model).toBe('kimi-k3')
   })
 })

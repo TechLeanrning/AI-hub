@@ -24,6 +24,7 @@ import { computed } from 'vue'
 import type { ModelRanking, RankingDimension, Vendor } from '@/types/source'
 import { DIMENSION_LABELS, VALID_DIMENSIONS } from '@/types/source'
 import { getVendorColor } from '@/lib/utils/vendorColor'
+import { computeWeightedScore } from '@/lib/sources-ranking-llm'
 
 export interface RankingListProps {
   items: ModelRanking[]
@@ -72,8 +73,13 @@ const overallRanking = computed<OverallRow[]>(() => {
       if (entries.length === 0) {
         return { ...row, overallScore: -1, bestDims: [], hasAnyRank: false }
       }
-      // v1.1.5: avg score, 降序排 = 高分靠前 (与下面表格 score 高的同行, 完全一致)
-      const avg = entries.reduce((s, e) => s + e.score, 0) / entries.length
+      // v1.1.11: 加权平均 (与 lib enforceDomesticOverseasRatio 一致), coding/agent/reasoning 占 70%
+      // 旧版简单平均让 speed/tool 稀释核心能力分, 导致 deepseek-v4 (各维均衡) 排在 kimi-k3 (coding/agent 强但 speed 低) 前面
+      const scores: Record<string, number> = {}
+      for (const e of entries) {
+        scores[e.dimension] = e.score
+      }
+      const avg = computeWeightedScore(scores)
       const best = entries
         .filter((e) => e.score >= 8)
         .sort((a, b) => b.score - a.score)
@@ -157,7 +163,7 @@ function medalColor(rank: number): string {
         data-test="overall-ranking"
       >
         <h3 class="mb-2 text-sm font-semibold text-gray-800 dark:text-gray-200">
-          🏆 综合排名 (按 8 维平均分降序, 与下方表格一致)
+          🏆 综合排名 (按加权分降序, coding/agent/reasoning 占 70%)
         </h3>
         <ol class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-2 xl:grid-cols-3">
           <li
@@ -201,7 +207,7 @@ function medalColor(rank: number): string {
             </div>
             <span
               class="shrink-0 rounded bg-blue-100 px-2 py-0.5 font-mono text-xs text-blue-900 dark:bg-blue-900/40 dark:text-blue-200"
-              :title="`8 维平均 score: ${row.overallScore}`"
+              :title="`加权 score (coding/agent/reasoning 70%): ${row.overallScore}`"
             >
               avg {{ row.overallScore.toFixed(1) }}
             </span>
