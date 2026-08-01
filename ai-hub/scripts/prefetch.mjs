@@ -441,7 +441,11 @@ async function cluster(env, rows) {
 
   const candidates = []
   for (const [signature, group] of groups) {
-    if (group.length < 2) continue // 单源不晋升 (与前端一致)
+    // v1.1.22: 晋升门槛与前端 event-cluster 同步 — 纯 media/social/aggregator/repo ≥3 源,
+    // 含官方/论文 (official/paper) ≥2 源 (营销号/通稿常 2 源互转, 2 源不足证伪)
+    const types = new Set(group.map((w) => w.raw.meta?.source_type))
+    const hasHighTrust = [...types].some((t) => t === 'official' || t === 'paper')
+    if (hasHighTrust ? group.length < 2 : group.length < 3) continue // 单源 / 低信任 2 源不晋升
     const first = group[0]
     const sources = group.map((w) => ({
       raw: w.raw,
@@ -450,7 +454,6 @@ async function cluster(env, rows) {
     }))
     // 官方/论文源类型加权 (简化版 source-weights)
     const typeBonus = { official: 0.2, paper: 0.1, repo: 0, media: 0 }
-    const types = new Set(group.map((w) => w.raw.meta?.source_type))
     let confidence = Math.min(0.95, 0.5 + group.length * 0.15)
     if ([...types].some((t) => typeBonus[t])) confidence = Math.min(0.98, confidence + 0.1)
 

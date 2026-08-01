@@ -147,6 +147,28 @@ export function computeConfidence(candidate: Pick<EventCandidate, 'source_count'
   return Math.min(baseConfidence + typeBonus + officialBonus, 1)
 }
 
+// === 晋升门槛 (v1.1.22 营销号防晋升) ===
+
+/** 高信任源类型: 官方一手 / 论文 — 有背书, 2 源即可晋升 */
+const HIGH_TRUST_TYPES = new Set<SourceType>(['official', 'paper'])
+
+/**
+ * 多源晋升门槛 (v1.1.22, 用户反馈 "豆包搜索返回营销号被聚类晋升"):
+ * - 含官方/论文源: ≥2 源晋升 (官方背书, 可信)
+ * - 纯低信任源 (media/social/aggregator/repo): **≥3 源才晋升**
+ *   (营销号/媒体通稿常见 2 源互转, 2 源不足证伪, 3 源才可信)
+ * - 单源一律不晋升 (多源验证原则, 行为不变)
+ */
+export function isPromotable(
+  group: ReadonlyArray<{ raw: Pick<RawItem, 'meta'> }>
+): boolean {
+  const hasHighTrust = group.some((g) => {
+    const t = (g.raw.meta?.source_type as SourceType | undefined) ?? 'media'
+    return HIGH_TRUST_TYPES.has(t)
+  })
+  return hasHighTrust ? group.length >= 2 : group.length >= 3
+}
+
 // === LLM entity_extract ===
 
 /**
@@ -287,10 +309,10 @@ export async function clusterEvents(
     // 取每组的代表 (第一个 item) 做 embedding, 找相似组合并
     const embeddingMerged = await mergeByEmbedding(sigGroups, items, traceId)
 
-    // Step 5: 过滤单源 + 构造 EventCandidate
+    // Step 5: 晋升门槛过滤 + 构造 EventCandidate (v1.1.22: 纯 media ≥3, 含官方/论文 ≥2)
     const candidates: EventCandidate[] = []
     for (const group of embeddingMerged.values()) {
-      if (group.length < 2) continue // 单源不晋升
+      if (!isPromotable(group)) continue // 单源 / 纯 media 2 源不晋升 (营销号防晋升)
 
       const candidate = buildCandidate(group, traceId)
       candidates.push(candidate)
