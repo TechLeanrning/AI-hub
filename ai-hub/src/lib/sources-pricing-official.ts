@@ -119,3 +119,14 @@ export async function fetchOfficialPricingDeepseek(): Promise<PricingRecord[]> {
   const html = await res.text()
   return parseDeepseekPricing(html)
 }
+
+/**
+ * v1.1.23: DeepSeek 官方价内置兜底 (2026-08-01 官方页实测, 单位 元/百万 tokens)
+ * - 用于官方页直连失败时 (prod nginx 未配 /api/official/deepseek、HTML 结构变更、CORS 等)
+ * - 保证 deepseek 价格永不落入过时的 FALLBACK_PRICING (旧数据 v4 0.27/1.1 元/千 → 显示 270 元/百万 错误)
+ * - meta.source = 'official-embedded' (前端按官方原生单位处理, 不 ×1000)
+ */
+export const EMBEDDED_DEEPSEEK_PRICING: readonly PricingRecord[] = [
+  { vendor: 'deepseek', model: 'deepseek-v4-flash', inputPrice: 1, outputPrice: 2, currency: 'CNY', contextWindow: 1000000, changedAt: new Date().toISOString(), meta: { source: 'official-embedded' } },
+  { vendor: 'deepseek', model: 'deepseek-v4-pro', inputPrice: 3, outputPrice: 6, currency: 'CNY', contextWindow: 1000000, changedAt: new Date().toISOString(), meta: { source: 'official-embedded' } }
+]

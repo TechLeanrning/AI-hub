@@ -11,7 +11,7 @@
 //   - 比例约束 7:3 国内:海外, prompt 强约束 + 解析后 enforce (v1.1.9 加 strict enforce)
 //   - 活动 type 自由 (LLM 决定), group 是 UI 分桶主键 (6 固定 + other)
 //   - 配额守门: 自管 dailyLlmCallCount + lastDailyReset (独立于 weekly)
-//   - LLM cache: setMeta('last-known-ranking' / 'last-known-campaigns' / 'last-known-pricing')
+//   - LLM cache: setMeta('last-known-ranking-v3' / 'last-known-campaigns-v3' / 'last-known-pricing-v3')
 //   - 每日凌晨 3 点定时 refresh (scheduler.ts 装配, main.ts 启动, 刷新频率不变)
 //
 // v1.1.8 (2026-07-21, proposal 2026-07-21-infra-ranking-v4): JSON 改造 + 扩 vendor + 直连 OpenRouter
@@ -60,7 +60,7 @@ import { fetchOpenRouterPricing } from './sources-pricing-openrouter'
 import { searchBocha } from './sources-bocha'
 import { fetchTavily } from './sources-tavily'
 // v1.1.20: 官方定价页直连 (L1 可信: 真实旗舰 + 真实价格 + 元/百万)
-import { fetchOfficialPricingDeepseek } from './sources-pricing-official'
+import { fetchOfficialPricingDeepseek, EMBEDDED_DEEPSEEK_PRICING } from './sources-pricing-official'
 
 // === v1.1.19: 三源搜索融合 (豆包 + 博查 + Tavily) ===
 // 背景 (用户 2026-08-01 反馈 Infra 准确度): 原只走豆包单一搜索源, 证据不足
@@ -320,13 +320,21 @@ const OVERSEAS_PRIORITY = ['openai', 'anthropic', 'google', 'meta', 'mistral', '
  * v1.1.5: 老模型黑名单 (per user 2026-07-14 反馈 "10 个不是最新的模型")
  * v1.1.9: 提到 module scope, 供 OpenRouter + LLM 数据共用
  * LLM 偶尔会塞 gpt-4 / claude-3 / deepseek-v3 等老版本进来, 这里 hard filter
+ * v1.1.23: 补国产旧旗舰 (2026-08 视角已过时): kimi-k1/k2 / doubao-seed-1.x / minimax-M1/M2.x /
+ *   qwen3-max (2025) / glm-5.0/5.1 — 用户反馈排名/价格市场出现旧旗舰 (kimi-k2 等)
  */
 const OLD_MODEL_PATTERNS = [
   /gpt-?[34]\b/i, /gpt-?3\.5/i, /claude-?[23]\b/i, /claude-?instant/i,
   /deepseek-?v[23]\b/i, /qwen-?[12]\b/i, /qwen-?max-?old/i,
   /glm-?[34]\b/i, /mistral-?7b/i, /llama-?[12]\b/i,
   /step/i,  // 砍 stepfun / Step 系列
-  /\bo1\b/i  // v1.1.12: o1 系列 (o1/o1-pro/o1-mini, 2024 年老 reasoning 模型, 价格极高但非当前旗舰)
+  /\bo1\b/i,  // v1.1.12: o1 系列 (o1/o1-pro/o1-mini, 2024 年老 reasoning 模型, 价格极高但非当前旗舰)
+  // v1.1.23: 国产旧旗舰 (2025 → 2026 换代)
+  /kimi-?k[12]\b/i,            // kimi-k1/k2 旧, kimi-k3 最新
+  /doubao-?seed-?1(\.\d+)?\b/i,  // seed-1.x 旧, doubao-seed-2-0-pro 最新
+  /minimax-?m[12](\.\d+)?\b/i,   // M1/M2/M2.7 旧, minimax-M3 最新
+  /qwen-?3-?max\b/i,           // qwen3-max (2025-06) 旧, qwen3.8-max-preview 最新
+  /glm-?5\.[01]\b/i            // glm-5.0/5.1 旧, glm-5.2 最新
 ]
 
 function isOldModel(model: string): boolean {
@@ -956,16 +964,16 @@ export async function getLlmRanking(): Promise<ModelRanking[]> {
   return withTrace(traceId, async () => {
     if (!(await canCallLLM())) {
       log.warn('quota exceeded, fallback to cache', { fn: 'getLlmRanking' })
-      return (await readCacheStale<ModelRanking[]>('last-known-ranking')) ?? []
+      return (await readCacheStale<ModelRanking[]>('last-known-ranking-v3')) ?? []
     }
     return safeCall('M2c-llm-ranking', 'getLlmRanking', async () => {
       try {
         const fresh = await fetchRankingInternal(traceId)
-        if (fresh.length > 0) await writeCache('last-known-ranking', fresh)
+        if (fresh.length > 0) await writeCache('last-known-ranking-v3', fresh)
         return fresh
       } catch (err) {
         log.warn('fetch failed, fallback to cache', { fn: 'getLlmRanking', meta: { error: String(err) } })
-        return (await readCacheStale<ModelRanking[]>('last-known-ranking')) ?? []
+        return (await readCacheStale<ModelRanking[]>('last-known-ranking-v3')) ?? []
       }
     }, [])
   })
@@ -1030,12 +1038,13 @@ const CAMPAIGNS_SYSTEM = `你是一名 AI 行业活动情报分析师。
 // v1.1.8: user 模板 - JSON schema (替代 markdown 表格), 真实性优先
 // 不再强制 "必须 ≥N 行" (LLM 找不到就少输出, 真实性 > 数量)
 // v1.1.20: 加 allowedUrls 参数 — link 必须从搜索结果真实 URL 中选择 (根治"链接找不到"编造问题)
+// v1.1.23: 柔和化 — 搜索结果 URL 仅作优先参考, 不再硬性禁止列表外 (白名单过严会把真实活动滤光 → 兜底)
 const CAMPAIGNS_USER_TEMPLATE = (context: string, today: string, allowedUrls: string[]) => `联网搜索结果:
 ${context}
 
 今天的日期: ${today}
 
-【真实 URL 列表】 (v1.1.20: link 字段必须从这个列表里选, 严禁编造列表外的链接):
+【搜索结果真实 URL 参考】 (link 优先从这里选, 这些 URL 已被搜索证实真实存在):
 ${allowedUrls.map((u) => `- ${u}`).join('\n') || '(搜索结果为空, 没有可用 URL)'}
 
 请只输出 1 个 JSON 数组, 不要任何其他文字/markdown 包裹:
@@ -1070,7 +1079,7 @@ ${allowedUrls.map((u) => `- ${u}`).join('\n') || '(搜索结果为空, 没有可
 - type: 自由分类 (credits / discount / coding_plan / token_plan / free_tier / hackathon / tutorial 等)
 - group (6 选 1): "plan" / "pricing" / "event" / "education" / "community" / "other"
 - deadline: ISO 日期 (YYYY-MM-DD), 必须晚于 ${today}; 长期有效则省略 deadline 字段
-- link: 必须 "https://" 开头, 优先用搜索结果里的 URL, 没有就用厂商官网
+- link: 必须 "https://" 开头且真实可访问, 优先用搜索结果里的 URL, 搜索结果没有官方页时用厂商官网
 - reason: 1 句中文, 说明为什么这个活动真实
 
 **真实性 > 数量**: 找不到真实活动就少输出, 严禁编造.`
@@ -1079,6 +1088,20 @@ ${allowedUrls.map((u) => `- ${u}`).join('\n') || '(搜索结果为空, 没有可
 
 function isValidGroup(s: string): s is CampaignGroup {
   return (VALID_GROUPS as readonly string[]).includes(s)
+}
+
+/**
+ * v1.1.23: URL 规范化 (去 query/hash/trailing slash, 小写 host) — 用于活动链接置信分级,
+ * 容忍 LLM 输出与搜索结果 URL 的格式差异 (大小写/trailing slash/跟踪参数)
+ */
+function normalizeUrlForMatch(raw: string): string | undefined {
+  try {
+    const u = new URL(raw)
+    const path = u.pathname.replace(/\/+$/, '') || '/'
+    return `${u.hostname.toLowerCase()}${path}`
+  } catch {
+    return undefined
+  }
 }
 
 /** v1.1.5: 5 个 query (vs 之前 4) - 加官方定价/订阅角度, 减少漏数据
@@ -1115,7 +1138,18 @@ async function fetchCampaignsInternal(traceId: string): Promise<VendorCampaign[]
   log.info('campaigns: aggregated search results', { fn: 'fetchCampaignsInternal', meta: { queries: queries.length, dedupedCount: top.length } })
 
   // v1.1.20: 真实 URL 白名单注入 prompt (link 必须从搜索结果里选, 根治编造)
+  // v1.1.23: 白名单仅作置信分级依据, 不再硬性丢弃 (白名单过严 → 真实活动全滤光 → 兜底)
   const allowedLinks = new Set(top.map((r) => r.url))
+  // v1.1.23: 规范化 URL 集合 + host 集合 (分级: 精确 0.7 / 同域 0.6 / 仅 https 0.5)
+  const allowedNorm = new Set<string>()
+  const allowedHosts = new Set<string>()
+  for (const r of top) {
+    const norm = normalizeUrlForMatch(r.url)
+    if (norm) {
+      allowedNorm.add(norm)
+      allowedHosts.add(norm.split('/')[0]!)
+    }
+  }
   const res = await chatWithRetry('campaigns', {
     system: CAMPAIGNS_SYSTEM,
     messages: [{ role: 'user', content: CAMPAIGNS_USER_TEMPLATE(context, today, [...allowedLinks]) }],
@@ -1162,13 +1196,18 @@ async function fetchCampaignsInternal(traceId: string): Promise<VendorCampaign[]
       const group = isValidGroup(groupRaw) ? groupRaw : 'other'
       const deadlineRaw = String(r.deadline ?? '').trim()
       const linkRaw = String(r.link ?? '').trim()
-      // v1.1.20: 链接白名单硬校验 — link 必须在搜索结果真实 URL 里
-      // - in allowed set -> confidence 0.7 (真实可点)
-      // - 不在白名单 (LLM 编造/猜测) -> 整条丢弃 (根治"链接找不到", 编造链接的活动不可信)
-      if (!allowedLinks.has(linkRaw)) {
-        log.warn('campaigns: drop fabricated link', { fn: 'fetchCampaignsInternal', meta: { vendor, title, link: linkRaw } })
+      // v1.1.23: 置信分级 (替代 v1.1.20 精确白名单硬校验 — 白名单过严会把真实活动滤光 → 兜底):
+      // - https 合法是硬底线 (http/非 URL 丢弃)
+      // - link 规范化后 ∈ 搜索结果 URL → confidence 0.7 (搜索证实)
+      // - host ∈ 搜索结果 host 集合 → confidence 0.6 (同域可信)
+      // - 其他合法 https → confidence 0.5 (LLM 自报, UI ⚠️ 低置信徽章展示)
+      const linkNorm = normalizeUrlForMatch(linkRaw)
+      if (!linkNorm || !linkRaw.startsWith('https://')) {
+        log.warn('campaigns: drop invalid link', { fn: 'fetchCampaignsInternal', meta: { vendor, title, link: linkRaw } })
         return null
       }
+      const linkHost = linkNorm.split('/')[0]!
+      const confidence = allowedNorm.has(linkNorm) ? 0.7 : (allowedHosts.has(linkHost) ? 0.6 : 0.5)
       return {
         vendor,
         title,
@@ -1179,7 +1218,7 @@ async function fetchCampaignsInternal(traceId: string): Promise<VendorCampaign[]
         type,
         group,
         source: 'auto' as const,
-        confidence: 0.7,
+        confidence,
         fetched_at: now
       }
     })
@@ -1209,16 +1248,16 @@ export async function getLlmCampaigns(): Promise<VendorCampaign[]> {
   return withTrace(traceId, async () => {
     if (!(await canCallLLM())) {
       log.warn('quota exceeded, fallback to cache', { fn: 'getLlmCampaigns' })
-      return (await readCacheStale<VendorCampaign[]>('last-known-campaigns')) ?? []
+      return (await readCacheStale<VendorCampaign[]>('last-known-campaigns-v3')) ?? []
     }
     return safeCall('M2c-llm-ranking', 'getLlmCampaigns', async () => {
       try {
         const fresh = await fetchCampaignsInternal(traceId)
-        if (fresh.length > 0) await writeCache('last-known-campaigns', fresh)
+        if (fresh.length > 0) await writeCache('last-known-campaigns-v3', fresh)
         return fresh
       } catch (err) {
         log.warn('fetch failed, fallback to cache', { fn: 'getLlmCampaigns', meta: { error: String(err) } })
-        return (await readCacheStale<VendorCampaign[]>('last-known-campaigns')) ?? []
+        return (await readCacheStale<VendorCampaign[]>('last-known-campaigns-v3')) ?? []
       }
     }, [])
   })
@@ -1349,27 +1388,33 @@ async function fetchPricingInternal(traceId: string): Promise<{ records: Pricing
   // v1.1.8: 加 currency 字段 (国产 CNY, 海外 USD), 加 Llama/Mistral/Cohere 海外模型
   // v1.1.9: fallback 每 vendor 只 1 模型 (后续 filterFlagshipAndValuePerVendor 不会破坏)
   // v1.1.10: 仍兼容 (filterFlagshipPerVendor 对 vendor ≤ 1 全保留)
+  // v1.1.23: 重写 — ① meta.source 改 'fallback' (前端不 ×1000, 值直接是 元/百万 / $/百万;
+  //   旧 'llm-fetched-*' 语义是 元/千 会 ×1000 → deepseek-v4 0.27 显示 270 元/百万 错误);
+  //   ② 模型名更新到 2026-08 最新旗舰 (qwen3-max→qwen3.8-max-preview, doubao-seed-1.6→seed-2-0-pro,
+  //   gemini-3-pro→gemini-3.5-pro, deepseek-v4→v4-flash+v4-pro 官方已证价); ③ deepseek 用官方价
+  //   (v1.1.20 直连验证: v4-flash 输入1/输出2, v4-pro 输入3/输出6 元/百万), 其余为近似兜底
   const FALLBACK_PRICING: PricingRecord[] = [
-    // 国产 (CNY 元/千tokens)
-    { vendor: 'deepseek', model: 'deepseek-v4', inputPrice: 0.27, outputPrice: 1.1, currency: 'CNY', contextWindow: 64000, changedAt: new Date().toISOString(), meta: { source: 'llm-fetched-v1.1.5' } },
-    { vendor: 'qwen', model: 'qwen3-max', inputPrice: 0.4, outputPrice: 1.2, currency: 'CNY', contextWindow: 128000, changedAt: new Date().toISOString(), meta: { source: 'llm-fetched-v1.1.5' } },
-    { vendor: 'glm', model: 'glm-5.2', inputPrice: 1.0, outputPrice: 3.0, currency: 'CNY', contextWindow: 128000, changedAt: new Date().toISOString(), meta: { source: 'llm-fetched-v1.1.5' } },
-    { vendor: 'doubao', model: 'doubao-seed-1.6', inputPrice: 0.8, outputPrice: 2.0, currency: 'CNY', contextWindow: 128000, changedAt: new Date().toISOString(), meta: { source: 'llm-fetched-v1.1.5' } },
-    { vendor: 'kimi', model: 'kimi-k3', inputPrice: 1.0, outputPrice: 3.0, currency: 'CNY', contextWindow: 128000, changedAt: new Date().toISOString(), meta: { source: 'llm-fetched-v1.1.5' } },
-    { vendor: 'minimax', model: 'minimax-M3', inputPrice: 1.0, outputPrice: 3.0, currency: 'CNY', contextWindow: 128000, changedAt: new Date().toISOString(), meta: { source: 'llm-fetched-v1.1.5' } },
+    // 国产 (CNY 元/百万tokens, v1.1.23 起统一兜底单位)
+    { vendor: 'deepseek', model: 'deepseek-v4-flash', inputPrice: 1, outputPrice: 2, currency: 'CNY', contextWindow: 1000000, changedAt: new Date().toISOString(), meta: { source: 'fallback' } },
+    { vendor: 'deepseek', model: 'deepseek-v4-pro', inputPrice: 3, outputPrice: 6, currency: 'CNY', contextWindow: 1000000, changedAt: new Date().toISOString(), meta: { source: 'fallback' } },
+    { vendor: 'qwen', model: 'qwen3.8-max-preview', inputPrice: 400, outputPrice: 1200, currency: 'CNY', contextWindow: 128000, changedAt: new Date().toISOString(), meta: { source: 'fallback' } },
+    { vendor: 'glm', model: 'glm-5.2', inputPrice: 1000, outputPrice: 3000, currency: 'CNY', contextWindow: 128000, changedAt: new Date().toISOString(), meta: { source: 'fallback' } },
+    { vendor: 'doubao', model: 'doubao-seed-2-0-pro', inputPrice: 800, outputPrice: 2000, currency: 'CNY', contextWindow: 128000, changedAt: new Date().toISOString(), meta: { source: 'fallback' } },
+    { vendor: 'kimi', model: 'kimi-k3', inputPrice: 1000, outputPrice: 3000, currency: 'CNY', contextWindow: 128000, changedAt: new Date().toISOString(), meta: { source: 'fallback' } },
+    { vendor: 'minimax', model: 'minimax-M3', inputPrice: 1000, outputPrice: 3000, currency: 'CNY', contextWindow: 128000, changedAt: new Date().toISOString(), meta: { source: 'fallback' } },
     // v1.1.7: 国产 top 10 补齐 (百度/讯飞/腾讯/华为, 近似价, LLM 搜到实际价会覆盖)
-    { vendor: 'baidu', model: 'ernie-4.5', inputPrice: 2.0, outputPrice: 6.0, currency: 'CNY', contextWindow: 128000, changedAt: new Date().toISOString(), meta: { source: 'llm-fetched-v1.1.7' } },
-    { vendor: 'iflytek', model: 'spark-4.0', inputPrice: 1.5, outputPrice: 5.0, currency: 'CNY', contextWindow: 128000, changedAt: new Date().toISOString(), meta: { source: 'llm-fetched-v1.1.7' } },
-    { vendor: 'tencent', model: 'hunyuan-turbo', inputPrice: 1.5, outputPrice: 5.0, currency: 'CNY', contextWindow: 256000, changedAt: new Date().toISOString(), meta: { source: 'llm-fetched-v1.1.7' } },
-    { vendor: 'huawei', model: 'pangu-5', inputPrice: 3.0, outputPrice: 8.0, currency: 'CNY', contextWindow: 32000, changedAt: new Date().toISOString(), meta: { source: 'llm-fetched-v1.1.7' } },
-    // v1.1.8: 海外 (USD 美元/千tokens)
-    { vendor: 'openai', model: 'gpt-5.6', inputPrice: 1.11, outputPrice: 3.33, currency: 'USD', contextWindow: 256000, changedAt: new Date().toISOString(), meta: { source: 'llm-fetched-v1.1.8' } },
-    { vendor: 'anthropic', model: 'claude-opus-4.8', inputPrice: 2.5, outputPrice: 12.5, currency: 'USD', contextWindow: 200000, changedAt: new Date().toISOString(), meta: { source: 'llm-fetched-v1.1.8' } },
-    { vendor: 'google', model: 'gemini-3-pro', inputPrice: 0.97, outputPrice: 2.92, currency: 'USD', contextWindow: 200000, changedAt: new Date().toISOString(), meta: { source: 'llm-fetched-v1.1.8' } },
+    { vendor: 'baidu', model: 'ernie-4.5', inputPrice: 2000, outputPrice: 6000, currency: 'CNY', contextWindow: 128000, changedAt: new Date().toISOString(), meta: { source: 'fallback' } },
+    { vendor: 'iflytek', model: 'spark-4.0', inputPrice: 1500, outputPrice: 5000, currency: 'CNY', contextWindow: 128000, changedAt: new Date().toISOString(), meta: { source: 'fallback' } },
+    { vendor: 'tencent', model: 'hunyuan-turbo', inputPrice: 1500, outputPrice: 5000, currency: 'CNY', contextWindow: 256000, changedAt: new Date().toISOString(), meta: { source: 'fallback' } },
+    { vendor: 'huawei', model: 'pangu-5', inputPrice: 3000, outputPrice: 8000, currency: 'CNY', contextWindow: 32000, changedAt: new Date().toISOString(), meta: { source: 'fallback' } },
+    // 海外 (USD 美元/百万tokens)
+    { vendor: 'openai', model: 'gpt-5.6', inputPrice: 1.11, outputPrice: 3.33, currency: 'USD', contextWindow: 256000, changedAt: new Date().toISOString(), meta: { source: 'fallback' } },
+    { vendor: 'anthropic', model: 'claude-opus-4.8', inputPrice: 2.5, outputPrice: 12.5, currency: 'USD', contextWindow: 200000, changedAt: new Date().toISOString(), meta: { source: 'fallback' } },
+    { vendor: 'google', model: 'gemini-3.5-pro', inputPrice: 1.25, outputPrice: 5.0, currency: 'USD', contextWindow: 200000, changedAt: new Date().toISOString(), meta: { source: 'fallback' } },
     // v1.1.8: 新增海外开源厂商
-    { vendor: 'meta', model: 'llama-4', inputPrice: 0.5, outputPrice: 0.8, currency: 'USD', contextWindow: 128000, changedAt: new Date().toISOString(), meta: { source: 'llm-fetched-v1.1.8' } },
-    { vendor: 'mistral', model: 'mistral-large-3', inputPrice: 2.0, outputPrice: 6.0, currency: 'USD', contextWindow: 128000, changedAt: new Date().toISOString(), meta: { source: 'llm-fetched-v1.1.8' } },
-    { vendor: 'cohere', model: 'command-r-plus', inputPrice: 2.5, outputPrice: 10.0, currency: 'USD', contextWindow: 128000, changedAt: new Date().toISOString(), meta: { source: 'llm-fetched-v1.1.8' } }
+    { vendor: 'meta', model: 'llama-4', inputPrice: 0.5, outputPrice: 0.8, currency: 'USD', contextWindow: 128000, changedAt: new Date().toISOString(), meta: { source: 'fallback' } },
+    { vendor: 'mistral', model: 'mistral-large-3', inputPrice: 2.0, outputPrice: 6.0, currency: 'USD', contextWindow: 128000, changedAt: new Date().toISOString(), meta: { source: 'fallback' } },
+    { vendor: 'cohere', model: 'command-r-plus', inputPrice: 2.5, outputPrice: 10.0, currency: 'USD', contextWindow: 128000, changedAt: new Date().toISOString(), meta: { source: 'fallback' } }
   ]
 
   const now = new Date().toISOString()
@@ -1439,7 +1484,7 @@ export async function getLlmPricing(): Promise<PricingRecord[]> {
   return withTrace(traceId, async () => {
     if (!(await canCallLLM())) {
       log.warn('quota exceeded, fallback to cache', { fn: 'getLlmPricing' })
-      return (await readCacheStale<PricingRecord[]>('last-known-pricing')) ?? []
+      return (await readCacheStale<PricingRecord[]>('last-known-pricing-v3')) ?? []
     }
     return safeCall('M2c-llm-ranking', 'getLlmPricing', async () => {
       try {
@@ -1448,8 +1493,9 @@ export async function getLlmPricing(): Promise<PricingRecord[]> {
         // v1.1.20: 加官方定价页直连 (L1 可信: 真实旗舰 + 真实价格 + 元/百万)
         const [officialPricing, openRouterPricing, llmResult] = await Promise.all([
           fetchOfficialPricingDeepseek().catch((err) => {
-            log.warn('official pricing failed, will use OpenRouter/LLM', { fn: 'getLlmPricing', meta: { error: String(err) } })
-            return [] as PricingRecord[]
+            // v1.1.23: 官方页直连失败 → 用内置官方价兜底 (2026-08-01 官方实测), 不落入过时 FALLBACK
+            log.warn('official pricing failed, using embedded official prices', { fn: 'getLlmPricing', meta: { error: String(err) } })
+            return [...EMBEDDED_DEEPSEEK_PRICING]
           }),
           fetchOpenRouterPricing(traceId).catch((err) => {
             log.warn('OpenRouter pricing failed, will use LLM only', { fn: 'getLlmPricing', meta: { error: String(err) } })
@@ -1510,11 +1556,11 @@ export async function getLlmPricing(): Promise<PricingRecord[]> {
           }
         })
 
-        if (filtered.length > 0) await writeCache('last-known-pricing', filtered)
+        if (filtered.length > 0) await writeCache('last-known-pricing-v3', filtered)
         return filtered
       } catch (err) {
         log.warn('fetch failed, fallback to cache', { fn: 'getLlmPricing', meta: { error: String(err) } })
-        return (await readCacheStale<PricingRecord[]>('last-known-pricing')) ?? []
+        return (await readCacheStale<PricingRecord[]>('last-known-pricing-v3')) ?? []
       }
     }, [])
   })

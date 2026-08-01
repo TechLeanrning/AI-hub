@@ -59,6 +59,8 @@ function sourceLabel(record: PricingRecord): { text: string; cls: string } {
   if (src === 'openrouter') return { text: 'OpenRouter', cls: 'bg-emerald-200 text-emerald-900 dark:bg-emerald-900/40 dark:text-emerald-200' }
   if (src === 'llm-fetched-v1.1.8' || src === 'llm-fetched-v1.1.5' || src === 'llm-fetched-v1.1.3' || src === 'llm-fetched-v1.1.2') return { text: 'LLM 抓取', cls: 'bg-blue-200 text-blue-900 dark:bg-blue-900/40 dark:text-blue-200' }
   if (src === 'hardcoded-v1') return { text: '硬编码', cls: 'bg-gray-200 text-gray-700 dark:bg-gray-700 dark:text-gray-300' }
+  // v1.1.23: 兜底数据 (联网全失败) / 内置官方价 (官方页直连失败) — 醒目标识, 与 LLM 抓取区分
+  if (src === 'fallback' || src === 'official-embedded') return { text: '兜底', cls: 'bg-amber-200 text-amber-900 dark:bg-amber-900/40 dark:text-amber-200' }
   return { text: src, cls: 'bg-gray-200 text-gray-700 dark:bg-gray-700 dark:text-gray-300' }
 }
 </script>
