@@ -346,8 +346,10 @@ const OLD_MODEL_PATTERNS = [
   /qwen-?3-?max\b/i,           // qwen3-max (2025-06) 旧, qwen3.8-max-preview 最新
   /glm-?5\.[01]\b/i,           // glm-5.0/5.1 旧, glm-5.2 最新
   // v1.1.37: 海外旧旗舰 (用户反馈 2026-08-01 "gpt-5.5 / gemini-2.5-pro 非旗舰")
-  /gpt-?5\.[0-5]\b/i,          // gpt-5.0~5.5 旧 (2025), 当前 OR 旗舰是 5.6 代号系列 (luna/terra/sol)
-  /gemini-?[0-2](\.\d+)?\b/i   // gemini-0.x~2.x 旧, 3.x 当前
+  /gpt-?\s*5\.[0-5]\b/i,       // gpt-5.0~5.5 旧 (2025), 当前 OR 旗舰是 5.6 代号系列 (luna/terra/sol)
+  /gemini-?\s*[0-2](\.\d+)?\b/i, // gemini-0.x~2.x 旧, 3.x 当前
+  // v1.1.40: DeepSeek R 系列旧推理模型 (用户反馈 2026-08-01 "R2 都出来了, 没有 7.31 flash")
+  /deepseek-?\s*r[12]\b/i      // deepseek-r1/r2 旧推理, 当前是 v4-flash(-0731)/v4-pro
 ]
 
 function isOldModel(model: string): boolean {
@@ -1020,10 +1022,15 @@ async function fetchRankingInternal(traceId: string): Promise<ModelRanking[]> {
   log.info('ranking: parsed JSON', { fn: 'fetchRankingInternal', meta: { rowCount: parsed.length, dsCount: dsRanking.length } })
 
   // v1.1.39: 合并 DS 结果 (搜索证实, 优先) + 现有 LLM 结果 (按 vendor 去重, DS 先占)
+  // v1.1.40: vendor 归一化 (moonshot→kimi / zhipu→glm, DS 实测输出别名) + 老模型过滤 (R2 等)
   const byVendorRank = new Map<string, LlmRankingResult>()
   for (const r of [...dsRanking, ...parsed]) {
-    const v = String(r.vendor ?? '').toLowerCase().trim()
-    if (v && !byVendorRank.has(v)) byVendorRank.set(v, r)
+    const vendorRaw = String(r.vendor ?? '').toLowerCase().trim()
+    const vendor = LLM_VENDOR_NORMALIZE[vendorRaw] ?? vendorRaw
+    if (!vendor) continue
+    const model = String(r.model ?? '').trim()
+    if (!model || isOldModel(model)) continue
+    if (!byVendorRank.has(vendor)) byVendorRank.set(vendor, { ...r, vendor })
   }
   const mergedRanking = [...byVendorRank.values()]
 
@@ -1350,7 +1357,10 @@ async function fetchCampaignsInternal(traceId: string): Promise<VendorCampaign[]
   const todayMs = new Date(today).getTime()
   const filtered = combined
     .map((r): VendorCampaign | null => {
-      const vendor = String(r.vendor ?? '').toLowerCase().trim()
+      // v1.1.40: vendor 归一化 (moonshot→kimi 等, DS 输出别名) — 防止同厂商重复
+      const vendorRaw = String(r.vendor ?? '').toLowerCase().trim()
+      const vendor = LLM_VENDOR_NORMALIZE[vendorRaw] ?? vendorRaw
+      if (!vendor) return null
       const title = String(r.title ?? '').trim()
       const summary = String(r.summary ?? '').trim()
       const audience: 'user' | 'developer' = String(r.audience ?? 'developer').trim() === 'user' ? 'user' : 'developer'

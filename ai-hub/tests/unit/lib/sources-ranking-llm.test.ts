@@ -538,9 +538,10 @@ describe('getLlmPricing', () => {
 
   // v1.1.23: 国产旧旗舰黑名单 (kimi-k1/k2, doubao-seed-1.x, minimax-M1/M2.x, qwen3-max, glm-5.0/5.1)
   // v1.1.37: 海外旧旗舰 (gpt-5.0~5.5, gemini-0~2.x)
-  it('v1.1.23/37: 旧旗舰被滤, 最新旗舰保留 (isOldModel)', () => {
-    const old = ['kimi-k2', 'kimi-k1', 'doubao-seed-1.6', 'doubao-seed-1.5', 'minimax-M2.7', 'minimax-M2', 'minimax-M1', 'qwen3-max', 'glm-5.1', 'glm-5.0', 'gpt-5.5', 'gpt-5.5-pro', 'gpt-5.4', 'gemini-2.5-pro', 'gemini-2.5-flash']
-    const fresh = ['kimi-k3', 'doubao-seed-2-0-pro', 'minimax-M3', 'qwen3.8-max-preview', 'glm-5.2', 'deepseek-v4-pro', 'deepseek-v4-flash', 'gpt-5.6-luna-pro', 'gpt-5.6-sol-pro', 'gemini-3.5-pro']
+  // v1.1.40: R 系列 + 空格格式 (DS 实测输出 "Gemini 2.5 Pro"/"DeepSeek R2" 带空格)
+  it('v1.1.23/37/40: 旧旗舰被滤, 最新旗舰保留 (isOldModel)', () => {
+    const old = ['kimi-k2', 'kimi-k1', 'doubao-seed-1.6', 'doubao-seed-1.5', 'minimax-M2.7', 'minimax-M2', 'minimax-M1', 'qwen3-max', 'glm-5.1', 'glm-5.0', 'gpt-5.5', 'gpt-5.5-pro', 'gpt-5.4', 'gemini-2.5-pro', 'gemini-2.5-flash', 'Gemini 2.5 Pro', 'gpt 5.5', 'DeepSeek R2', 'deepseek-r1', 'deepseek-r2']
+    const fresh = ['kimi-k3', 'doubao-seed-2-0-pro', 'minimax-M3', 'qwen3.8-max-preview', 'glm-5.2', 'deepseek-v4-pro', 'deepseek-v4-flash', 'gpt-5.6-luna-pro', 'gpt-5.6-sol-pro', 'gemini-3.5-pro', 'Gemini 3.5 Pro', 'deepseek-v4-flash-0731', 'DeepSeek V4 Flash']
     for (const m of old) expect(__test.isOldModel(m), `${m} 应被滤`).toBe(true)
     for (const m of fresh) expect(__test.isOldModel(m), `${m} 应保留`).toBe(false)
   })
