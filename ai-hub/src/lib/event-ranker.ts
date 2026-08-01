@@ -216,6 +216,7 @@ async function rankCandidates(
     })
 
     // v1.1.21: batch 10→5 + maxTokens 3000→4000 (日志实测: 2 条候选输出即达 3000 上限截断)
+    // v1.1.26: maxTokens 4000→60000 (用户拍板: 保留 thinking, 上限加一个量级; DeepSeek thinking 吃 token 多)
     const BATCH_SIZE = 5
     const results: EventRankResult[] = []
 
@@ -229,7 +230,7 @@ async function rankCandidates(
             system: EVENT_RANK_PROMPT,
             messages: [{ role: 'user', content: JSON.stringify(batch) }],
             jsonMode: true,
-            maxTokens: 4000,
+            maxTokens: 60000,
             timeoutMs: 60000
           }, traceId)
           const parsed = parseJSON<EventRankResult[]>(

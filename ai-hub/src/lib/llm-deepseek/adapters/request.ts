@@ -16,6 +16,8 @@ export interface DeepSeekResponsesBody {
   temperature?: number
   // v1.1.25 决策 3: jsonMode 第一版不传 text.format (json_schema 工程量大),
   // 靠 prompt 约束 + 客户端 parseJSON/sanitize/宽松重试兜底 (与 v1.1.8 前行为一致)
+  // v1.1.26: 保留 thinking 模式 (用户拍板), 靠 max_output_tokens=60000 余量容纳
+  //   reasoning_tokens + 输出 (生产实测 thinking 下 4000 被吃光 → content 空 → JSON 全挂)
 }
 
 /**
@@ -42,7 +44,7 @@ export function buildDeepSeekResponsesRequest(
 export interface DeepSeekSearchBody {
   model: string
   input: Array<{ type: 'web_search_call'; query: string }>
-  /** 搜索不需要生成文本, 给最小值省 token */
+  /** 搜索是工具调用, 无文本生成任务, 最小值即可 (thinking 不影响工具执行) */
   max_output_tokens: number
 }
 

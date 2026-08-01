@@ -201,6 +201,9 @@ async function extractEntities(
 
   // v1.1.21: batch 10→5 + maxTokens 3000→4000 (日志实测: batch=10 输出被 maxTokens 截断,
   // 20/36 提取成功, JSON parse failed 16 条 → 聚类降级). 5 条/批输出空间翻倍, 截断率大幅下降
+  // v1.1.26: maxTokens 4000→60000 (用户拍板: 保留 thinking 模式, 上限加一个量级 —
+  //   生产实测 DeepSeek thinking 下 4000 被 reasoning_tokens 吃光 → content 空 → JSON 全挂;
+  //   60000 远低于 V4-Flash 384K 输出上限, 上限是 cap 非预付费, 实际按使用计费)
   const BATCH_SIZE = 5
     const results: EntityExtractResult[] = []
 
@@ -214,7 +217,7 @@ async function extractEntities(
             system: ENTITY_EXTRACT_PROMPT,
             messages: [{ role: 'user', content: JSON.stringify(batch) }],
             jsonMode: true,
-            maxTokens: 4000,
+            maxTokens: 60000,
             timeoutMs: 60000
           }, traceId)
           const parsed = parseJSON<EntityExtractResult[]>(

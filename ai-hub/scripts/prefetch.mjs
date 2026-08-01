@@ -162,7 +162,7 @@ async function deepseekChat(env, system, userContent, opts = {}) {
     body: JSON.stringify({
       model: opts.model || DEEPSEEK_MODEL,
       messages: [{ role: 'system', content: system }, { role: 'user', content: userContent }],
-      max_tokens: opts.maxTokens ?? 4000,
+      max_tokens: opts.maxTokens ?? 60000,  // v1.1.26: 4000→60000 (保留 thinking, 上限加一个量级)
       temperature: 0.3,
       response_format: { type: 'json_object' }
     })

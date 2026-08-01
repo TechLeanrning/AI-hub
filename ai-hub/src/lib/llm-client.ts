@@ -231,7 +231,7 @@ export async function classifyIntel(req: ClassifyRequest): Promise<ClassifyResul
       chatWithRetry('summary', {
         system: SUMMARY_PROMPT,
         messages: [{ role: 'user', content: JSON.stringify(item) }],
-        jsonMode: true, maxTokens: 500
+        jsonMode: true, maxTokens: 60000  // v1.1.26: 500→60000 (保留 thinking, 上限加一个量级)
       }, traceId).then((res) => parseJSON<SummaryResult>(res.content, { category: 'L3', summary: '' }, 'summary'))
 
     const summaries = await batchedLLMCall(req.items, summaryTask, { batchSize: 10, traceId })
@@ -243,7 +243,7 @@ export async function classifyIntel(req: ClassifyRequest): Promise<ClassifyResul
       chatWithRetry('score', {
         system: SCORE_PROMPT,
         messages: [{ role: 'user', content: JSON.stringify(item) }],
-        jsonMode: true, maxTokens: 800
+        jsonMode: true, maxTokens: 60000  // v1.1.26: 800→60000 (保留 thinking, 上限加一个量级)
       }, traceId).then((res) => parseJSON<ScoreResult>(res.content, { impact_area: [], time_sensitivity: 'medium', score: 5, why_it_matters: '' }, 'score'))
 
     const scored = await batchedLLMCall(merged, scoreTask, { batchSize: 5, traceId })
@@ -297,10 +297,11 @@ export async function generateWeekly(req: WeeklyRequest): Promise<string> {
     const prompt = `本周 (${req.startDate} ~ ${req.endDate}) 情报 ${req.items.length} 条:\n${req.items.map((i) => JSON.stringify(i)).join('\n')}`
     // v1.1.1 改: maxTokens 4096 → 6144 (历史: 输出常 < 800 字, 部分因 maxTokens 截断)
     //   配合 prompt 强化长度约束 (800-1500 字强制)
+    // v1.1.26: maxTokens 6144→60000 (保留 thinking, 上限加一个量级; reasoning_tokens 计入 output)
     const res = await chatWithRetry('weekly', {
       system: WEEKLY_PROMPT.replace('{searchContext}', searchContext),
       messages: [{ role: 'user', content: prompt }],
-      maxTokens: 6144, temperature: 0.5
+      maxTokens: 60000, temperature: 0.5
     }, traceId, { timeoutMs: 90000 })
     return res.content
   })

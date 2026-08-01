@@ -3,8 +3,8 @@ module: M1e
 name: DeepSeek Responses API provider (v1.1.25 全量迁移, 替代 M1a-llm-ark + M1b-llm-minimax)
 status: done
 completed_at: 2026-08-01
-version: 1.1.0
-ai_modified_count: 1
+version: 1.1.1
+ai_modified_count: 2
 last_ai_modified_at: 2026-08-01
 last_modified_by: DeepSeek V4 Flash
 ---
@@ -68,6 +68,7 @@ export type { DeepSeekOptions, DeepSeekErrorCode }
 | 日期 | AI 模型 | 改动摘要 | 原因/背景 | 验证方式 | 是否破坏接口 |
 |---|---|---|---|---|---|
 | 2026-08-01 | DeepSeek V4 Flash | 初版完成: llm-deepseek 模块 (7 文件, Responses API chat + web_search_call search) + llm-router 全切 deepseek-v4-flash + llm-client/sources-ranking-llm 搜索换腿 + event-cluster embedding 降级 + prefetch 换 DeepSeek chat + 删 llm-ark/llm-minimax/llm-embedding/sources-pricing-ark + vite/.env/nginx 配置 + 测试 (llm-deepseek 24 case, router/client/ranking/AboutView 更新). | 用户拍板 R2: 火山方舟+Minimax 全量迁移 → DeepSeek V4-Flash 正式版 + Responses API (内置 web_search 替代豆包); 评估确认 CORS 直连可行 | vitest 748 passed + typecheck + lint + build 全绿 (bundle -16kB) | 是 (L3 全量迁移, 走 §10.11: Provider union 'ark'\|'minimax' → 'deepseek', LLMTask 删 'embedding', llm-ark/llm-minimax/llm-embedding/sources-pricing-ark 模块删除; LLMProvider 接口不变, 上层 parser/stores 零改动) |
+| 2026-08-01 | DeepSeek V4 Flash | **v1.1.26: max_output_tokens 量级提升 (用户拍板)**: 生产日志实测 deepseek-v4-flash **thinking 模式默认开启** — reasoning_tokens 计入 output, 旧上限 (4000/6000/6144) 被思考吃光 → content 空 → 事件层 entity_extract 全挂 (candidateCount 0) + pricing 兜底。**不关闭 thinking** (保留推理质量), 全部 chat 任务 maxTokens 统一 → **60000** (V4-Flash 384K 上限内; cap 非预付费, 按实际使用计费): entity_extract/event_rank 4000→60000, ranking/campaigns/pricing 6000→60000, summary/score/weekly 500/800/6144→60000, prefetch 4000→60000. 确认 request.ts 不传 reasoning 参数 (thinking 保持默认). 另记录: OpenRouter 生产 nginx 缺 location (HTML 响应) + DeepSeek 官方定价页结构变化 (EMBEDDED 兜底正确). | 用户提供生产日志: M1e output 4000 打满 + M1d JSON parse failed raw:'' + clusterEvents candidateCount 0 | vitest 748 passed + typecheck + lint + prefetch node --check | 否 (L1 内部参数: maxTokens 常量提升, 接口不变) |
 
 ## 6. 待办
 

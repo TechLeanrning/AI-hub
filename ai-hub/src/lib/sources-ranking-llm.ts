@@ -908,7 +908,7 @@ async function fetchRankingInternal(traceId: string): Promise<ModelRanking[]> {
     messages: [{ role: 'user', content: RANKING_USER_TEMPLATE(context, openRouterCandidates, [...latestModels]) }],
     // v1.1.8: 改回 jsonMode (glm-5.2 jsonMode 稳定, 不再需要 markdown 兜底)
     jsonMode: true,
-    maxTokens: 6000,
+    maxTokens: 60000,  // v1.1.26: 6000→60000 (保留 thinking, 上限加一个量级; 生产实测旧 6000 多次打满)
     temperature: 0.3
   }, traceId, { timeoutMs: 90000 })
 
@@ -1183,13 +1183,14 @@ async function fetchCampaignsInternal(traceId: string): Promise<VendorCampaign[]
   }
 
   // v1.1.24: 宽松重试 (第一次空输出 → 追加宽松指令重试, 避免直接兜底) + maxTokens 4000→6000 (防截断, v1.1.21 事件层教训)
+  // v1.1.26: maxTokens 6000→60000 (保留 thinking, 上限加一个量级)
   const parsed = await chatJSONWithLenientRetry<LlmCampaignsResult>(
     'campaigns',
     CAMPAIGNS_SYSTEM,
     CAMPAIGNS_USER_TEMPLATE(context, today, [...allowedLinks]),
     '\n\n【宽松模式】如果上面的搜索结果不足以上述约束输出, 请改为: 基于你确定真实存在的公开厂商活动输出 2-5 条 (可以是搜索未覆盖但确实存在的官方长期活动, 如各家官网的 credits/订阅计划), 必须真实, 严禁编造不存在的厂商或活动。',
     traceId,
-    { maxTokens: 6000, temperature: 0.2 }
+    { maxTokens: 60000, temperature: 0.2 }
   )
   log.info('campaigns: parsed JSON', { fn: 'fetchCampaignsInternal', meta: { rowCount: parsed.length } })
 
@@ -1384,13 +1385,14 @@ async function fetchPricingInternal(traceId: string): Promise<{ records: Pricing
   log.info('pricing: aggregated search results', { fn: 'fetchPricingInternal', meta: { queries: queries.length, dedupedCount: top.length, latestModelCount: latestModels.size } })
 
   // v1.1.24: 宽松重试 (第一次空输出 → 追加宽松指令重试, 避免直接兜底) + maxTokens 3000→6000 (防截断, v1.1.21 事件层教训)
+  // v1.1.26: maxTokens 6000→60000 (保留 thinking, 上限加一个量级)
   const parsed = await chatJSONWithLenientRetry<LlmPricingResult>(
     'pricing',
     PRICING_SYSTEM,
     PRICING_USER_TEMPLATE(context, [...latestModels]),
     '\n\n【宽松模式】如果搜索结果不足, 请基于你确定了解的公开 API 定价, 输出 5-13 个主流旗舰模型 (国产为主 7+ 个, 海外 3 个), 价格为官方公开的近似值; 严禁编造模型名或价格。',
     traceId,
-    { maxTokens: 6000, temperature: 0.2 }
+    { maxTokens: 60000, temperature: 0.2 }
   )
   log.info('pricing: parsed JSON', { fn: 'fetchPricingInternal', meta: { rowCount: parsed.length } })
 
