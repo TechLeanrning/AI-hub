@@ -18,11 +18,12 @@ import { useIntel } from '@/composables/useIntel'
 import { useWeekly } from '@/composables/useWeekly'
 import { useInfra } from '@/composables/useInfra'
 
-const { items: intelItems } = useIntel()
+// v1.1.18: v2 默认流程写 events store, items (v1 文章级) 恒空 — 系统状态改显示 events
+const { events: intelEvents } = useIntel()
 const { insights: weeklyInsights } = useWeekly()
 const { llmPricing } = useInfra()
 
-const intelCount = computed(() => intelItems.value.length)
+const intelCount = computed(() => intelEvents.value.length)
 const weeklyCount = computed(() => weeklyInsights.value.length)
 const llmPricingCount = computed(() => llmPricing.value.length)
 </script>
@@ -37,7 +38,7 @@ const llmPricingCount = computed(() => llmPricing.value.length)
         🧠 AI Hub
       </h1>
       <p class="text-lg text-gray-600 dark:text-gray-400">
-        精选 AI 行业情报, 每天 10 条
+        精选 AI 行业情报, 每天 1 条 Top Pick
       </p>
       <p class="max-w-2xl text-sm text-gray-500 dark:text-gray-400">
         AI 认知更新系统 (Cognitive OS for AI) ——
@@ -55,13 +56,13 @@ const llmPricingCount = computed(() => llmPricing.value.length)
         data-test="cta-brief"
       >
         <div class="text-2xl">
-          📅
+          ⭐
         </div>
         <h2 class="mt-2 text-base font-semibold text-gray-900 dark:text-gray-100">
-          Daily Brief
+          Today's Pick
         </h2>
         <p class="mt-1 text-xs text-gray-600 dark:text-gray-400">
-          今天发生了什么, 5 分钟看完
+          今天最重要的一件事, 5 分钟看完
         </p>
       </RouterLink>
 
@@ -124,7 +125,7 @@ const llmPricingCount = computed(() => llmPricing.value.length)
       <div class="grid grid-cols-1 gap-3 text-xs sm:grid-cols-3">
         <div>
           <div class="text-gray-500 dark:text-gray-400">
-            Daily Brief
+            Today's Pick
           </div>
           <div class="mt-1 font-mono text-lg text-gray-900 dark:text-gray-100">
             {{ intelCount }}

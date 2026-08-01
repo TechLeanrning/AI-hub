@@ -3,10 +3,10 @@ module: M1d
 name: LLM 统一入口 + 自动重试 (LLM Client)
 status: done
 completed_at: 2026-07-06
-version: 1.0.0
-ai_modified_count: 1
-last_ai_modified_at: 2026-07-08
-last_modified_by: Claude Opus 4.8
+version: 1.1.0
+ai_modified_count: 2
+last_ai_modified_at: 2026-08-01
+last_modified_by: DeepSeek V4 Flash
 ---
 
 # 模块交接: M1d-llm-client (LLM 统一入口)
@@ -124,6 +124,7 @@ export const __test = { makeRawItem }
 | 2026-07-06 | Claude Opus 4.8 | 修复 3 处 lint: 1) 删未用 `MergedItem` type 2) 删未用 `RawItem` import (test 文件) 3) `_req` mock 参数改 `void req` 显式忽略 | ESLint `@typescript-eslint/no-unused-vars` 拒绝下划线前缀 (M1b handoff §4.4 已踩过) | npm run lint → 0 problem | 否 (内部清理) |
 | 2026-07-06 | Claude Opus 4.8 | parseJSON regex 改宽容: 前缀支持 ` ```json ` ` ``` ` 无 `json` 也行, 后缀支持无换行 | 测试发现 ` ```{"a":3}``` ` (无 `json` 后缀且无换行) 解析失败 | 单测 + lint | 否 (内部修复) |
 | 2026-07-08 | Claude Opus 4.8 | generateWeekly 加 count=0 早退 + 抽 WEEKLY_MIN_ITEMS 常量与 M3b 共享: `if (items.length === 0) { log.warn; return '' }` + `export const WEEKLY_MIN_ITEMS = 3` | 日志 06:40:47 显示 weekly start count=0 仍调 LLM, 30s 超时 + 配额浪费 (M1a 报 3 次 timeout) | vitest +1 case + lint + typecheck | 否 (L1 内部 guard + L2 共享常量, generateWeekly 签名不变) |
+| 2026-08-01 | DeepSeek V4 Flash | **v1.1.15 决策卡 (v1 classify 链路, proposal 2026-08-01-decision-card.md accepted)**: 1) SCORE_PROMPT 加 decision 嵌套输出 (recommendation/impact_level/action_items/risks/timeframe, 可选字段无法判断时省略整个 decision); 2) ScoreResult 接口加 `decision?: IntelItem['decision']`; 3) 新增 3 个内部 sanitize helper: `sanitizeImpactLevel` (1-5 整数) / `sanitizeStringArray` (过滤非字符串空串) / `sanitizeDecision` (recommendation/timeframe 枚举校验 + impact_level 1-5 + action_items 非空, 任一非法 → 整个 decision 丢弃); 4) classifyIntel 组装: 校验通过的 decision 才写入 IntelItem (optional, 旧数据/LLM 缺失 → 无字段). llm-client.test.ts +5 case (透传 / 缺失不写 / recommendation 非法丢弃 / impact_level 越界丢弃 / action_items 空丢弃). | 用户 2026-08-01 拍板 P0-2 "v1 + v2 都做": 圣经 K.2 原文是 IntelItem.decision? 字段 (M3 实施时启用), 本次在 v1 legacy 路径落地. 走 §10.11 L3, proposal accepted | 待用户跑 vitest (llm-client 34 case) + typecheck + lint | 否 (L3 optional 字段扩展: IntelItem +1 optional 嵌套字段 decision?, 旧数据无字段兼容; SCORE_PROMPT 是字符串常量, 输出 schema 扩展对旧调用方无破坏) |
 
 ## 7. 待办
 

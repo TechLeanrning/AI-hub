@@ -113,6 +113,16 @@ export interface Event extends EventCandidate {
   recommendation: 'act_now' | 'monitor' | 'ignore' | 'wait_for_more_info'
   /** 时间窗口 */
   timeframe: 'today' | 'this_week' | 'this_month' | 'watch'
+  /**
+   * v1.1.15 (2026-08-01, proposal 2026-08-01-decision-card.md): 决策卡闭环字段
+   * - optional: LLM 未输出 / IDB 旧数据 时无该字段, UI 降级不渲染
+   */
+  /** 1-5 影响等级 (圣经 §E.2, 与 impact 4 维并存, 展示用单值) */
+  impact_level?: number
+  /** 3-5 条具体行动建议 (圣经 §E.2, 禁"保持关注"空话) */
+  action_items?: string[]
+  /** 1-3 条主要风险 (圣经 §E.2) */
+  risks?: string[]
   /** 评估时间 (ISO 8601) */
   evaluated_at: string
 }

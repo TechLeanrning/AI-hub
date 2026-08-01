@@ -90,4 +90,36 @@ describe('M9 InsightDetailView', () => {
     await back.trigger('click')
     expect(backSpy).toHaveBeenCalledOnce()
   })
+
+  describe('v1.1.15 decision 决策卡', () => {
+    it('item.decision 存在 → 渲染 AI 建议卡 (推荐/影响等级/行动/风险)', async () => {
+      const withDecision: IntelItem = {
+        ...sampleItem,
+        decision: {
+          recommendation: 'act_now',
+          impact_level: 5,
+          action_items: ['评估升级成本', '5% 流量 A/B 测'],
+          risks: ['API 成本 +20%'],
+          timeframe: 'this_week'
+        }
+      }
+      mocks.getById.mockResolvedValueOnce(withDecision)
+      const w = mount(InsightDetailView)
+      await flushPromises()
+      const card = w.find('[data-test="decision-card"]')
+      expect(card.exists()).toBe(true)
+      expect(card.find('[data-test="decision-recommendation"]').text()).toBe('立即行动')
+      expect(card.find('[data-test="decision-impact-level"]').text()).toBe('★★★★★')
+      expect(card.text()).toContain('评估升级成本')
+      expect(card.text()).toContain('API 成本 +20%')
+      expect(card.text()).toContain('本周')
+    })
+
+    it('item 无 decision (旧数据) → 不渲染决策卡', async () => {
+      mocks.getById.mockResolvedValueOnce(sampleItem)
+      const w = mount(InsightDetailView)
+      await flushPromises()
+      expect(w.find('[data-test="decision-card"]').exists()).toBe(false)
+    })
+  })
 })

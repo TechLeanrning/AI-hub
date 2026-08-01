@@ -15,6 +15,7 @@ import { createLogger } from '@/lib/debug-logger'
 import type { IntelItem } from '@/types/intel'
 import CategoryBadge from '@/components/intel/CategoryBadge.vue'
 import ScoreIndicator from '@/components/intel/ScoreIndicator.vue'
+import DecisionCard from '@/components/common/DecisionCard.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -133,6 +134,15 @@ function goBack() {
           {{ item.why_it_matters }}
         </p>
       </div>
+
+      <!-- v1.1.15: 决策卡 (v1 IntelItem.decision 嵌套字段, 无字段自动不渲染) -->
+      <DecisionCard
+        :recommendation="item.decision?.recommendation"
+        :impact-level="item.decision?.impact_level"
+        :action-items="item.decision?.action_items"
+        :risks="item.decision?.risks"
+        :timeframe="item.decision?.timeframe"
+      />
 
       <div
         v-if="item.impact_area.length > 0"

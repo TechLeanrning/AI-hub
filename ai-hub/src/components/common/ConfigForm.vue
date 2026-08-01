@@ -16,26 +16,22 @@ const themeOptions = [
   { value: 'auto', label: '🖥️ 跟随系统' }
 ] as const
 
+// v1.1.16: 自动抓取频率 — 默认每天 1 次 (凌晨 3 点, 用户 2026-08-01 拍板), 可改 3/6/12h/manual
 const fetchIntervalOptions = [
-  { value: 1, label: '1 小时' },
-  { value: 3, label: '3 小时' },
-  { value: 6, label: '6 小时' },
-  { value: 12, label: '12 小时' },
+  { value: 'daily', label: '每天 1 次 (凌晨 3 点)' },
+  { value: 3, label: '每 3 小时' },
+  { value: 6, label: '每 6 小时' },
+  { value: 12, label: '每 12 小时' },
   { value: 'manual', label: '仅手动' }
 ] as const
 
+// v1.1.16: v2 5 源 (hn/arxiv 是 v1 历史源已移除)
 const sourceList = [
   { key: 'github', label: 'GitHub Trending' },
   { key: 'llm-search', label: '豆包搜索' },
-  { key: 'blogs', label: 'RSS 资讯 (雷锋/开源中国/36氪/DeepMind)' }
-] as const
-
-const modelOptions = [
-  { value: 'auto', label: '自动 (双源均衡)' },
-  { value: 'doubao-seed-2-0-mini', label: '豆包 mini (火山方舟)' },
-  { value: 'doubao-seed-2-0-pro', label: '豆包 pro (火山方舟)' },
-  { value: 'MiniMax-M2.7', label: 'Minimax M2.7' },
-  { value: 'glm-5-2', label: 'GLM-5-2 (火山方舟, v3 备选)' }
+  { key: 'blogs', label: 'RSS 资讯 (雷锋/开源中国/36氪/DeepMind)' },
+  { key: 'rss-mirror', label: '官方镜像 (OpenAI/DeepMind/arXiv/HF)' },
+  { key: 'tavily', label: 'Tavily 搜索' }
 ] as const
 </script>
 
@@ -127,32 +123,12 @@ const modelOptions = [
       </label>
     </fieldset>
 
-    <div>
-      <label
-        for="cfg-model"
-        class="block text-sm font-semibold text-gray-700 dark:text-gray-300"
-      >默认模型</label>
-      <select
-        id="cfg-model"
-        v-model="config.defaultModel"
-        class="mt-1 rounded border border-gray-300 bg-white px-2 py-1 text-sm dark:border-gray-600 dark:bg-gray-800"
-        data-test="default-model-select"
-      >
-        <option
-          v-for="o in modelOptions"
-          :key="o.value"
-          :value="o.value"
-        >
-          {{ o.label }}
-        </option>
-      </select>
-    </div>
-
     <p
       class="border-t border-gray-200 pt-3 text-xs text-gray-500 dark:border-gray-700 dark:text-gray-400"
       data-test="config-note"
     >
       v1 限制:配置仅本地 LocalStorage 生效,刷新保留;v2 引入账号系统后加云端同步 (圣经 K.11)。
+      自动抓取需浏览器保持打开 (生产由服务端预抓取兜底);高频 (3/6h) 会显著增加 LLM 配额消耗,默认每天 1 次。
     </p>
   </section>
 </template>

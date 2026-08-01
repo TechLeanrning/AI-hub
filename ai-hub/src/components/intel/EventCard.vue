@@ -15,14 +15,17 @@ import { computed } from 'vue'
 import type { Event } from '@/types/event'
 import CategoryBadge from './CategoryBadge.vue'
 import ScoreIndicator from './ScoreIndicator.vue'
+import DecisionCard from '@/components/common/DecisionCard.vue'
 
 export interface EventCardProps {
   event: Event
   expanded?: boolean
   showActions?: boolean
+  /** v1.1.14: true → 顶部灰色"低优先级"徽章 + 卡片透明度 75% (Today's Pick score < 6 降级显示) */
+  lowPriority?: boolean
 }
 
-const props = withDefaults(defineProps<EventCardProps>(), { expanded: false, showActions: false })
+const props = withDefaults(defineProps<EventCardProps>(), { expanded: false, showActions: false, lowPriority: false })
 
 const emit = defineEmits<{
   (e: 'open-detail', id: string): void
@@ -39,16 +42,6 @@ const RECOMMENDATION_META: Record<Event['recommendation'], { label: string; clas
 }
 
 const recommendationMeta = computed(() => RECOMMENDATION_META[props.event.recommendation])
-
-// timeframe 中文
-const TIMEFRAME_LABEL: Record<Event['timeframe'], string> = {
-  today: '今天',
-  this_week: '本周',
-  this_month: '本月',
-  watch: '长期观察'
-}
-
-const timeframeLabel = computed(() => TIMEFRAME_LABEL[props.event.timeframe])
 
 // impact 4 维 (1-10, 10=满), 用于 mini bar
 const impactDims = computed(() => [
@@ -81,9 +74,17 @@ function formatRelative(iso: string): string {
 <template>
   <article
     class="event-card cursor-pointer rounded-lg border border-gray-200 bg-white p-4 transition hover:border-blue-300 hover:shadow-md dark:border-gray-700 dark:bg-gray-800"
+    :class="{ 'opacity-75': props.lowPriority }"
     data-test="event-card"
     @click="emit('open-detail', event.id)"
   >
+    <div
+      v-if="props.lowPriority"
+      class="mb-2 rounded bg-gray-200 px-2 py-1 text-xs text-gray-700 dark:bg-gray-700 dark:text-gray-300"
+      data-test="low-priority"
+    >
+      低优先级 · 今日最高分 {{ event.final_score.toFixed(1) }}
+    </div>
     <header class="mb-2 flex flex-wrap items-center gap-2">
       <CategoryBadge
         :category="event.category"
@@ -135,7 +136,7 @@ function formatRelative(iso: string): string {
       </div>
     </div>
 
-    <!-- 展开态: why_it_matters + sources -->
+    <!-- 展开态: why_it_matters + 决策卡 + sources -->
     <div
       v-if="expanded"
       class="mt-3 space-y-2 border-t border-gray-200 pt-3 text-sm dark:border-gray-700"
@@ -143,9 +144,14 @@ function formatRelative(iso: string): string {
       <p class="italic text-gray-600 dark:text-gray-400">
         {{ event.why_it_matters }}
       </p>
-      <p class="text-xs text-gray-500 dark:text-gray-400">
-        时间窗口: {{ timeframeLabel }}
-      </p>
+      <!-- v1.1.15: 决策卡 (recommendation/impact_level/action_items/risks/timeframe, 无字段自动不渲染) -->
+      <DecisionCard
+        :recommendation="event.recommendation"
+        :impact-level="event.impact_level"
+        :action-items="event.action_items"
+        :risks="event.risks"
+        :timeframe="event.timeframe"
+      />
       <div
         v-if="event.sources.length > 0"
         class="space-y-1"

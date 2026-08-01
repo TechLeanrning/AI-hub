@@ -9,18 +9,19 @@ const STORAGE_KEY = 'ai-hub:config'
 
 interface Config {
   theme: 'light' | 'dark' | 'auto'
-  fetchIntervalHours: 1 | 3 | 6 | 12 | 'manual'
+  // v1.1.16: 加 'daily' (每天 1 次凌晨 3 点, 用户 2026-08-01 拍板默认) — 自动抓取频率
+  fetchIntervalHours: 1 | 3 | 6 | 12 | 'daily' | 'manual'
   importanceThreshold: number
+  // v1.1.16: 默认改 v2 5 源 (github/llm-search/blogs/rss-mirror/tavily); hn/arxiv 是 v1 历史源已移除
   enabledSources: Record<string, boolean>
-  defaultModel: 'auto' | string
+  // v1.1.18: 移除 defaultModel (审计 A3 拍板: 死配置, 路由已全切 glm-5.2 无选择必要; v2 账号系统时再支持)
 }
 
 const DEFAULTS: Config = {
   theme: 'auto',
-  fetchIntervalHours: 3,
+  fetchIntervalHours: 'daily',
   importanceThreshold: 6.0,
-  enabledSources: { hn: true, github: true, arxiv: true, blogs: true },
-  defaultModel: 'auto'
+  enabledSources: { github: true, 'llm-search': true, blogs: true, 'rss-mirror': true, tavily: true }
 }
 
 function load(): Config {
@@ -28,7 +29,10 @@ function load(): Config {
     const raw = localStorage.getItem(STORAGE_KEY)
     if (!raw) return { ...DEFAULTS }
     const parsed = JSON.parse(raw) as Partial<Config>
-    return { ...DEFAULTS, ...parsed }
+    // v1.1.16: enabledSources 嵌套 merge — 旧 LocalStorage (v1 源) 缺新源 key 时补默认 true,
+    //   用户已有选择 (github 等) 保留
+    const enabledSources = { ...DEFAULTS.enabledSources, ...(parsed.enabledSources ?? {}) }
+    return { ...DEFAULTS, ...parsed, enabledSources }
   } catch {
     return { ...DEFAULTS }
   }
@@ -40,15 +44,13 @@ export const useConfigStore = defineStore('config', () => {
   const fetchIntervalHours = ref<Config['fetchIntervalHours']>(initial.fetchIntervalHours)
   const importanceThreshold = ref(initial.importanceThreshold)
   const enabledSources = ref(initial.enabledSources)
-  const defaultModel = ref(initial.defaultModel)
 
   function save() {
     const data: Config = {
       theme: theme.value,
       fetchIntervalHours: fetchIntervalHours.value,
       importanceThreshold: importanceThreshold.value,
-      enabledSources: enabledSources.value,
-      defaultModel: defaultModel.value
+      enabledSources: enabledSources.value
     }
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(data))
@@ -57,9 +59,9 @@ export const useConfigStore = defineStore('config', () => {
     }
   }
 
-  watch([theme, fetchIntervalHours, importanceThreshold, enabledSources, defaultModel], save, {
+  watch([theme, fetchIntervalHours, importanceThreshold, enabledSources], save, {
     deep: true
   })
 
-  return { theme, fetchIntervalHours, importanceThreshold, enabledSources, defaultModel }
+  return { theme, fetchIntervalHours, importanceThreshold, enabledSources }
 })

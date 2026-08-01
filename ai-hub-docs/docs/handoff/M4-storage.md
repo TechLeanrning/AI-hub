@@ -3,10 +3,10 @@ module: M4
 name: Storage (IndexedDB + 缓存 + 待解析队列)
 status: done
 completed_at: 2026-07-06
-version: 1.0.0
-ai_modified_count: 4
-last_ai_modified_at: 2026-07-06
-last_modified_by: Claude Opus 4.8
+version: 1.0.2
+ai_modified_count: 6
+last_ai_modified_at: 2026-08-01
+last_modified_by: DeepSeek V4 Flash
 ---
 
 # 模块交接: M4-storage (IndexedDB + 缓存 + 待解析队列)
@@ -192,6 +192,8 @@ export async function resetWeeklyCountersIfNeeded(): Promise<void>
 | 2026-07-06 | Claude Opus 4.8 | 改 tests/setup.ts 顶部 +1 行: `import 'fake-indexeddb/auto'`. polyfill globalThis.indexedDB + IDBKeyRange, vitest happy-dom env 下自动生效. | M4 storage 全部测试的前置; M0 已知 fake-indexeddb 已装但未启用 | M4 22/22 全过 + 旧测试不破 | 否 (测试基础设施) |
 | 2026-07-06 | Claude Opus 4.8 | 修 2 个 storage-cache bug: 1) `savePricingRecord` 报 `DataError: Data provided to an operation does not meet requirements` — 实施把 `id` 塞到 `meta` 字段, 但 schema `keyPath: 'id'` 要求 id 在顶层. 改为展开 id 到顶层 (`{ ...record, id }` 而不是 `{ ...record, meta: { ...record.meta, id } }`). 2) `cleanupOldItems` 测试断言 `cleaned === 1` 失败 (实际 0) — 根因 `setCachedIntel` 内部 TTL 自动清理, 第一次 `setCachedIntel(old)` 已删 old, 第二次 setCachedIntel(recent) 时 recent 不超期. 测试逻辑错: 改为断言 `getCachedIntel('old') === null` (set 后即清) + `getCachedIntel('recent') !== null` + `cleanupOldItems(30) === 0` (没新过期). 2 个改动都是 L1 内部修复. | 用户跑 vitest 报 2 失败: pricing DataError + cleanupOldItems count 0 != 1 | 待用户重跑 | 否 (内部修复) |
 | 2026-07-06 | Claude Opus 4.8 | 修 lint 5 处: 1) `storage-queue.ts:7` `QueueStatus` 未用 (re-export 只 re-export QueueItem, 删 import). 2) `storage-db.test.ts:5-6` `closeDB` / `AiHubSchema` / `IDBPDatabase` 3 个 import 未用 (测试只用 `openDB` + `resetDB`). 3) `storage-queue.test.ts:68` `let item` 改 `const`. 共 4 文件 5 行, 全部内部清理. | 用户跑 `npm run lint` 报 5 个 error | 待用户重跑 | 否 (内部清理) |
+| 2026-08-01 | DeepSeek V4 Flash | **修 storage-cache.test.ts 时间腐化 (2026-08-01 实测挂 1 case)**: 原测试硬编码 2026-06-29/07-06 等日期, `setCachedIntel` 内部 30 天 TTL 清理会把 >30 天旧数据删掉 (2026-06-29 距 8-01 已 33 天, 'a' 被删导致 `getIntelItemsInRange 按 by-date 索引查` 断言 2 个只返回 1 个). 修复: 文件顶部加 `dayOffset(offset)` / `atDay(offset, time)` 相对日期工具 (本地时区, 今天 = offset 0), 4 个 IDB 用例 + makeIntelItem 默认 fetched_at/ai_processed_at/published_at 全部改相对日期; cleanup 用例的 'old' 保留固定远古日期 (2026-05-01, 测试语义就是"期望被删"). 测试行为语义不变 (a/b/c 相对顺序 + 范围边界 + 跨日 + full ISO 端点全部保持). | 用户跑 vitest 报 1 失败: `expected [ 'b' ] to deeply equal [ 'a', 'b' ]` — 根因不是代码 bug 是测试数据随真实时间腐化 (TTL 清理), 同类隐患还有 parser-weekly/llm-client 等硬编码日期 (纯 mock 不写 IDB 不受影响, 已确认安全) | 待用户重跑 vitest | 否 (测试数据修复, 生产代码 0 改动) |
+| 2026-08-01 | DeepSeek V4 Flash | **v1.1.16 跨轮事件去重 `upsertEventsBySignature` (用户拍板纳入)**: storage-cache.ts 新增 export — 遍历 events store 建 signature→id 映射, 本轮新事件同 signature → 保留旧 id (详情页 /event/:id 链接稳定) + 覆盖新数据, 新 signature → 正常新增; 不删除历史事件 (只合并本轮 vs 已存在). 背景: v2 每次 triggerFetch 重新聚类生成新 uuid, 同事件多轮抓取 = 重复条目 (手动抓已存在, 自动抓取 v1.1.16 会放大). 测试: storage-cache-events.test.ts +3 case (同 signature 覆盖保留旧 id / 不同 signature 新增 / 空数组 no-op). | 用户 2026-08-01 拍板: 跨轮去重纳入本次 (Daily 自动抓取的前置) | 待用户跑 vitest (storage-cache-events 10 case) | 否 (L2 模块内新增 export, 既有 setCachedEvents/getEventsInRange 接口不变) |
 
 ## 7. 待办
 

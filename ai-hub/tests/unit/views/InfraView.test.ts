@@ -22,6 +22,8 @@ const mocks = vi.hoisted(() => ({
   refreshCampaigns: vi.fn(),
   refreshLlmPricing: vi.fn(),
   refreshAll: vi.fn(),
+  // v1.1.13: 初始化从 IndexedDB 读缓存回填 state (2026-08-01 补: v1.1.13 加 action 时未同步测试 mock)
+  initFromCache: vi.fn(),
   // v1.1.3 dev 工具
   resetDailyQuota: vi.fn(),
   getDailyQuotaStatus: vi.fn().mockResolvedValue({ used: 0, limit: 30, resetAt: '2026-07-15T00:00:00Z' })
@@ -39,6 +41,7 @@ vi.mock('@/composables/useInfra', () => ({
     refreshCampaigns: mocks.refreshCampaigns,
     refreshLlmPricing: mocks.refreshLlmPricing,
     refreshAll: mocks.refreshAll,
+    initFromCache: mocks.initFromCache,
     resetDailyQuota: mocks.resetDailyQuota,
     getDailyQuotaStatus: mocks.getDailyQuotaStatus
   })

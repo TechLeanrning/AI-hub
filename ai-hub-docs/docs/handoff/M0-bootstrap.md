@@ -2,10 +2,10 @@
 module: M0
 name: 项目脚手架 (Vite + Vue 3.5 + TS 6 + Vite 8)
 completed_at: 2026-07-03
-version: 1.0.0
-ai_modified_count: 0
-last_ai_modified_at: 2026-07-03
-last_modified_by: Claude Opus 4.8
+version: 1.0.1
+ai_modified_count: 1
+last_ai_modified_at: 2026-08-01
+last_modified_by: DeepSeek V4 Flash
 ---
 
 # 模块交接: M0-bootstrap (项目脚手架)
@@ -163,6 +163,7 @@ export interface PricingRecord { vendor: 'ark'|'minimax'|'openai'|'anthropic'; m
 |---|---|---|---|---|---|
 | 2026-07-03 | Claude Opus 4.8 | 初版完成 | M0 启动 | npm test 通过, npm run dev 浏览器验证 | 否 (新建) |
 | 2026-07-07 | Claude Opus 4.8 | M9 阶段 HomeView 重写为欢迎页, DebugPanel 从 HomeView 内联迁入 SettingsView (满足 M0 §7 待办第 3 条 "Settings 页面接入 DebugPanel")。HomeView 不再是 M0 调试入口, 改成圣经 §A 定位欢迎页 (K.5a 四问入口) | M9 装配阶段触发; 满足 M0 自身待办 | M9 handoff 验证 + Settings 页面展开"调试" details 看到 DebugPanel | 否 (L1 内部, 不动 M0 lib/debug-* / stores / types) |
+| 2026-08-01 | DeepSeek V4 Flash | **v1.1.16 调度层扩展 (Daily 自动抓取)**: 1) scheduler.ts 重构抽 `startAtBoundary(callback, initialDelayMs, tickMs)` 公共实现, 新增 `msUntilNextBoundary(intervalHours, from)` (下一个 N 小时整点, setHours 超 24 自动进位) + `startIntervalScheduler(callback, intervalHours)` (每 N 小时触发, startDailyScheduler 改走公共实现, 行为不变); 2) 新建 `lib/auto-fetch.ts` `createAutoFetchController(fetchIntervalHoursRef, fetchFn, { dailyHour=3 })` — 绑定 config.fetchIntervalHours ('daily' → 每天凌晨 3 点 / 数字 → 每 N 小时 / 'manual' → 不调度), watch 配置变化自动重启调度器, 返 stop(). main.ts 装配 intelStore.triggerFetch. 测试: scheduler.test.ts +5 case (msUntilNextBoundary 3 + startIntervalScheduler 2), 新建 auto-fetch.test.ts (6 case: daily/数字/manual/切换/stop). | 用户 2026-08-01 拍板 "2 和 3 先实现": Daily 自动抓取默认每天 1 次 (凌晨 3 点), Settings 可改 3/6/12h/manual (3h/6h 高频会显著增加 LLM 配额消耗, ConfigForm note 已提示); 浏览器需保持打开 (v1 无 Service Worker, v2 Web Push 补推送) | 待用户跑 vitest (scheduler 10 case + auto-fetch 6 case) + typecheck + lint + dev 端到端 (凌晨 3 点自动抓 / Settings 切 manual 停止) | 否 (L2: scheduler 新增 export + 内部重构, startDailyScheduler 签名不变; auto-fetch 新文件无既有调用方) |
 
 ## 7. 待办
 

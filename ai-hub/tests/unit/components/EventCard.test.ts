@@ -144,4 +144,59 @@ describe('v2 EventCard', () => {
     await btn.trigger('click')
     expect(w.emitted('open-detail')![0]).toEqual(['evt-action-test'])
   })
+
+  describe('v1.1.14 lowPriority 徽章', () => {
+    it('lowPriority=true -> 顶部灰色"低优先级 · 今日最高分 X.X"徽章', () => {
+      const e = makeEvent({ final_score: 5.2 })
+      const w = mount(EventCard, { props: { event: e, lowPriority: true } })
+      const badge = w.find('[data-test="low-priority"]')
+      expect(badge.exists()).toBe(true)
+      expect(badge.text()).toBe('低优先级 · 今日最高分 5.2')
+    })
+
+    it('lowPriority=true -> 卡片透明度 75% (opacity-75)', () => {
+      const e = makeEvent()
+      const w = mount(EventCard, { props: { event: e, lowPriority: true } })
+      expect(w.find('[data-test="event-card"]').classes()).toContain('opacity-75')
+    })
+
+    it('lowPriority=false (默认) -> 无徽章 + 无透明度降级', () => {
+      const e = makeEvent({ final_score: 8.0 })
+      const w = mount(EventCard, { props: { event: e } })
+      expect(w.find('[data-test="low-priority"]').exists()).toBe(false)
+      expect(w.find('[data-test="event-card"]').classes()).not.toContain('opacity-75')
+    })
+  })
+
+  describe('v1.1.15 决策卡 (展开态)', () => {
+    it('expanded + action_items/risks/impact_level -> 渲染 AI 建议卡', () => {
+      const e = makeEvent({
+        impact_level: 5,
+        action_items: ['评估升级成本', '5% 流量 A/B 测'],
+        risks: ['API 成本 +20%']
+      })
+      const w = mount(EventCard, { props: { event: e, expanded: true } })
+      const card = w.find('[data-test="decision-card"]')
+      expect(card.exists()).toBe(true)
+      expect(w.text()).toContain('AI 建议')
+      expect(w.find('[data-test="decision-recommendation"]').text()).toBe('立即行动')
+      expect(w.find('[data-test="decision-impact-level"]').text()).toBe('★★★★★')
+      expect(w.text()).toContain('评估升级成本')
+      expect(w.text()).toContain('API 成本 +20%')
+    })
+
+    it('无 decision 字段 (旧数据) -> 展开态仍渲染 (recommendation/timeframe 兜底), 但无行动列表', () => {
+      const e = makeEvent({}) // 无 impact_level/action_items/risks
+      const w = mount(EventCard, { props: { event: e, expanded: true } })
+      expect(w.find('[data-test="decision-card"]').exists()).toBe(true)
+      expect(w.find('[data-test="decision-actions"]').exists()).toBe(false)
+      expect(w.find('[data-test="decision-risks"]').exists()).toBe(false)
+    })
+
+    it('expanded=false -> 不渲染决策卡', () => {
+      const e = makeEvent({ action_items: ['行动'] })
+      const w = mount(EventCard, { props: { event: e } })
+      expect(w.find('[data-test="decision-card"]').exists()).toBe(false)
+    })
+  })
 })

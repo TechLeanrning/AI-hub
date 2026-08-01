@@ -3,10 +3,10 @@ module: M5
 name: UI: Intel (Today's Pick)
 status: done
 completed_at: 2026-07-07
-version: 1.1.0
-ai_modified_count: 1
-last_ai_modified_at: 2026-07-10
-last_modified_by: Claude Sonnet 4.6
+version: 1.1.3
+ai_modified_count: 4
+last_ai_modified_at: 2026-08-01
+last_modified_by: DeepSeek V4 Flash
 ---
 
 # 模块交接: M5-ui-intel (Daily Brief UI 组件)
@@ -43,7 +43,7 @@ export interface IntelCardProps {
   item: IntelItem
   expanded?: boolean         // 默认 false
   showActions?: boolean      // 默认 false (显示 footer 操作区)
-  lowPriority?: boolean      // v1.1 默认 false; true → 顶部加灰色"低优先级"徽章
+  lowPriority?: boolean      // v1.1 默认 false; true → 顶部加灰色"低优先级"徽章 + 卡片 opacity-75
 }
 defineEmits<{
   (e: 'open-detail', id: string): void
@@ -57,7 +57,32 @@ export interface IntelListProps {
   emptyMessage?: string                            // 默认 "今日暂无 AI 情报, 点上方"抓取最新"试试"
   showFilter?: boolean                              // 默认 true (v1.1 保留, 对 Top 1 是装饰性 UI)
   queueStats?: QueueStats                            // 默认空 stats
-  dailyPick?: IntelItem | null                       // v1.1 今日 Top 1 (来自 M8 store.loadDailyPick); undefined → fallback 到 items 排序 Top 1
+  // v1.1.14: 不再接受 dailyPick prop, 组件内部计算 (今日 ai_processed_at 最高分 1 条)
+}
+defineEmits<{
+  (e: 'fetch'): void
+  (e: 'item-click', id: string): void
+  (e: 'classify-pending'): void
+}>()
+
+// === src/components/intel/EventCard.vue (v2, 2026-07-21 新增) ===
+export interface EventCardProps {
+  event: Event
+  expanded?: boolean          // 默认 false
+  showActions?: boolean       // 默认 false
+  lowPriority?: boolean       // v1.1.14 默认 false; true → 顶部灰色"低优先级"徽章 + 卡片 opacity-75
+}
+defineEmits<{
+  (e: 'open-detail', id: string): void
+}>()
+
+// === src/components/intel/EventList.vue (v2, 2026-07-21 新增; v1.1.14 改 Today's Pick) ===
+export interface EventListProps {
+  events: Event[]                                   // 7 天缓存 (BriefView 默认渲染)
+  loading: boolean
+  emptyMessage?: string                            // 默认 "今日暂无 AI 情报, 点上方"抓取最新"试试"
+  showFilter?: boolean                              // 默认 true (对 Top 1 是装饰性 UI)
+  queueStats?: QueueStats                            // 默认空 stats
 }
 defineEmits<{
   (e: 'fetch'): void
@@ -89,7 +114,6 @@ export interface UseIntelReturn {
   queueStats: ComputedRef<QueueStats>
   fetch: () => Promise<void>                 // 透传 store.triggerFetch
   loadFromStorage: () => Promise<void>      // 透传 store.loadFromStorage
-  loadDailyPick: () => Promise<IntelItem | null>  // v1.1 透传 store.loadDailyPick
   overrideScore: (id: string, newScore: number) => Promise<void>
   filterByCategory: (cat?: IntelCategory) => IntelItem[]
   classifyPending: (limit?: number) => Promise<number>
@@ -101,10 +125,10 @@ export function useIntel(): UseIntelReturn
 
 - **7 个组件 + 1 composable** (8 文件, 全部 ≤ 200 行)
 - **M5 不直接 import `lib/*`** (PRD §6.3 约束), 只通过 store 间接用
-- **useIntel composable 是 store 的薄包装**: 6 个方法全透传, 未来可加埋点/防抖而不改 store
-- **TOP_N=10 硬编码** (圣经 §B.4 5 分钟仪式): IntelList 严格显示 Top 10, "展开全部"才显示更多
-- **`user_score_override ?? score`** 优先 (spec §4.3): 排序 + 显示都用这个
-- **5 分钟仪式落地**: 加载骨架 / 空状态 / Top 10 / 展开全部 / 队列补处理 5 个状态都有
+- **useIntel composable 是 store 的薄包装**: 方法全透传, 未来可加埋点/防抖而不改 store
+- **TOP_N=1 硬编码在组件内** (圣经 §B.4 5 分钟仪式): IntelList + EventList 严格显示今日最高分 1 条 (v1.1.14 回归, 07-13 曾短暂回退 Top 10 未留痕)
+- **`user_score_override ?? score` / `final_score` 优先** (spec §4.3): 排序 + 显示都用这个
+- **永远显示 Top 1**: 今日 0 条显示空状态; 有但 score < 6 → 低优先级灰徽章 (不丢弃)
 - **不引入新依赖** (M0 锁包): vue / @vue/test-utils 已装
 
 ## 3. 实现摘要
@@ -129,9 +153,9 @@ export function useIntel(): UseIntelReturn
 
 ### 3.3 关键实现决策
 
-- **TOP_N=1 (v1.1 改; v1.0 是 10)**: 圣经 §B.4 Daily Pick 硬上限 1 条; "展开全部" 按钮移除 (Top 1 不需要展开); 标题 "Daily Brief" → "Today's Pick"
-- **dailyPick prop (v1.1)**: IntelList 接受 `dailyPick?: IntelItem | null` (来自 M8 store.loadDailyPick), 优先显示; undefined 时 fallback 到 items 排序 Top 1 (向后兼容)
-- **lowPriority prop (v1.1)**: IntelCard 接受 `lowPriority?: boolean`, true 时显示 "低优先级 · 今日最高分 X.X" 徽章 + 卡片透明度降为 75%; 永远显示 Top 1 (产品决策 D3), score < 6 不丢弃, UI 降级提示
+- **TOP_N=1 (v1.1 改; v1.0 是 10; v1.1.14 回归)**: 圣经 §B.4 Daily Pick 硬上限 1 条; "展开全部" 按钮移除 (Top 1 不需要展开); 标题 "Daily Brief" → "Today's Pick"
+- **dailyPick 组件内部计算 (v1.1.14; v1.1 是 store.loadDailyPick 透传 prop, 07-13 随回退删除)**: IntelList / EventList 各自从 props 计算今日 Top 1 (今天 = 本地时区 0:00 起; IntelItem 按 ai_processed_at, Event 按 evaluated_at), 排序取最高分 1 条
+- **lowPriority prop (v1.1 加, v1.1.14 补到 EventCard)**: IntelCard + EventCard 接受 `lowPriority?: boolean`, true 时显示 "低优先级 · 今日最高分 X.X" 徽章 + 卡片透明度降为 75%; 永远显示 Top 1 (产品决策 D3), score < 6 不丢弃, UI 降级提示
 - **排序: `user_score_override ?? score` 倒序**: spec §4.3, override 永远优先
 - **FilterBar 保留 (装饰性)**: 对 Top 1 来说过滤是 no-op, 但保留 UI 元素给未来 "view all" 模式
 - **loading 骨架: 1 个 animate-pulse placeholder**: v1.1 从 3 个改 1 个 (Top 1 不需要占位卡)
@@ -201,6 +225,9 @@ export function useIntel(): UseIntelReturn
 | 2026-07-07 | Claude Opus 4.8 | 修 2 个错: 1) `ScoreIndicator.vue` `Math.round(score / 2)` 不 clamp, score=11 → stars=6 → `'☆'.repeat(-1)` throw RangeError. 加 `Math.max(0, Math.min(5, ...))` clamp 到 0-5. 2) `IntelList.test.ts` 队列补处理测试用 `find('button:has-text(...)')` 是 testing-library 语法, @vue/test-utils 不支持. 改用 `findAll('button').filter(b => b.text().includes(...))`. | 用户跑 vitest 报 2 失败 (IntelList Top 10 边界 + 队列 banner 断言) | 待用户重跑 | 否 (内部修复) |
 | 2026-07-07 | Claude Opus 4.8 | 修 lint 22 个问题: 1) `npx eslint src/components/intel/ --fix` 自动修 19 个格式 warning (vue/max-attributes-per-line + singleline-html-element-content-newline). 2) `FilterBar.vue:12` `const props = withDefaults(...)` 未使用错误 (模板直接用 `modelValue` 而非 `props.modelValue`, 静态 linter 看不到 v-model 编译魔法). 改模板 3 处 `modelValue` → `props.modelValue` | 用户跑 `npm run lint` 报 1 error + 21 warning | 待用户重跑 | 否 (内部修复) |
 | 2026-07-10 | Claude Sonnet 4.6 | **v1.1 Daily Pick 改造 (圣经 §B.4 大改)**: 1) IntelList.vue TOP_N=10 → 1; 移除 `showAll` ref + "展开全部" 按钮; 标题 "Daily Brief" → "Today's Pick"; loading 骨架 3 → 1; emptyMessage 默认改 "今日暂无 AI 情报"; 新增 `dailyPick?: IntelItem \| null` prop (M8 store.loadDailyPick 透传, 优先显示, undefined 时 fallback 到 items 排序 Top 1 向后兼容). 2) IntelCard.vue 新增 `lowPriority?: boolean` prop; true 时顶部加灰色"低优先级 · 今日最高分 X.X"徽章 + 卡片透明度降为 75% (永远显示 Top 1, score < 6 不丢弃, UI 降级提示). 3) IntelList.test.ts 重写: 删除 "5 分钟仪式 Top 10" describe (6 个 case hard-code "10"/"展开全部"), 新增 "Daily Pick" describe (3 case: dailyPick 优先 / fallback / 不显示展开全部), 新增 "lowPriority 徽章" describe (3 case: < 6 显示 / override 优先 / 不传不显示). 4) IntelCard.test.ts 新增 "v2.0 lowPriority 徽章" describe (4 case). 5) useIntel composable 加 loadDailyPick 透传 + useIntel.test.ts +1 case 锁透传. 6) HomeView.vue L40 "每天 10 条" → "每天 1 条 Top Pick"; L57 Daily Brief 卡片图标/标题/描述改 Today's Pick; L127 系统状态改 "Today's Pick". 7) BriefView.vue onMounted 改 `Promise.all([loadFromStorage, refreshDailyPick])` + 新增 dailyPick ref + 传 `<IntelList :daily-pick="dailyPick">`. 8) handoff frontmatter v1.0 → v1.1, §2 接口加 dailyPick + lowPriority + loadDailyPick, §3.3 改决策, §4.1 加 dailyPick 边界, §6 加本行, §7 加 v2 待办 (Top N 抽常量 / view-all 模式 / 1.x 装饰 FilterBar 处理) | 用户拍板 "Daily Brief → Today's Pick Top 1 of the day" (Bible §B.4): 每源 5-8 条 + AI 全部打分 + 显示今日 Top 1 + 分数 < 6 降级. 根因 v1.0 M8 store.consumeOne 每 fetch 只消费 1 条, HN/arXiv/blogs 入队但不被消费, FIFO 顺序下用户看到的第一条往往只是 GitHub. 改 Top 1 让产品价值更聚焦: 5 分钟看完 1 条想清楚 vs 5 分钟扫 10 条新闻 | 待用户跑 vitest + dev 端到端 (plan §验证 Step 3+5) | 否 (L1 内部渲染改 + L2 新 prop 不破接口; data contract / types / 路由表 都不变) |
+| 2026-08-01 | DeepSeek V4 Flash | **v1.1.14 Today's Pick 回归 (v2 事件层 + v1 legacy 双层)**: 1) EventList.vue (v2 默认): TOP_N=10 → Today's Pick Top 1 (标题 "Daily Brief" → "⭐ Today's Pick"); 删除 SCORE_THRESHOLD=5 过滤 + showAll/"展开全部" 按钮; loading 骨架 3→1; emptyMessage → "今日暂无 AI 情报"; 新增内部计算: 今日 (本地 0:00 起, evaluated_at >= startOfToday) final_score 最高 1 条 = dailyPick; score < 6 → lowPriority=true 永远显示. 2) EventCard.vue 新增 `lowPriority?: boolean` prop: true → 顶部灰色 "低优先级 · 今日最高分 X.X" 徽章 + 卡片 opacity-75. 3) IntelList.vue (v1 legacy) 同款改造: 今日 (ai_processed_at >= startOfToday) effectiveScore 最高 1 条, 删 SCORE_THRESHOLD/showAll, dailyPick 改组件内部计算 (不再需要 M8 loadDailyPick, 该 action 07-13 已随回退删除). 4) IntelCard.vue 新增 `lowPriority?: boolean` prop (同 EventCard). 5) HomeView.vue "每天 10 条" → "每天 1 条 Top Pick", Daily Brief 卡 → Today's Pick 卡 (⭐), 系统状态改 "Today's Pick". 6) AboutView.vue 日限流文案 → "每天 1 条 Top Pick". 7) 测试: 新建 EventList.test.ts (13 case: Top 1 选取 / 昨日不选 / 低优先级永远显示 / 空状态 / 事件转发), EventCard.test.ts +3 case lowPriority, IntelList.test.ts 重写 (13 case: 删 Top 10 + 门槛 describes, 加 Today's Pick + 低优先级), IntelCard.test.ts +4 case lowPriority. 8) handoff frontmatter v1.1.0 → v1.1.1, §2 接口同步 (删 dailyPick/loadDailyPick, 加 EventList/EventCard), §6 加本行 | 用户 2026-08-01 拍板 "回归 Today's Pick Top 1" (P0-1): 圣经 v1.2 §B.4 宪法是 Top 1, 但 07-13 commit 5a72e2b (update_daily) 无拍板记录地把 IntelList 回退成 Top 10, 07-21 v2 EventList 也是 Top 10 (proposal 2026-07-21-intelligence-pipeline-v2 原文写 "BriefView 渲染 Today's Pick Top 1" 但实现没做), 与宪法冲突. 本次恢复宪法一致性 | 待用户跑 vitest (EventList 13 + EventCard 17 + IntelList 13 + IntelCard 16) + typecheck + dev 端到端 | 否 (L1 组件内部改 + L2 新 prop lowPriority 可选参数; 删除 IntelList.dailyPick prop 属 L3 接口变化但当前无任何调用方 (BriefView 07-13 已随回退不传), 实际无破坏) |
+| 2026-08-01 | DeepSeek V4 Flash | **v1.1.15 决策卡 UI (proposal 2026-08-01-decision-card.md accepted)**: 1) 新建共享组件 `components/common/DecisionCard.vue` (纯展示, props 归一化: recommendation/impactLevel/actionItems/risks/timeframe; "🤖 AI 建议" 标题 + 色码徽章 + impact_level 星标 ★1-5 + 行动 ✔ 列表 + 风险 ⚠ 列表 + 时间窗口; 全部 optional, 无内容整卡不渲染); 2) EventCard.vue 展开态装配 DecisionCard (删旧 "时间窗口" 行 + TIMEFRAME_LABEL 常量, 决策卡接管); 3) EventCard.test.ts +3 case (展开态渲染决策卡 / 旧数据降级 / 折叠不渲染). | 用户 2026-08-01 拍板 P0-2 "v1 + v2 都做": 决策卡展示层复用共享组件, 避免 EventCard/EventDetailView/InsightDetailView 三处重复代码 | 待用户跑 vitest (EventCard 20 case) + typecheck + lint | 否 (L2: DecisionCard 新建组件无既有调用方; EventCard 删私有 TIMEFRAME_LABEL 是 L1 内部清理, 对外 props 不变) |
+| 2026-08-01 | DeepSeek V4 Flash | **v1.1.18 低优先级阈值接入 Settings (审计 A2)**: EventList/IntelList 新增 `lowPriorityThreshold?: number` prop (默认 6), 删除硬编码 `LOW_PRIORITY_THRESHOLD=6` 常量; BriefView 传 `config.importanceThreshold` (Settings 重要性阈值 slider 从死配置变活, 控制"低优先级"徽章判定). 测试: EventList.test.ts +2 case (自定义阈值 7.0 显示徽章 / 4.0 不显示), IntelList.test.ts +1 case (7.0 → 6.5 显示徽章). | 审计发现 config.importanceThreshold 无消费方 (死配置), 而低优先级徽章阈值硬编码 6 — 两处本该是同一个值. PRD §4.3 "阈值默认 6.0, 可在 Settings 调整" | vitest 877 passed + typecheck + lint 全绿 | 否 (L2 新 prop 可选参数, 默认值兼容旧调用方) |
 
 ## 7. 待办
 
@@ -257,8 +284,8 @@ npm run typecheck
 
 ---
 
-> **本模块版本**: v1.1 (2026-07-10)
+> **本模块版本**: v1.1.1 (2026-08-01)
 >
-> **下一步**: 进入 M9 视图装配 + Daily Pick dev 端到端验证
+> **下一步**: P1 待办 (Daily 自动抓取调度 + 收藏/关注投资端 + Settings 源开关接入 v2)
 >
 > **关联**: PRD v1.5 §4.4 信息展示 · 圣经 v1.2 §B.4 Daily Pick · M2a/M4/M8 handoff

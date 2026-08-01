@@ -26,6 +26,18 @@ export interface IntelItem extends RawItem {
   time_sensitivity: 'short' | 'medium' | 'long'
   score: number // 1-10, 1 位小数
   user_score_override?: number
+  /**
+   * v1.1.15 (2026-08-01, proposal 2026-08-01-decision-card.md): 决策卡 (圣经 §E.2)
+   * - optional: LLM 未输出 / IDB 旧数据 时无该字段, UI 降级不渲染
+   * - 与 v2 Event 平铺字段 (impact_level/action_items/risks) 语义一致, 结构按圣经 E.2 嵌套
+   */
+  decision?: {
+    recommendation: 'act_now' | 'monitor' | 'ignore' | 'wait_for_more_info'
+    impact_level: 1 | 2 | 3 | 4 | 5
+    action_items: string[]
+    risks: string[]
+    timeframe: 'today' | 'this_week' | 'this_month' | 'this_quarter' | 'watch'
+  }
   fetched_at: string
   ai_processed_at: string
 }

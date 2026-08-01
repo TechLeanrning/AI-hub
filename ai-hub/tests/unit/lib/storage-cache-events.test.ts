@@ -1,12 +1,13 @@
 // tests/unit/lib/storage-cache-events.test.ts
 // v2 (2026-07-21): Event 缓存往返测试 (proposal §2.5.3)
-// 覆盖: setCachedEvents + getEventsInRange + getTopEventsByScore + cleanupOldEvents
+// 覆盖: setCachedEvents + upsertEventsBySignature (v1.1.16) + getEventsInRange + getTopEventsByScore + cleanupOldEvents
 
 import { describe, it, expect, beforeEach } from 'vitest'
 import type { Event } from '@/types/event'
 import type { RawItem } from '@/types/intel'
 import {
   setCachedEvents,
+  upsertEventsBySignature,
   getEventsInRange,
   getTopEventsByScore,
   cleanupOldEvents
@@ -132,5 +133,40 @@ describe('v2 storage-cache events', () => {
     expect(top).toHaveLength(1)
     expect(top[0]!.title).toBe('New title')
     expect(top[0]!.final_score).toBe(9.0)
+  })
+
+  describe('v1.1.16 upsertEventsBySignature (跨轮去重)', () => {
+    it('同 signature 新轮事件 → 覆盖更新但保留旧 id (详情链接稳定)', async () => {
+      const oldEvent = makeEvent({ id: 'evt-old', signature: 'evt:gpt5|openai|release|2026-07', title: 'GPT-5 发布 (旧)', final_score: 7.0 })
+      await setCachedEvents([oldEvent])
+
+      const newEvent = makeEvent({
+        id: 'evt-new',
+        signature: 'evt:gpt5|openai|release|2026-07',
+        title: 'GPT-5 发布 (新轮)', final_score: 9.2
+      })
+      await upsertEventsBySignature([newEvent])
+
+      const all = await getTopEventsByScore(10)
+      expect(all).toHaveLength(1) // 不新增
+      expect(all[0]!.id).toBe('evt-old') // 保留旧 id
+      expect(all[0]!.title).toBe('GPT-5 发布 (新轮)') // 数据用新的
+      expect(all[0]!.final_score).toBe(9.2)
+    })
+
+    it('不同 signature → 正常新增 (不误合并)', async () => {
+      const a = makeEvent({ id: 'a', signature: 'evt:sig-a', title: '事件 A' })
+      const b = makeEvent({ id: 'b', signature: 'evt:sig-b', title: '事件 B' })
+      await setCachedEvents([a])
+      await upsertEventsBySignature([b])
+
+      const all = await getTopEventsByScore(10)
+      expect(all.map((e) => e.id).sort()).toEqual(['a', 'b'])
+    })
+
+    it('空数组 → no-op 不抛', async () => {
+      await expect(upsertEventsBySignature([])).resolves.toBeUndefined()
+      expect(await getTopEventsByScore()).toEqual([])
+    })
   })
 })

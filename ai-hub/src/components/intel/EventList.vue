@@ -2,8 +2,8 @@
 // src/components/intel/EventList.vue
 // v2 (2026-07-21, proposal §2.5.4): Daily Brief 事件列表 (替代 IntelList 作为默认渲染)
 // - 装配 EventCard + RefreshButton + FilterBar + QueueStatusPanel
-// - 圣经 §B.4 (5 分钟仪式: Top 10 + 展开全部) - 与 IntelList 同约束
-// - final_score 门槛: 5 分以下不展示 (与 IntelList SCORE_THRESHOLD 对齐)
+// - 圣经 §B.4 (5 分钟仪式) + v1.1.14 回归 Today's Pick Top 1 (用户 2026-08-01 拍板)
+// - 显示今日 (本地 0:00 起) final_score 最高 1 个事件, 永远显示, score < 6 降级灰徽章
 // - ?legacy=classify 时 BriefView 改用 IntelList, 不渲染本组件
 
 import { ref, computed } from 'vue'
@@ -21,12 +21,15 @@ export interface EventListProps {
   emptyMessage?: string
   showFilter?: boolean
   queueStats?: QueueStats
+  /** v1.1.18: 低优先级徽章阈值 (Settings 重要性阈值传入, 默认 6) */
+  lowPriorityThreshold?: number
 }
 
 const props = withDefaults(defineProps<EventListProps>(), {
-  emptyMessage: '暂无事件, 点上方"抓取最新"试试',
+  emptyMessage: '今日暂无 AI 情报, 点上方"抓取最新"试试',
   showFilter: true,
-  queueStats: () => ({ pending: 0, processing: 0, done: 0, failed: 0, total: 0 })
+  queueStats: () => ({ pending: 0, processing: 0, done: 0, failed: 0, total: 0 }),
+  lowPriorityThreshold: 6
 })
 
 const emit = defineEmits<{
@@ -35,32 +38,34 @@ const emit = defineEmits<{
   (e: 'classify-pending'): void
 }>()
 
+// v1.1.14: FilterBar 保留 (装饰性, Top 1 不可过滤, 07-10 D 决策留待 view-all 模式)
 const selectedCategory = ref<IntelCategory | 'all'>('all')
-const showAll = ref(false)
-const TOP_N = 10
 
-// v2: final_score 门槛 (与 IntelList SCORE_THRESHOLD=5 对齐)
-const SCORE_THRESHOLD = 5
+// v1.1.14: "今天" = 本地时区今日 0:00 起 (D1 决策, 07-10 session §3.1)
+function startOfToday(): string {
+  const d = new Date()
+  d.setHours(0, 0, 0, 0)
+  return d.toISOString()
+}
 
-const aboveThreshold = computed(() =>
-  props.events.filter((e) => e.final_score >= SCORE_THRESHOLD)
-)
-
-// 过滤
-const filtered = computed(() => {
-  if (selectedCategory.value === 'all') return aboveThreshold.value
-  return aboveThreshold.value.filter((e) => e.category === selectedCategory.value)
+// 今日事件 (按 evaluated_at, "今天被评估" 才算 Today's Pick 候选)
+const todayEvents = computed(() => {
+  const start = startOfToday()
+  return props.events.filter((e) => e.evaluated_at >= start)
 })
 
-// 排序 (按 final_score 倒序, event-ranker 已排但前端再保底)
-const sorted = computed(() => {
-  return [...filtered.value].sort((a, b) => b.final_score - a.final_score)
+// Today's Pick = 今日 final_score 最高 1 条 (D2 决策, 排序前端保底)
+const dailyPick = computed<Event | null>(() => {
+  const sorted = [...todayEvents.value].sort((a, b) => b.final_score - a.final_score)
+  return sorted[0] ?? null
 })
 
-// Top 10 (圣经 §B.4 硬约束)
-const top = computed(() => sorted.value.slice(0, TOP_N))
-const displayed = computed(() => (showAll.value ? sorted.value : top.value))
-const hiddenCount = computed(() => Math.max(0, sorted.value.length - TOP_N))
+// score < threshold → 低优先级降级显示 (永远显示, 不丢弃, D3 决策)
+// v1.1.18: 阈值来自 Settings 重要性阈值 (config.importanceThreshold), 默认 6
+const lowPriority = computed(() => {
+  const pick = dailyPick.value
+  return pick ? pick.final_score < props.lowPriorityThreshold : false
+})
 </script>
 
 <template>
@@ -70,7 +75,7 @@ const hiddenCount = computed(() => Math.max(0, sorted.value.length - TOP_N))
   >
     <header class="flex flex-wrap items-center justify-between gap-2">
       <h2 class="text-2xl font-bold text-gray-900 dark:text-gray-100">
-        📅 Daily Brief
+        ⭐ Today's Pick
       </h2>
       <div class="flex items-center gap-2">
         <QueueStatusPanel :stats="queueStats" />
@@ -91,14 +96,14 @@ const hiddenCount = computed(() => Math.max(0, sorted.value.length - TOP_N))
       data-test="loading"
     >
       <div
-        v-for="i in 3"
+        v-for="i in 1"
         :key="i"
         class="h-24 animate-pulse rounded-lg border border-gray-200 bg-gray-100 dark:border-gray-700 dark:bg-gray-800"
       />
     </div>
 
     <div
-      v-else-if="displayed.length === 0"
+      v-else-if="!dailyPick"
       class="rounded-lg border border-dashed border-gray-300 py-12 text-center text-sm text-gray-500 dark:border-gray-600 dark:text-gray-400"
       data-test="empty"
     >
@@ -111,26 +116,11 @@ const hiddenCount = computed(() => Math.max(0, sorted.value.length - TOP_N))
       data-test="events"
     >
       <EventCard
-        v-for="event in displayed"
-        :key="event.id"
-        :event="event"
+        :event="dailyPick"
+        :low-priority="lowPriority"
         :show-actions="true"
         @open-detail="(id: string) => emit('item-click', id)"
       />
-    </div>
-
-    <div
-      v-if="!showAll && hiddenCount > 0"
-      class="text-center"
-    >
-      <button
-        type="button"
-        class="rounded px-4 py-2 text-sm text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-800"
-        data-test="expand-all"
-        @click="showAll = true"
-      >
-        展开全部 ({{ hiddenCount }} 条)
-      </button>
     </div>
   </section>
 </template>

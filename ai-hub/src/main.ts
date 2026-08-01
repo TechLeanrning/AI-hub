@@ -7,11 +7,15 @@
 
 import { createApp } from 'vue'
 import { createPinia } from 'pinia'
+import { toRef } from 'vue'
 import App from './App.vue'
 import { router } from './router'
 import './assets/main.css'
 import { startDailyScheduler } from './lib/scheduler'
+import { createAutoFetchController } from './lib/auto-fetch'
 import { useInfraStore } from './stores/infra.store'
+import { useIntelStore } from './stores/intel.store'
+import { useConfigStore } from './stores/config.store'
 
 const app = createApp(App)
 const pinia = createPinia()
@@ -25,6 +29,16 @@ const infraStore = useInfraStore()
 startDailyScheduler(async () => {
   await infraStore.refreshAll()
 }, 3)
+
+// v1.1.16: Daily 自动抓取 — 默认每天 1 次 (凌晨 3 点, 用户拍板), Settings 可改 3/6/12h/manual
+// - watch config.fetchIntervalHours 变化自动重启 (auto-fetch.ts 内部)
+// - 浏览器必须保持打开 (v1 无 Service Worker; v2 Web Push 补推送触发)
+// - toRef: Pinia setup store 访问 ref 时已 unwrap, 需包 toRef 才拿到 Ref
+const intelStore = useIntelStore()
+const configStore = useConfigStore()
+createAutoFetchController(toRef(configStore, 'fetchIntervalHours'), async () => {
+  await intelStore.triggerFetch()
+})
 
 // v1.1.3 dev-only: 浏览器 console 一键重置每日 LLM 配额
 // 测试期间 quota 用完后, 在 DevTools console 执行:

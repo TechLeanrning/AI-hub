@@ -242,6 +242,103 @@ describe('classifyIntel', () => {
     await expect(classifyIntel({ items: [makeRawItem('A')] })).rejects.toThrow()
     expect(getCalls()).toHaveLength(1)
   })
+
+  // === v1.1.15 decision 决策卡 (圣经 §E.2, optional) ===
+
+  it('v1.1.15: score 返回 decision → IntelItem.decision 透传', async () => {
+    const scoreWithDecision = JSON.stringify({
+      impact_area: ['model'], time_sensitivity: 'short', score: 9,
+      why_it_matters: '重要',
+      decision: {
+        recommendation: 'act_now',
+        impact_level: 5,
+        action_items: ['评估现有 agent 项目升级成本', '用 5% 流量做 A/B 测试', '本周内更新依赖'],
+        risks: ['API 成本可能上升 20%'],
+        timeframe: 'this_week'
+      }
+    })
+    setScript([
+      { provider: 'minimax', content: validSummary() },
+      { provider: 'ark', content: scoreWithDecision }
+    ])
+    const res = await classifyIntel({ items: [makeRawItem('A')] })
+    expect(res.intelItems[0]!.decision).toEqual({
+      recommendation: 'act_now',
+      impact_level: 5,
+      action_items: ['评估现有 agent 项目升级成本', '用 5% 流量做 A/B 测试', '本周内更新依赖'],
+      risks: ['API 成本可能上升 20%'],
+      timeframe: 'this_week'
+    })
+  })
+
+  it('v1.1.15: score 不返回 decision → IntelItem 无 decision 字段', async () => {
+    setScript([
+      { provider: 'minimax', content: validSummary() },
+      { provider: 'ark', content: validScore(7) }
+    ])
+    const res = await classifyIntel({ items: [makeRawItem('A')] })
+    expect(res.intelItems[0]!.decision).toBeUndefined()
+  })
+
+  it('v1.1.15: decision 非法 (recommendation 越界) → 整个 decision 丢弃', async () => {
+    const badDecision = JSON.stringify({
+      impact_area: ['model'], time_sensitivity: 'short', score: 6,
+      why_it_matters: '重要',
+      decision: {
+        recommendation: 'buy_now',  // 非法枚举
+        impact_level: 3,
+        action_items: ['行动'],
+        risks: [],
+        timeframe: 'today'
+      }
+    })
+    setScript([
+      { provider: 'minimax', content: validSummary() },
+      { provider: 'ark', content: badDecision }
+    ])
+    const res = await classifyIntel({ items: [makeRawItem('A')] })
+    expect(res.intelItems[0]!.decision).toBeUndefined()
+  })
+
+  it('v1.1.15: decision impact_level 越界 (6) → 整个 decision 丢弃', async () => {
+    const badLevel = JSON.stringify({
+      impact_area: ['model'], time_sensitivity: 'short', score: 6,
+      why_it_matters: '重要',
+      decision: {
+        recommendation: 'monitor',
+        impact_level: 6,
+        action_items: ['行动'],
+        risks: [],
+        timeframe: 'today'
+      }
+    })
+    setScript([
+      { provider: 'minimax', content: validSummary() },
+      { provider: 'ark', content: badLevel }
+    ])
+    const res = await classifyIntel({ items: [makeRawItem('A')] })
+    expect(res.intelItems[0]!.decision).toBeUndefined()
+  })
+
+  it('v1.1.15: decision action_items 为空数组 → 整个 decision 丢弃', async () => {
+    const emptyActions = JSON.stringify({
+      impact_area: ['model'], time_sensitivity: 'short', score: 6,
+      why_it_matters: '重要',
+      decision: {
+        recommendation: 'monitor',
+        impact_level: 3,
+        action_items: [],
+        risks: ['风险'],
+        timeframe: 'today'
+      }
+    })
+    setScript([
+      { provider: 'minimax', content: validSummary() },
+      { provider: 'ark', content: emptyActions }
+    ])
+    const res = await classifyIntel({ items: [makeRawItem('A')] })
+    expect(res.intelItems[0]!.decision).toBeUndefined()
+  })
 })
 
 // === generateWeekly ===

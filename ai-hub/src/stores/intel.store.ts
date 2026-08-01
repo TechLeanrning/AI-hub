@@ -34,7 +34,7 @@ import {
 import {
   setCachedIntel,
   getIntelItemsInRange,
-  setCachedEvents,
+  upsertEventsBySignature,
   getEventsInRange
 } from '@/lib/storage-cache'
 import { useConfigStore } from './config.store'
@@ -84,10 +84,8 @@ export const useIntelStore = defineStore('intel', () => {
   const lastFetchAt = ref<string | null>(null)
   const queueStats = ref({ pending: 0, processing: 0, done: 0, failed: 0, total: 0 })
 
-  // 暴露 config (供 enabledSources 读取, v2 用)
-  // 当前 v1 全部启用, 保留接口便于扩展
-  const _config = useConfigStore()
-  void _config // suppress unused warning; v2 启用
+  // 暴露 config (供 enabledSources 读取, v1.1.16 源开关真接入)
+  const config = useConfigStore()
 
   /**
    * 触发一次抓取
@@ -136,10 +134,13 @@ export const useIntelStore = defineStore('intel', () => {
    * - 不写 intel store (双层共存, v2 只写 events; v1 ?legacy=classify 才写 intel)
    */
   async function triggerFetchV2(traceId: string): Promise<void> {
-    // 1. 拉 5 个 source (顺序 await, 失败不阻塞)
+    // v1.1.16: 源开关过滤 (Settings → 数据源, 关掉的源不抓)
+    const sources = ALL_V2_SOURCES.filter((s) => config.enabledSources[s.id] !== false)
+
+    // 1. 拉启用的 source (顺序 await, 失败不阻塞)
     const since = new Date(Date.now() - 24 * 60 * 60 * 1000) // 默认 24h
     const allRaw: RawItem[] = []
-    for (const source of ALL_V2_SOURCES) {
+    for (const source of sources) {
       try {
         const raw = await source.fetch(since)
         allRaw.push(...raw)
@@ -183,9 +184,9 @@ export const useIntelStore = defineStore('intel', () => {
       meta: { candidateCount: candidates.length, eventCount: events.length }
     })
 
-    // 4. 入库 (Top 10 一次性写)
+    // 4. 入库 (Top 10 一次性写, v1.1.16 跨轮去重: 同 signature 覆盖保留旧 id)
     if (events.length > 0) {
-      await setCachedEvents(events)
+      await upsertEventsBySignature(events)
     }
   }
 
@@ -195,10 +196,13 @@ export const useIntelStore = defineStore('intel', () => {
    * - 配额代价: 32 条 × ~70 token ≈ 2.2k token/轮, 3 轮/天 ≈ 200k/月
    */
   async function triggerFetchV1(traceId: string): Promise<void> {
+    // v1.1.16: 源开关过滤 (v1 legacy 同款)
+    const sources = ALL_V1_SOURCES.filter((s) => config.enabledSources[s.id] !== false)
+
     // 1. 拉所有 source (顺序 await, 失败不阻塞)
     const since = new Date(Date.now() - 24 * 60 * 60 * 1000) // 默认 24h
     const allRaw: RawItem[] = []
-    for (const source of ALL_V1_SOURCES) {
+    for (const source of sources) {
       try {
         const raw = await source.fetch(since)
         allRaw.push(...raw)

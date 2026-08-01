@@ -1,6 +1,6 @@
 // tests/unit/components/intel/IntelList.test.ts
-// M5 IntelList: 核心装配, 圣经 §B.4 5 分钟仪式 (Top 10 + 展开全部)
-// 验证排序 / 过滤 / 加载 / 空状态 / 队列提示
+// M5 IntelList: 核心装配, 圣经 §B.4 5 分钟仪式
+// v1.1.14 (2026-08-01) 回归 Today's Pick Top 1: 只显示今日最高分 1 条, score<6 降级徽章, 永远显示
 
 import { describe, it, expect } from 'vitest'
 import { mount } from '@vue/test-utils'
@@ -26,27 +26,42 @@ const make = (id: string, overrides: Partial<IntelItem> = {}): IntelItem => ({
   ...overrides
 })
 
+// 昨天处理的情报 (ai_processed_at 昨天, 不应成为 Today's Pick)
+function makeYesterday(id: string, overrides: Partial<IntelItem> = {}): IntelItem {
+  const d = new Date()
+  d.setDate(d.getDate() - 1)
+  d.setHours(10, 0, 0, 0)
+  return make(id, { title: `昨日情报 ${id}`, ai_processed_at: d.toISOString(), ...overrides })
+}
+
 const emptyQueue = { pending: 0, processing: 0, done: 0, failed: 0, total: 0 }
 
 describe('M5 IntelList', () => {
   describe('加载态', () => {
-    it('loading=true → 显示骨架屏 (3 个 placeholder)', () => {
+    it('loading=true → 显示骨架屏 (1 个 placeholder)', () => {
       const w = mount(IntelList, {
         props: { items: [], loading: true, queueStats: emptyQueue }
       })
       expect(w.find('[data-test="loading"]').exists()).toBe(true)
       const placeholders = w.findAll('[data-test="loading"] > div')
-      expect(placeholders.length).toBe(3)
+      expect(placeholders.length).toBe(1)
     })
   })
 
   describe('空状态', () => {
-    it('items=[] + loading=false → 显示空提示', () => {
+    it('items=[] + loading=false → 显示今日空提示', () => {
       const w = mount(IntelList, {
         props: { items: [], loading: false, queueStats: emptyQueue }
       })
       expect(w.find('[data-test="empty"]').exists()).toBe(true)
-      expect(w.text()).toContain('暂无数据')
+      expect(w.text()).toContain('今日暂无 AI 情报')
+    })
+
+    it('只有昨日情报 → 也显示空状态 (今天 0 条)', () => {
+      const w = mount(IntelList, {
+        props: { items: [makeYesterday('y-1', { score: 9.9 })], loading: false, queueStats: emptyQueue }
+      })
+      expect(w.find('[data-test="empty"]').exists()).toBe(true)
     })
 
     it('自定义 emptyMessage', () => {
@@ -57,47 +72,34 @@ describe('M5 IntelList', () => {
     })
   })
 
-  describe('5 分钟仪式: Top 10 (圣经 §B.4 硬约束)', () => {
-    it('15 条 items → 默认只显示 Top 10 (按 score 倒序)', () => {
-      const items = Array.from({ length: 15 }, (_, i) =>
-        make(`i-${i}`, { score: 5 + i * 0.1 })
-      )
+  describe("Today's Pick Top 1 (圣经 §B.4 硬约束)", () => {
+    it('标题为 Today\'s Pick, 今日 15 条 → 只显示最高分 1 条', () => {
+      const items = Array.from({ length: 15 }, (_, i) => make(`i-${i}`, { score: 5 + i * 0.1 }))
       const w = mount(IntelList, {
         props: { items, loading: false, queueStats: emptyQueue }
       })
+      expect(w.text()).toContain("Today's Pick")
       const cards = w.findAll('[data-test="items"] > [data-test="intel-card"]')
-      expect(cards).toHaveLength(10)
-      // 第一张应是 score 最高的 (i=14 → 5 + 1.4 = 6.4)
+      expect(cards).toHaveLength(1)
+      // 最高分是 i=14 → 5 + 1.4 = 6.4
       expect(cards[0]?.text()).toContain('i-14')
     })
 
-    it('> 10 条 → 显示 "展开全部 (X 条)" 按钮', () => {
-      const items = Array.from({ length: 15 }, (_, i) =>
-        make(`i-${i}`, { score: 5 + i * 0.1 })
-      )
+    it('今日高分 1 条 + 昨日更高分 → 仍选今日 (Top 1 of the day)', () => {
+      const items = [
+        make('today', { score: 6.1 }),
+        makeYesterday('yesterday', { score: 9.9 })
+      ]
       const w = mount(IntelList, {
         props: { items, loading: false, queueStats: emptyQueue }
       })
-      expect(w.find('[data-test="expand-all"]').exists()).toBe(true)
-      expect(w.text()).toContain('展开全部 (5 条)')
-    })
-
-    it('点击 "展开全部" → 显示全部 15 条', async () => {
-      const items = Array.from({ length: 15 }, (_, i) =>
-        make(`i-${i}`, { score: 5 + i * 0.1 })
-      )
-      const w = mount(IntelList, {
-        props: { items, loading: false, queueStats: emptyQueue }
-      })
-      await w.find('[data-test="expand-all"]').trigger('click')
       const cards = w.findAll('[data-test="items"] > [data-test="intel-card"]')
-      expect(cards).toHaveLength(15)
+      expect(cards).toHaveLength(1)
+      expect(cards[0]?.text()).toContain('today')
     })
 
-    it('<= 10 条 → 不显示 "展开全部"', () => {
-      const items = Array.from({ length: 5 }, (_, i) =>
-        make(`i-${i}`, { score: 7 + i })
-      )
+    it('不显示 "展开全部" 按钮 (Top 1 不需要展开)', () => {
+      const items = Array.from({ length: 15 }, (_, i) => make(`i-${i}`, { score: 7 + i }))
       const w = mount(IntelList, {
         props: { items, loading: false, queueStats: emptyQueue }
       })
@@ -106,7 +108,7 @@ describe('M5 IntelList', () => {
   })
 
   describe('user_score_override 优先排序', () => {
-    it('override 后的 item 排到前面', () => {
+    it('override 后的 item 成为 Today\'s Pick', () => {
       const items = [
         make('a', { score: 9.0 }),
         make('b', { score: 7.0, user_score_override: 10.0 }), // override 10 > 9
@@ -116,26 +118,53 @@ describe('M5 IntelList', () => {
         props: { items, loading: false, queueStats: emptyQueue }
       })
       const cards = w.findAll('[data-test="items"] > [data-test="intel-card"]')
-      expect(cards[0]?.text()).toContain('b') // 排序第一
+      expect(cards[0]?.text()).toContain('b')
+    })
+  })
+
+  describe('低优先级降级 (score < 6)', () => {
+    it('score=4.9 → 永远显示 + 灰色低优先级徽章 (不丢弃)', () => {
+      const w = mount(IntelList, {
+        props: { items: [make('low', { score: 4.9 })], loading: false, queueStats: emptyQueue }
+      })
+      expect(w.find('[data-test="empty"]').exists()).toBe(false)
+      const badge = w.find('[data-test="low-priority"]')
+      expect(badge.exists()).toBe(true)
+      expect(badge.text()).toContain('低优先级 · 今日最高分 4.9')
+    })
+
+    it('score=7.0 → 不显示低优先级徽章', () => {
+      const w = mount(IntelList, {
+        props: { items: [make('hi', { score: 7.0 })], loading: false, queueStats: emptyQueue }
+      })
+      expect(w.find('[data-test="low-priority"]').exists()).toBe(false)
+    })
+
+    it('override 拉起: 原 score=3.0 override=8.0 → 无徽章 (按 effectiveScore 判断)', () => {
+      const w = mount(IntelList, {
+        props: { items: [make('boosted', { score: 3.0, user_score_override: 8.0 })], loading: false, queueStats: emptyQueue }
+      })
+      expect(w.find('[data-test="low-priority"]').exists()).toBe(false)
+      const cards = w.findAll('[data-test="items"] > [data-test="intel-card"]')
+      expect(cards).toHaveLength(1)
+    })
+
+    it('v1.1.18: 自定义阈值 (7.0) → score=6.5 显示徽章 (Settings 重要性阈值接入)', () => {
+      const w = mount(IntelList, {
+        props: {
+          items: [make('mid', { score: 6.5 })],
+          loading: false,
+          queueStats: emptyQueue,
+          lowPriorityThreshold: 7.0
+        }
+      })
+      const badge = w.find('[data-test="low-priority"]')
+      expect(badge.exists()).toBe(true)
+      expect(badge.text()).toContain('低优先级 · 今日最高分 6.5')
     })
   })
 
   describe('分类过滤', () => {
-    it('点击 L1 → 只显示 L1', async () => {
-      const items = [
-        make('a', { category: 'L0' }),
-        make('b', { category: 'L1' }),
-        make('c', { category: 'L1' }),
-        make('d', { category: 'L2' })
-      ]
-      const w = mount(IntelList, {
-        props: { items, loading: false, queueStats: emptyQueue }
-      })
-      await w.find('[data-category="L1"]').trigger('click')
-      const cards = w.findAll('[data-test="items"] > [data-test="intel-card"]')
-      expect(cards).toHaveLength(2)
-    })
-
     it('showFilter=false → 不显示 FilterBar', () => {
       const w = mount(IntelList, {
         props: { items: [], loading: false, showFilter: false, queueStats: emptyQueue }
@@ -164,79 +193,6 @@ describe('M5 IntelList', () => {
     })
   })
 
-  describe('v1.1.1 分数门槛 ≥ 5', () => {
-    it('score < 5 的 item 不渲染 (4.9 隐)', () => {
-      const items = [
-        make('low', { score: 4.9 }),
-        make('hi', { score: 7.0 })
-      ]
-      const w = mount(IntelList, {
-        props: { items, loading: false, queueStats: emptyQueue }
-      })
-      const cards = w.findAll('[data-test="items"] > [data-test="intel-card"]')
-      expect(cards).toHaveLength(1)
-      expect(cards[0]?.text()).toContain('hi')
-    })
-
-    it('边界 score=5.0 显示, score=4.999 隐藏', () => {
-      const items = [
-        make('edge-low', { score: 4.999 }),
-        make('edge-hi', { score: 5.0 })
-      ]
-      const w = mount(IntelList, {
-        props: { items, loading: false, queueStats: emptyQueue }
-      })
-      const cards = w.findAll('[data-test="items"] > [data-test="intel-card"]')
-      expect(cards).toHaveLength(1)
-      expect(cards[0]?.text()).toContain('edge-hi')
-    })
-
-    it('override 拉起: 原 score=3.0 override=8.0 → 显示', () => {
-      const items = [
-        make('boosted', { score: 3.0, user_score_override: 8.0 })
-      ]
-      const w = mount(IntelList, {
-        props: { items, loading: false, queueStats: emptyQueue }
-      })
-      const cards = w.findAll('[data-test="items"] > [data-test="intel-card"]')
-      expect(cards).toHaveLength(1)
-      expect(cards[0]?.text()).toContain('boosted')
-    })
-
-    it('override 压低: 原 score=8.0 override=2.0 → 隐藏', () => {
-      const items = [
-        make('demoted', { score: 8.0, user_score_override: 2.0 })
-      ]
-      const w = mount(IntelList, {
-        props: { items, loading: false, queueStats: emptyQueue }
-      })
-      const cards = w.findAll('[data-test="items"] > [data-test="intel-card"]')
-      expect(cards).toHaveLength(0)
-    })
-
-    it('全部低分 → 显示 emptyMessage', () => {
-      const items = [make('a', { score: 3.0 }), make('b', { score: 4.0 })]
-      const w = mount(IntelList, {
-        props: { items, loading: false, queueStats: emptyQueue }
-      })
-      expect(w.find('[data-test="empty"]').exists()).toBe(true)
-      expect(w.text()).toContain('暂无数据')
-    })
-
-    it('过滤后 Top 10 仍生效 (15 条混合, 8 条 ≥ 5 → 只显示 8 条, 无展开按钮)', () => {
-      const items = [
-        ...Array.from({ length: 7 }, (_, i) => make(`low-${i}`, { score: 1 + i * 0.5 })), // 1.0, 1.5, ..., 4.0
-        ...Array.from({ length: 8 }, (_, i) => make(`hi-${i}`, { score: 6 + i * 0.5 }))   // 6.0, 6.5, ..., 9.5
-      ]
-      const w = mount(IntelList, {
-        props: { items, loading: false, queueStats: emptyQueue }
-      })
-      const cards = w.findAll('[data-test="items"] > [data-test="intel-card"]')
-      expect(cards).toHaveLength(8)
-      expect(w.find('[data-test="expand-all"]').exists()).toBe(false)
-    })
-  })
-
   describe('队列提示', () => {
     it('pending > 0 → 显示补处理 banner + 触发 classify-pending', async () => {
       const w = mount(IntelList, {
@@ -247,7 +203,6 @@ describe('M5 IntelList', () => {
         }
       })
       expect(w.text()).toContain('队列中还有 5 条待解析')
-      // @vue/test-utils 不支持 :has-text, 改用 findAll 过滤
       const btns = w.findAll('button').filter((b) => b.text().includes('立即补处理'))
       expect(btns).toHaveLength(1)
       await btns[0]!.trigger('click')

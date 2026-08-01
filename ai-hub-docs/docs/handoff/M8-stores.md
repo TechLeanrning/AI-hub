@@ -3,9 +3,10 @@ module: M8
 name: Pinia Stores (Intel / Weekly / Infra)
 status: done
 completed_at: 2026-07-07
-version: 1.1.5
-ai_modified_count: 6
-last_ai_modified_at: 2026-07-14
+version: 1.1.7
+ai_modified_count: 8
+last_ai_modified_at: 2026-08-01
+last_modified_by: DeepSeek V4 Flash
 last_modified_by: Claude Sonnet 4.6
 ---
 
@@ -203,6 +204,8 @@ export const useInfraStore = defineStore('infra', () => {
 | 2026-07-13 | Claude Opus 4.8 | **v1.1.2 Infra 大改 (AI 模型决策 Dashboard, proposal 2026-07-13-infra-ranking-v2)**: infra.store 加 4 新 state (ranking / campaigns / llmPricing / lastAutoRefresh) + 4 新 actions (refreshRanking / refreshCampaigns / refreshLlmPricing / refreshAll) | 用户拍板 A 渐进 3 阶段 v1.1.2 | 待用户跑 vitest + dev 端到端 | 是 (L3 扩展, 走 §10.11; 旧 6 state + 4 action 接口签名不变) |
 | 2026-07-14 | Claude Opus 4.8 | **v1.1.3 Infra 大砍 (proposal 2026-07-14-infra-ranking-v3)**: 1) 砍 5 state (arkPricing/minimaxPricing/arkQuota/minimaxQuota/lastChanges); 2) 砍 4 action (refresh/refreshQuotas/getPriceChanges/bumpWeeklySearch); 3) 重命名 ranking → modelRanking + 类型 VendorRanking[] → ModelRanking[]; 4) refreshAll 改为并行 3 个 (去掉 ark/minimax refresh); 5) handoff v1.1.2 → v1.1.3, ai_modified_count 4→5. infra.store.test.ts 重写 (mock 去掉 5 旧依赖, 新增 4 v1.1.3 action case + 删除字段验证 case). | 用户 2026-07-14 反馈 v1.1.2 实施不满: "Ark/Minimax pricing 没有任何意义, 排名要选 Top 10 (不固定), 多维对比, 活动归类". 走 §10.11 已记录于 proposal `2026-07-14-infra-ranking-v3.md` accepted (supersedes v2). | 待用户跑 vitest + dev 端到端 | 是 (L3 接口大砍, 走 §10.11; 旧 5 state + 4 action 接口签名删除, 调用方需迁移到 4 state + 4 action; v1.1.2 调用方 (useInfra composable + InfraView + 5 旧组件) 全部同步重写) |
 | 2026-07-14 | Claude Sonnet 4.6 | **v1.1.5 微调 (proposal 2026-07-14-infra-ranking-v4 accepted, supersedes v3)**: 1) 内部接口签名不变 (4 state + 4 action 维持); 2) 依赖的 M2c constants 变 (`DAILY_LLM_CALL_LIMIT` 30 → 60, 因 v1.1.5 查询数翻倍 + maxResults 升 15); 3) M9 InfraView 加 `refreshAll` 页面级按钮 (原本只在 store 内部 + 凌晨 3 点定时调用, 现在 UI 可手动触发); 4) 3 个 refresh action 行为不变 (透传 LLM-driven source 数据), UI 侧处理 score desc 排序. handoff v1.1.3 → v1.1.5, ai_modified_count 5→6. | 用户 2026-07-14 反馈 "厂商活动与计划与 LLM 价格市场 (实时抓取) 没有同步刷新" → M9 加 "刷新全部" 按钮, store 调 refreshAll (并行 3 个). 走 §10.11 已记录于 proposal `2026-07-14-infra-ranking-v4.md` accepted (supersedes v3). | 待用户跑 vitest (infra.store.test.ts 9 case 不变) + dev 端到端 | 否 (内部 store 接口不变, 仅行为变化 — 3 个 refresh action 仍 1:1 透传 M2c; 新增 UI 装配 — M9 装配 refreshAll 按钮, M7 PricingBoard 装配 refresh 按钮; M2c prompt/schema 改造在 M2c handoff 详细记录) |
+| 2026-08-01 | DeepSeek V4 Flash | **v1.1.16 Daily 自动抓取 + Settings 源开关 (用户拍板: 每天 1 次 + 跨轮去重纳入)**: 1) intel.store: `_config` → `config`, triggerFetchV2/V1 按 `enabledSources[id] !== false` 过滤源 (Settings 源开关真接入, 之前是死配置); 2) triggerFetchV2 入库 `setCachedEvents` → `upsertEventsBySignature` (M4 新函数, 跨轮去重); 3) config.store: `fetchIntervalHours` 加 `'daily'` 模式默认值 (1\|3\|6\|12\|'daily'\|'manual'), DEFAULTS.enabledSources 改 v2 5 源 (github/llm-search/blogs/rss-mirror/tavily), load() 嵌套 merge (旧 LocalStorage 缺新源 key 补默认 true, 用户选择保留). 测试: intel.store.v2.test.ts +2 case (关 tavily 不抓 / 全关空抓) + beforeEach localStorage.clear, 新建 config.store.test.ts (4 case). | 用户 2026-08-01 拍板 "1 和 4 先不做, 2 和 3 先实现": Daily 自动抓取 (2) + Settings 源开关接入 v2 (3). 跨轮去重是自动抓取的前置 (v2 每次聚类生成新 uuid, 同事件重复堆积, 手动抓已存在, 自动抓放大) | 待用户跑 vitest (intel.store.v2 11 case + config.store 4 case) + typecheck + lint + dev 端到端 | 否 (L2: 内部改调度/过滤, store 对外接口不变; config.store 类型扩展 'daily' 是 L3 但旧值 (数字/manual) 全部兼容, 走 §10.11 由用户拍板默认值) |
+| 2026-08-01 | DeepSeek V4 Flash | **v1.1.18 移除 defaultModel (审计 A3, 用户拍板选 a)**: config.store 删除 `defaultModel` 字段 (interface/DEFAULTS/ref/save/watch/return) — 死配置 (llm-router ROUTE_TABLE 静态, 从不读它; Settings 选了不生效). 路由已全切 glm-5.2, 模型选择无意义; v2 账号系统再支持. ConfigForm 同步删"默认模型"select + modelOptions. 旧 LocalStorage 残留 defaultModel key 无消费方, 无害. | 审计发现 Settings "默认模型"是死配置 (PRD §4.5 要求但实现未接线); 用户拍板: 移除设置项标注 v2 支持 | vitest 877 passed + typecheck + lint 全绿 | 是 (L3 删字段: config.store 对外接口删除 defaultModel, 但唯一消费方 ConfigForm 同步删除, 无第三方调用) |
 
 ## 7. 待办
 

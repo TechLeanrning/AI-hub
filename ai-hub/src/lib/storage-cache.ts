@@ -182,6 +182,50 @@ export async function setCachedEvents(events: Event[]): Promise<void> {
 }
 
 /**
+ * v1.1.16: 跨轮去重写入 Event[] — 同 signature 事件覆盖更新 (保留旧 id)
+ * - 背景: 每次 triggerFetch 重新聚类生成新 uuid, 同一事件多轮抓取 = 重复条目
+ *   (手动抓取已存在, v1.1.16 自动抓取会放大; 用户 2026-08-01 拍板纳入)
+ * - 语义: 同 signature → 保留旧 id (详情页 /event/:id 链接稳定), 用新轮数据覆盖;
+ *         新 signature → 正常新增
+ * - 不删除旧事件: 只合并本轮新事件与已存在的同事件, 历史其他事件保留
+ *
+ * @param events 本轮 rankEvents 输出 (Top N)
+ */
+export async function upsertEventsBySignature(events: Event[]): Promise<void> {
+  return safeCall('M4-cache', 'upsertEventsBySignature', async () => {
+    if (events.length === 0) return
+    const db = await openDB()
+    const tx = db.transaction('events', 'readwrite')
+    // 已有 signature → id 映射 (同事件多次出现时保留最早 id)
+    const sigMap = new Map<string, string>()
+    let cursor = await tx.store.openCursor()
+    while (cursor) {
+      const existing = cursor.value as Event
+      if (!sigMap.has(existing.signature)) {
+        sigMap.set(existing.signature, existing.id)
+      }
+      cursor = await cursor.continue()
+    }
+    let updated = 0
+    let added = 0
+    for (const evt of events) {
+      const existingId = sigMap.get(evt.signature)
+      if (existingId !== undefined && existingId !== evt.id) {
+        await tx.store.put({ ...evt, id: existingId })
+        updated++
+      } else {
+        await tx.store.put(evt)
+        added++
+      }
+    }
+    await tx.done
+    log.info('events upserted by signature', {
+      meta: { count: events.length, added, updated }
+    })
+  }, undefined)
+}
+
+/**
  * 按 evaluated_at 日期范围查 Event[]
  * - date-only end (e.g. '2026-07-21') 自动追加 '\uFFFF' 兼容 full ISO (与 getIntelItemsInRange 同逻辑)
  *

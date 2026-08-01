@@ -1,7 +1,7 @@
 # AI Intelligence Hub — 产品需求规格说明书 (PRD)
 
 > 项目代号: **AI Intelligence Hub** (简称 `ai-hub`)
-> 文档版本: v1.5 (2026-07-03 修订)
+> 文档版本: v1.6 (2026-08-01 修订)
 > 编制日期: 2026-07-03
 > 编制: Claude Opus 4.8
 > 关联原始构想: `G:\ai情报系统.md` (v0.1)
@@ -9,9 +9,30 @@
 > - **火山方舟 Agent Plan personal-small** (¥40/月, 20,000 单位/月, 12 模型池, 当前默认 glm-5-2)
 > - **Minimax Plus** (月配额约 6 亿 token, 5h + 7天双窗口, Minimax-M2.7 默认, **原生联网搜索**)
 >
+> **v1.6 修订说明 (2026-08-01)**: 本版不重写章节原文 (宪法保留), 仅标注 2026-07-21 起 v2 决策对 §7/§9/§4/§6/§3/§12 的覆盖项, 防止后续 AI/协作者按过期路由表误解。详见下方「v1.6 覆盖项清单」。
+>
 > **v1.5 修订要点**:
 > 1. 日处理量从 "1-2 条/天" 调整为 **10 条/天** (Minimax Plus 6 亿/月配额,远未到瓶颈)
 > 2. §10 新增 §10.1.1 Bash 自约束 —— AI 不主动执行 npm/git/arkcli/mmx 等命令,贴给用户执行 (省上下文)
+
+---
+
+## v1.6 覆盖项清单 (2026-07-21 起 v2 决策, 以代码为准)
+
+> ⚠️ 以下章节的原文 (v1.5) 已被后续决策**覆盖**, 实施时以代码/最新提案为准:
+
+| 章节 | v1.5 原文 | v2 实际 (代码现状) | 决策来源 |
+|---|---|---|---|
+| §7.1 路由表 | 双源均衡 (summary/code/search → Minimax, score/weekly → Ark) | **全切 Ark glm-5.2** (含 entity_extract/event_rank/embedding), Minimax adapter 仅 fallback | 2026-07-21 v2 (llm-router.ts ROUTE_TABLE) |
+| §9 成本 | 20k/月配额模型 + 日限 10 条 | 每天 1 轮服务端预抓取 (scripts/prefetch.mjs, 宝塔计划任务) + 浏览器手动; 配额按 Ark agent plan 实际 | 2026-08-01 v1.1.17 |
+| §4.1 日处理量 | 10 条/天 + 待解析队列 | v2 事件流: 每轮 5 源 ≤8 条/源 → 聚类 → Top 10 事件 (storage-queue 仅 v1 legacy 用) | 2026-07-21 v2 事件层 |
+| §6.2 目录结构 | 9 模块清单 | + sources-ranking-llm / event-cluster / event-ranker / sources-tavily / rss-mirror / auto-fetch / prefetch / DecisionCard 等 | 2026-07-21 ~ 08-01 |
+| §3.1 路由 | 7 路由 | + /weekly/:id (07-07), + /event/:id (07-21) | 各迭代 session |
+| §12.2 IntelItem | 原字段 | + `decision?` (决策卡, 圣经 §E.2) | 2026-08-01 v1.1.15 |
+| §12 类型 | — | + Event/EventCandidate/Entity (事件层) + ModelRanking/VendorCampaign (Infra) | 2026-07-21 / 07-14 |
+| §4.5 用户配置 | 模型选择/数据源/频率/阈值/主题 | 模型选择已移除 (A3); 数据源/频率/阈值已真接入 | 2026-08-01 v1.1.18 |
+
+**完整决策史**: `docs/sessions/2026-08-01.md` (v1.1.14 → v1.1.18 全部记录) · `docs/proposals/` (各提案)。
 
 ---
 

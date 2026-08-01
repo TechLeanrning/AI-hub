@@ -11,14 +11,15 @@ import { setActivePinia, createPinia } from 'pinia'
 import { routerStubs } from '../../helpers/vue-router-stub'
 
 const mocks = vi.hoisted(() => ({
-  items: null as unknown,
+  // v1.1.18: HomeView 系统状态改显示 events (v2 默认流程), items 不再使用
+  events: null as unknown,
   insights: null as unknown,
   llmPricing: null as unknown
 }))
 
 vi.mock('@/composables/useIntel', () => ({
   useIntel: () => ({
-    items: mocks.items
+    events: mocks.events
   })
 }))
 
@@ -34,7 +35,7 @@ vi.mock('@/composables/useInfra', () => ({
   })
 }))
 
-mocks.items = ref<Array<{ id: string }>>([])
+mocks.events = ref<Array<{ id: string }>>([])
 mocks.insights = ref<Array<{ id: string }>>([])
 mocks.llmPricing = ref<Array<{ id: string }>>([])
 
@@ -43,7 +44,7 @@ import HomeView from '@/views/HomeView.vue'
 describe('M9 HomeView', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
-    ;(mocks.items as { value: Array<{ id: string }> }).value = []
+    ;(mocks.events as { value: Array<{ id: string }> }).value = []
     ;(mocks.insights as { value: Array<{ id: string }> }).value = []
     ;(mocks.llmPricing as { value: Array<{ id: string }> }).value = []
   })
@@ -57,12 +58,20 @@ describe('M9 HomeView', () => {
     expect(w.find('[data-test="cta-settings"]').exists()).toBe(true)
   })
 
-  it('系统状态摘要: 3 个数字 + "今日尚未抓取" 提示 (intel=0)', () => {
+  it('系统状态摘要: 3 个数字 + "今日尚未抓取" 提示 (events=0)', () => {
     const w = mount(HomeView, { global: { stubs: routerStubs } })
     const status = w.find('[data-test="system-status"]')
     expect(status.exists()).toBe(true)
     expect(status.text()).toContain('0')
     expect(status.text()).toContain('今日尚未抓取')
+  })
+
+  it('v1.1.18: 系统状态显示 events 数量 (v2 事件数)', () => {
+    ;(mocks.events as { value: Array<{ id: string }> }).value = [{ id: 'a' }, { id: 'b' }, { id: 'c' }]
+    const w = mount(HomeView, { global: { stubs: routerStubs } })
+    const status = w.find('[data-test="system-status"]')
+    expect(status.text()).toContain('3')
+    expect(status.text()).not.toContain('今日尚未抓取')
   })
 
   it('不内联 DebugPanel (调试入口已迁到 Settings)', () => {

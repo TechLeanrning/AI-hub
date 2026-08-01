@@ -1,6 +1,6 @@
 // tests/unit/stores/intel.store.v2.test.ts
 // v2 (2026-07-21): intel.store triggerFetchV2 编排测试
-// 验: 5 源 -> clusterEvents -> rankEvents -> setCachedEvents -> loadEventsFromStorage
+// 验: 5 源 -> clusterEvents -> rankEvents -> upsertEventsBySignature -> loadEventsFromStorage
 // 默认不设 ?legacy=classify (走 v2 路径)
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
@@ -20,7 +20,7 @@ const mocks = vi.hoisted(() => ({
   clusterEvents: vi.fn(),
   rankEvents: vi.fn(),
   // storage-cache (v2 用)
-  setCachedEvents: vi.fn(),
+  upsertEventsBySignature: vi.fn(),
   getEventsInRange: vi.fn(),
   // storage-queue (finally 块 getQueueStats)
   getQueueStats: vi.fn()
@@ -53,7 +53,7 @@ vi.mock('@/lib/event-ranker', () => ({
 vi.mock('@/lib/storage-cache', () => ({
   setCachedIntel: vi.fn(),
   getIntelItemsInRange: vi.fn().mockResolvedValue([]),
-  setCachedEvents: (...args: unknown[]) => mocks.setCachedEvents(...args),
+  upsertEventsBySignature: (...args: unknown[]) => mocks.upsertEventsBySignature(...args),
   getEventsInRange: (...args: unknown[]) => mocks.getEventsInRange(...args),
   getTopEventsByScore: vi.fn().mockResolvedValue([])
 }))
@@ -67,6 +67,7 @@ vi.mock('@/lib/storage-queue', () => ({
 }))
 
 import { useIntelStore } from '@/stores/intel.store'
+import { useConfigStore } from '@/stores/config.store'
 
 // === 测试数据 ===
 const sampleRaw: RawItem = {
@@ -111,6 +112,8 @@ const originalHref = typeof window !== 'undefined' ? window.location.href : ''
 describe('v2 intel.store triggerFetchV2', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
+    // v1.1.16: config.store 真接入 (源开关), 清 localStorage 防测试间配置污染
+    localStorage.clear()
     vi.clearAllMocks()
     // v2 路径: 不带 ?legacy=classify (走 v2 event 流程)
     if (typeof window !== 'undefined') {
@@ -135,7 +138,7 @@ describe('v2 intel.store triggerFetchV2', () => {
     }
   })
 
-  it('happy path: 5 源 -> cluster -> rank -> setCachedEvents -> loadEventsFromStorage', async () => {
+  it('happy path: 5 源 -> cluster -> rank -> upsertEventsBySignature -> loadEventsFromStorage', async () => {
     mocks.githubFetch.mockResolvedValue([sampleRaw])
     mocks.llmSearchFetch.mockResolvedValue([sampleRaw])
     mocks.blogsFetch.mockResolvedValue([sampleRaw])
@@ -160,7 +163,7 @@ describe('v2 intel.store triggerFetchV2', () => {
     expect(mocks.rankEvents.mock.calls[0]![0]).toHaveLength(1)
     expect(mocks.rankEvents.mock.calls[0]![1]).toMatchObject({ topN: 10 })
 
-    expect(mocks.setCachedEvents).toHaveBeenCalledWith([sampleEvent])
+    expect(mocks.upsertEventsBySignature).toHaveBeenCalledWith([sampleEvent])
     expect(mocks.getEventsInRange).toHaveBeenCalledOnce()
 
     expect(store.loading).toBe(false)
@@ -190,12 +193,12 @@ describe('v2 intel.store triggerFetchV2', () => {
     // safeCall 兜底返 [], rankEvents 仍被调 (收到空 candidates)
     expect(mocks.rankEvents).toHaveBeenCalledOnce()
     expect(mocks.rankEvents.mock.calls[0]![0]).toEqual([])
-    // rankEvents 默认 mock 返 [], setCachedEvents 不调
-    expect(mocks.setCachedEvents).not.toHaveBeenCalled()
+    // rankEvents 默认 mock 返 [], upsertEventsBySignature 不调
+    expect(mocks.upsertEventsBySignature).not.toHaveBeenCalled()
     expect(store.loading).toBe(false)
   })
 
-  it('rankEvents 失败 -> safeCall 兜底返 [], 不调 setCachedEvents', async () => {
+  it('rankEvents 失败 -> safeCall 兜底返 [], 不调 upsertEventsBySignature', async () => {
     mocks.clusterEvents.mockResolvedValueOnce([sampleCandidate])
     mocks.rankEvents.mockRejectedValueOnce(new Error('Minimax event_rank 500'))
 
@@ -204,11 +207,11 @@ describe('v2 intel.store triggerFetchV2', () => {
 
     expect(mocks.clusterEvents).toHaveBeenCalledOnce()
     expect(mocks.rankEvents).toHaveBeenCalledOnce()
-    expect(mocks.setCachedEvents).not.toHaveBeenCalled()
+    expect(mocks.upsertEventsBySignature).not.toHaveBeenCalled()
     expect(store.loading).toBe(false)
   })
 
-  it('rankEvents 返 [] -> setCachedEvents 不调 (跳过空写)', async () => {
+  it('rankEvents 返 [] -> upsertEventsBySignature 不调 (跳过空写)', async () => {
     mocks.clusterEvents.mockResolvedValueOnce([sampleCandidate])
     mocks.rankEvents.mockResolvedValueOnce([])
 
@@ -216,16 +219,16 @@ describe('v2 intel.store triggerFetchV2', () => {
     await store.triggerFetch()
 
     expect(mocks.rankEvents).toHaveBeenCalledOnce()
-    expect(mocks.setCachedEvents).not.toHaveBeenCalled()
+    expect(mocks.upsertEventsBySignature).not.toHaveBeenCalled()
   })
 
-  it('全部 source 返空 -> clusterEvents 收到 [], setCachedEvents 不调', async () => {
+  it('全部 source 返空 -> clusterEvents 收到 [], upsertEventsBySignature 不调', async () => {
     const store = useIntelStore()
     await store.triggerFetch()
 
     expect(mocks.clusterEvents).toHaveBeenCalledOnce()
     expect(mocks.clusterEvents.mock.calls[0]![0]).toEqual([])
-    expect(mocks.setCachedEvents).not.toHaveBeenCalled()
+    expect(mocks.upsertEventsBySignature).not.toHaveBeenCalled()
   })
 
   it('loading 在整个 triggerFetch 期间为 true', async () => {
@@ -240,5 +243,40 @@ describe('v2 intel.store triggerFetchV2', () => {
 
     expect(loadingDuringFetch).toBe(true)
     expect(store.loading).toBe(false)
+  })
+
+  it('v1.1.16: Settings 源开关 — 关掉 tavily → tavily.fetch 不调, 其余 4 源正常', async () => {
+    const config = useConfigStore()
+    config.enabledSources['tavily'] = false
+    mocks.githubFetch.mockResolvedValue([sampleRaw])
+    mocks.llmSearchFetch.mockResolvedValue([sampleRaw])
+    mocks.blogsFetch.mockResolvedValue([sampleRaw])
+    mocks.rssMirrorFetch.mockResolvedValue([sampleRaw])
+    mocks.clusterEvents.mockResolvedValueOnce([sampleCandidate])
+    mocks.rankEvents.mockResolvedValueOnce([sampleEvent])
+
+    const store = useIntelStore()
+    await store.triggerFetch()
+
+    expect(mocks.githubFetch).toHaveBeenCalledOnce()
+    expect(mocks.llmSearchFetch).toHaveBeenCalledOnce()
+    expect(mocks.blogsFetch).toHaveBeenCalledOnce()
+    expect(mocks.rssMirrorFetch).toHaveBeenCalledOnce()
+    expect(mocks.tavilyFetch).not.toHaveBeenCalled()
+    expect(mocks.clusterEvents.mock.calls[0]![0]).toHaveLength(4)
+  })
+
+  it('v1.1.16: 全部源关闭 → clusterEvents 收到 [] (无源可抓)', async () => {
+    const config = useConfigStore()
+    for (const key of ['github', 'llm-search', 'blogs', 'rss-mirror', 'tavily']) {
+      config.enabledSources[key] = false
+    }
+
+    const store = useIntelStore()
+    await store.triggerFetch()
+
+    expect(mocks.githubFetch).not.toHaveBeenCalled()
+    expect(mocks.clusterEvents).toHaveBeenCalledOnce()
+    expect(mocks.clusterEvents.mock.calls[0]![0]).toEqual([])
   })
 })

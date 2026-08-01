@@ -41,6 +41,9 @@ const EVENT_RANK_PROMPT = `你是 AI 行业情报评估器。评估事件的影�
     },
     "why_it_matters": "100-200 字中文, 为什么重要",
     "recommendation": "act_now | monitor | ignore | wait_for_more_info",
+    "impact_level": 1-5,
+    "action_items": ["3-5 条具体行动建议"],
+    "risks": ["1-3 条主要风险"],
     "timeframe": "today | this_week | this_month | watch"
   }
 ]
@@ -64,9 +67,23 @@ recommendation 定义:
 - ignore: 可忽略 (e.g. 营销, 噪音)
 - wait_for_more_info: 待更多信息 (e.g. 传闻, 单源未验证)
 
+action_items 规则 (圣经 §E.5 金标准):
+- 必须是"具体可执行的下一步", 针对目标读者 (开发者/创业者/PM) 写得清楚
+- 禁止 "保持关注" / "持续跟踪" 这类空话
+- 至少 1 条是"今天或本周就能开始做"的
+- 无法给出时省略该字段
+
+risks 规则:
+- 主要风险 1-3 条 (成本上升 / 兼容性 / 生态不确定等)
+- 无法给出时省略该字段
+
+impact_level 规则:
+- 1-5 单值影响等级 (5=时代级, 4=战略级, 3=重要, 2=一般, 1=边缘)
+
 规则:
 - id 必须与输入一一对应, 不可省略
 - why_it_matters 100-200 字, 基于事件 summary + entities, 不要编造
+- impact_level / action_items / risks 都是可选字段, 无法判断时省略
 - 只返回 JSON, 不要 markdown 包裹`
 
 // === 内部类型 ===
@@ -82,7 +99,55 @@ interface EventRankResult {
   }
   why_it_matters: string
   recommendation: 'act_now' | 'monitor' | 'ignore' | 'wait_for_more_info'
+  // v1.1.15: 决策卡可选字段 (LLM 可省略)
+  impact_level?: unknown
+  action_items?: unknown
+  risks?: unknown
   timeframe: 'today' | 'this_week' | 'this_month' | 'watch'
+}
+
+// === v1.1.15: 决策卡字段校验 (optional, 非法值丢弃不写) ===
+
+const VALID_RECOMMENDATIONS = ['act_now', 'monitor', 'ignore', 'wait_for_more_info'] as const
+const VALID_TIMEFRAMES = ['today', 'this_week', 'this_month', 'watch'] as const
+
+/**
+ * 校验 LLM 返回的 recommendation (非法值 → undefined, 上层 fallback)
+ */
+export function sanitizeRecommendation(v: unknown): Event['recommendation'] | undefined {
+  return VALID_RECOMMENDATIONS.includes(v as Event['recommendation'])
+    ? (v as Event['recommendation'])
+    : undefined
+}
+
+/**
+ * 校验 LLM 返回的 timeframe (非法值 → undefined, 上层 fallback)
+ */
+export function sanitizeTimeframe(v: unknown): Event['timeframe'] | undefined {
+  return VALID_TIMEFRAMES.includes(v as Event['timeframe'])
+    ? (v as Event['timeframe'])
+    : undefined
+}
+
+/**
+ * 校验 LLM 返回的 impact_level (1-5 数字, 否则 undefined)
+ */
+export function sanitizeImpactLevel(v: unknown): number | undefined {
+  if (typeof v !== 'number' || !Number.isFinite(v)) return undefined
+  if (v < 1 || v > 5) return undefined
+  return Math.round(v)
+}
+
+/**
+ * 校验 LLM 返回的字符串数组 (过滤非字符串, trim 空格, 空结果 → undefined)
+ */
+export function sanitizeStringArray(v: unknown): string[] | undefined {
+  if (!Array.isArray(v)) return undefined
+  const cleaned = v
+    .filter((x): x is string => typeof x === 'string')
+    .map((x) => x.trim())
+    .filter((x) => x.length > 0)
+  return cleaned.length > 0 ? cleaned : undefined
 }
 
 // === impact_score 计算 ===
@@ -244,8 +309,12 @@ export async function rankEvents(
       const impact = rank?.impact ?? { model: 5, tool: 5, cost: 5, ecosystem: 5 }
       const category = rank?.category ?? 'L3'
       const why_it_matters = rank?.why_it_matters ?? c.summary.slice(0, 150)
-      const recommendation = rank?.recommendation ?? 'wait_for_more_info'
-      const timeframe = rank?.timeframe ?? 'watch'
+      // v1.1.15: 决策卡字段 — recommendation/timeframe 校验兜底, optional 字段非法值丢弃
+      const recommendation = sanitizeRecommendation(rank?.recommendation) ?? 'wait_for_more_info'
+      const timeframe = sanitizeTimeframe(rank?.timeframe) ?? 'watch'
+      const impactLevel = sanitizeImpactLevel(rank?.impact_level)
+      const actionItems = sanitizeStringArray(rank?.action_items)
+      const risks = sanitizeStringArray(rank?.risks)
 
       // source_weight_avg = avg(sources.weight)
       const sourceWeightAvg = c.sources.length
@@ -255,7 +324,7 @@ export async function rankEvents(
       const impactScore = computeImpactScore(impact)
       const finalScore = computeFinalScore(impactScore, sourceWeightAvg)
 
-      return {
+      const evt: Event = {
         ...c,
         category,
         impact,
@@ -266,6 +335,12 @@ export async function rankEvents(
         timeframe,
         evaluated_at: now
       }
+      // v1.1.15: 决策卡 optional 字段 (有值才写, 保持 Event 纯净)
+      if (impactLevel !== undefined) evt.impact_level = impactLevel
+      if (actionItems !== undefined) evt.action_items = actionItems
+      if (risks !== undefined) evt.risks = risks
+
+      return evt
     })
 
     // Step 4: 排序按 final_score desc

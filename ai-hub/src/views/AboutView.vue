@@ -49,22 +49,23 @@
 
     <section data-test="llm-providers">
       <h2 class="mb-2 text-base font-semibold text-gray-900 dark:text-gray-100">
-        双 LLM 供应商
+        LLM 供应商
       </h2>
       <ul class="space-y-1 text-sm text-gray-700 dark:text-gray-300">
-        <li>🔥 <strong>火山方舟 Agent Plan (small)</strong>: ¥40/月, 20k token/月,关键路径 (score + weekly)</li>
-        <li>🧪 <strong>Minimax Plus</strong>: 6 亿 token/月配额,主力 (summary + code + search + 联网)</li>
-        <li>📊 <strong>日限流</strong>: 每天 10 条新情报 (硬上限, v1 少而精)</li>
+        <li>🔥 <strong>火山方舟 Agent Plan</strong>: 主力 (v2 全切 glm-5.2) — chat 推理 + 豆包联网搜索 + embedding</li>
+        <li>🧪 <strong>Minimax Plus</strong>: 仅 fallback (adapter 保留, 路由表不引用)</li>
+        <li>⭐ <strong>Today's Pick</strong>: 每天 1 条 Top Pick (Top 1 of the day, 5 分钟认知仪式)</li>
       </ul>
     </section>
 
     <section data-test="data-sources">
       <h2 class="mb-2 text-base font-semibold text-gray-900 dark:text-gray-100">
-        双路径数据采集
+        数据采集 (v2 五源)
       </h2>
       <ul class="space-y-1 text-sm text-gray-700 dark:text-gray-300">
-        <li>📡 <strong>路径 A 直接抓</strong>: Hacker News + GitHub Trending + arXiv + 官方博客 (RSS/HTTP)</li>
-        <li>🤖 <strong>路径 B 联网搜索</strong>: Minimax Plus m2.7 兜底 (L2 价格变化 + 官方公告)</li>
+        <li>📡 <strong>直接抓取</strong>: GitHub Trending + 国内 RSS (雷锋/开源中国/36氪) + 官方镜像 (OpenAI/DeepMind/arXiv/HF)</li>
+        <li>🤖 <strong>联网搜索</strong>: 豆包 web_search + Tavily (AI 搜索 API)</li>
+        <li>⏰ <strong>服务端预抓取</strong>: 宝塔计划任务每天 03:00 跑 scripts/prefetch.mjs, 打开即见今日内容</li>
       </ul>
     </section>
 
@@ -76,7 +77,7 @@
         <li>🧩 <strong>解耦优先</strong>: 9 个 lib/* 模块独立可测、独立替换</li>
         <li>📐 <strong>上下文可控</strong>: 每模块规格 &lt; 30k tokens</li>
         <li>🤝 <strong>AI 友好协作</strong>: 标准化工作流 + 交接文档 + 单元测试强制</li>
-        <li>💰 <strong>成本可控</strong>: 双源均衡路由 + 日限 10 条</li>
+        <li>💰 <strong>成本可控</strong>: Ark 单源路由 + 每天 1 轮预抓取 + 手动抓取</li>
         <li>🔒 <strong>隐私优先</strong>: 用户偏好存 LocalStorage, 不上传任何行为</li>
       </ul>
     </section>

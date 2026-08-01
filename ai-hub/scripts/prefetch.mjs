@@ -1,0 +1,561 @@
+/* global process */
+// scripts/prefetch.mjs
+// v1.1.17 (2026-08-01): 服务端预抓取脚本 — 宝塔"计划任务"每天 03:00 执行
+//
+// 设计 (用户拍板: 不新建服务, 基于当前 web 项目 + 宝塔计划任务):
+// - 42807 服务 (静态托管 dist) 完全不动; 本脚本独立跑, 输出 events.json 到 dist 静态目录
+// - 前端打开页面 fetch /prefetch/events.json → upsertEventsBySignature 合并进 IndexedDB
+// - 无浏览器依赖: 定时由宝塔计划任务 (cron) 保证
+//
+// 流水线 (与前端 v2 事件流同语义, prompt 同步源见下):
+//   采集 (github/豆包搜索/blogs RSS/arxiv/hf/tavily, 单源失败不阻塞)
+//   → entity_extract (ark glm-5.2, 同步 src/lib/event-cluster.ts ENTITY_EXTRACT_PROMPT)
+//   → signature 聚类 (canonicalizeTitle + computeSignature, 复刻 event-cluster.ts; 无 embedding 兜底)
+//   → event_rank (ark glm-5.2, 同步 src/lib/event-ranker.ts EVENT_RANK_PROMPT + sanitize)
+//   → final_score (impact*0.7 + 源权重*0.3) → 写 { generated_at, events } 到 OUTPUT_DIR
+//
+// 运行: node scripts/prefetch.mjs   (需 ARK_API_KEY 等, 自动读项目根 .env)
+// 输出: dist/prefetch/events.json   (OUTPUT_DIR 可 env 覆盖)
+
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+
+// === env 读取 (读项目根 .env, 支持 VITE_ 前缀) ===
+
+function loadEnv() {
+  const env = { ...process.env }
+  try {
+    const raw = readFileSync(join(ROOT, '.env'), 'utf8')
+    for (const line of raw.split('\n')) {
+      const m = line.match(/^\s*([A-Z_]+)\s*=\s*(.*)\s*$/)
+      if (!m) continue
+      const key = m[1]
+      const value = m[2].replace(/^["']|["']$/g, '')
+      if (env[key] === undefined) env[key] = value
+    }
+  } catch {
+    // .env 不存在 → 只用进程 env
+  }
+  return env
+}
+
+// === 常量 (与前端同步) ===
+
+// 同步源: src/lib/llm-ark/adapters/types.ts ARK_DEFAULTS
+const ARK_CHAT_URL = 'https://ark.cn-beijing.volces.com/api/plan/v3/chat/completions'
+const ARK_SEARCH_URL = 'https://open.feedcoopapi.com/search_api/web_search'
+const ARK_MODEL = 'glm-5.2'
+
+// 同步源: src/lib/event-cluster.ts ENTITY_EXTRACT_PROMPT
+const ENTITY_EXTRACT_PROMPT = `你是 AI 行业情报实体抽取器。从给定的 AI 新闻中抽取关键实体 + 生成精炼事件标题。
+
+返回 JSON 数组, 每条对应输入的一条新闻, 格式:
+[
+  {
+    "id": "输入的 id",
+    "title": "精炼事件标题 (≤20字, 去掉厂商前缀, e.g. 'GPT-5 发布' 而非 'OpenAI 发布 GPT-5')",
+    "entities": {
+      "model": "模型名 (e.g. 'GPT-5', 'Claude Opus 5') | null",
+      "vendor": "厂商 (e.g. 'openai', 'anthropic', 'deepseek') | null",
+      "action": "release | announce | update | price_drop | price_raise | paper | funding | hire | other",
+      "date": "ISO 8601 事件日期 | null",
+      "version": "版本号 (e.g. '5.0') | null",
+      "benchmark": ["基准结果 (e.g. 'SWE-bench 78%')"]
+    }
+  }
+]
+
+规则:
+- id 必须与输入一一对应, 不可省略
+- title 去掉厂商名 (用 entities.vendor 标识厂商, 不在 title 重复)
+- 无法抽取的字段填 null
+- 只返回 JSON, 不要 markdown 包裹`
+
+// 同步源: src/lib/event-ranker.ts EVENT_RANK_PROMPT
+const EVENT_RANK_PROMPT = `你是 AI 行业情报评估器。评估事件的影响力 + 推荐动作。
+
+返回 JSON 数组, 每条对应输入的一个事件, 格式:
+[
+  {
+    "id": "输入的 id",
+    "category": "L0 | L1 | L2 | L3 | L4",
+    "impact": { "model": 1-10, "tool": 1-10, "cost": 1-10, "ecosystem": 1-10 },
+    "why_it_matters": "100-200 字中文, 为什么重要",
+    "recommendation": "act_now | monitor | ignore | wait_for_more_info",
+    "impact_level": 1-5,
+    "action_items": ["3-5 条具体行动建议"],
+    "risks": ["1-3 条主要风险"],
+    "timeframe": "today | this_week | this_month | watch"
+  }
+]
+
+category 定义: L0 行业里程碑 / L1 重要更新 / L2 常规动态 / L3 周边信息 / L4 噪音
+impact 维度 (1-10, 10=最强): model 模型能力 / tool 工具Agent生态 / cost 成本 / ecosystem 生态
+recommendation: act_now 立即行动 / monitor 持续关注 / ignore 可忽略 / wait_for_more_info 待更多信息
+action_items 规则 (圣经 §E.5): 具体可执行, 禁止"保持关注"空话, 至少 1 条今天/本周可做, 无法给出时省略
+risks: 1-3 条主要风险, 无法给出时省略
+impact_level: 1-5 (5=时代级 4=战略级 3=重要 2=一般 1=边缘)
+
+规则:
+- id 必须与输入一一对应, 不可省略
+- why_it_matters 100-200 字, 基于事件 summary + entities, 不要编造
+- impact_level / action_items / risks 都是可选字段, 无法判断时省略
+- 只返回 JSON, 不要 markdown 包裹`
+
+// 同步源: src/lib/event-cluster.ts VENDOR_NAMES + canonicalizeTitle + computeSignature
+const VENDOR_NAMES = [
+  'openai', 'anthropic', 'deepmind', 'deepseek', 'google', 'meta', 'mistral',
+  'qwen', 'alibaba', 'baidu', 'tencent', 'huawei', 'iflytek', 'minimax',
+  'moonshot', 'kimi', 'zhipu', 'bytedance', 'doubao'
+]
+
+function canonicalizeTitle(title) {
+  let s = String(title).toLowerCase()
+  for (const v of VENDOR_NAMES) s = s.replace(new RegExp(`\\b${v}\\b`, 'g'), '')
+  s = s.replace(/[^\p{L}\p{N}\s]/gu, ' ')
+  return s.replace(/\s+/g, ' ').trim()
+}
+
+function computeSignature(canonicalTitle, entities, publishedAt) {
+  const month = (publishedAt || '').slice(0, 7)
+  const model = (entities?.model ?? '').toLowerCase().replace(/\s+/g, '')
+  const vendor = (entities?.vendor ?? '').toLowerCase()
+  const action = entities?.action ?? ''
+  const titleKey = canonicalTitle ? canonicalTitle.replace(/\s+/g, '').slice(0, 24) : ''
+  return `evt:${model}|${vendor}|${action}|${month}|${titleKey}`
+}
+
+// === HTTP helpers (Node 22 内置 fetch) ===
+
+async function fetchWithTimeout(url, opts = {}, timeoutMs = 90000) {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), timeoutMs)
+  try {
+    return await fetch(url, { ...opts, signal: controller.signal })
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+function parseJSONStrict(raw, fallback) {
+  if (!raw) return fallback
+  try { return JSON.parse(raw) } catch { /* fallthrough */ }
+  const stripped = String(raw).replace(/^```(?:json)?\s*/i, '').replace(/\s*```\s*$/, '').trim()
+  try { return JSON.parse(stripped) } catch { return fallback }
+}
+
+// === ark LLM 调用 ===
+
+async function arkChat(env, system, userContent, opts = {}) {
+  const res = await fetchWithTimeout(ARK_CHAT_URL, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${env.ARK_API_KEY || env.VITE_ARK_API_KEY}`
+    },
+    body: JSON.stringify({
+      model: opts.model || ARK_MODEL,
+      messages: [{ role: 'system', content: system }, { role: 'user', content: userContent }],
+      max_tokens: opts.maxTokens ?? 4000,
+      temperature: 0.3,
+      response_format: { type: 'json_object' }
+    })
+  }, opts.timeoutMs ?? 90000)
+  if (!res.ok) throw new Error(`ark chat ${res.status}`)
+  const data = await res.json()
+  const content = data?.choices?.[0]?.message?.content ?? ''
+  return content
+}
+
+async function arkSearch(env, query, count = 8) {
+  const res = await fetchWithTimeout(ARK_SEARCH_URL, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${env.ARK_API_KEY || env.VITE_ARK_API_KEY}`
+    },
+    body: JSON.stringify({
+      Query: query,
+      SearchType: 'web',
+      Count: count,
+      Filter: { NeedContent: true, NeedUrl: true, Sites: '', BlockHosts: '', AuthInfoLevel: 0 },
+      NeedSummary: true,
+      TimeRange: '',
+      QueryControl: { QueryRewrite: false }
+    })
+  }, 60000)
+  if (!res.ok) throw new Error(`ark search ${res.status}`)
+  const data = await res.json()
+  const rows = data?.Result?.WebResults ?? data?.results ?? []
+  return rows
+    .map((r) => ({
+      title: r.Title ?? r.title ?? '',
+      url: r.Url ?? r.url ?? '',
+      snippet: r.Snippet ?? r.snippet ?? r.Summary ?? r.summary ?? ''
+    }))
+    .filter((r) => r.title && r.url)
+}
+
+// === 采集 (单源失败不阻塞) ===
+
+// 每源最大条数 (与前端 SourceConfig.maxItems 对齐: v2 5 源 ≈ 32 条/轮, 控制 LLM 配额)
+const LIMIT_PER_SOURCE = 8
+
+async function fetchGithub(env) {
+  const res = await fetchWithTimeout(
+    'https://api.github.com/search/repositories?q=topic:ai&sort=updated&order=desc&per_page=10',
+    { headers: env.GITHUB_TOKEN || env.VITE_GITHUB_TOKEN ? { Authorization: `Bearer ${env.GITHUB_TOKEN || env.VITE_GITHUB_TOKEN}` } : {} },
+    30000
+  )
+  if (!res.ok) throw new Error(`github ${res.status}`)
+  const data = await res.json()
+  const now = new Date().toISOString()
+  return (data.items ?? []).slice(0, LIMIT_PER_SOURCE).map((r) => ({
+    source: 'github',
+    external_id: `github:${r.id}`,
+    title: r.full_name,
+    url: r.html_url,
+    snippet: `${r.description ?? ''} (${r.stargazers_count} stars)`,
+    published_at: r.updated_at ?? now,
+    meta: { source_type: 'repo', vendor: (r.owner?.login ?? '').toLowerCase() }
+  }))
+}
+
+function parseRSS(xml, source) {
+  const now = new Date().toISOString()
+  const items = []
+  // <item>...</item> (RSS 2.0) 或 <entry>...</entry> (Atom)
+  for (const tag of ['item', 'entry']) {
+    const re = new RegExp(`<${tag}[^>]*>([\\s\\S]*?)<\\/${tag}>`, 'g')
+    let m
+    while ((m = re.exec(xml)) !== null) {
+      const block = m[1]
+      const pick = (t) => {
+        const mm = block.match(new RegExp(`<${t}[^>]*>([\\s\\S]*?)<\\/${t}>`))
+        return mm ? mm[1].replace(/<!\[CDATA\[|\]\]>/g, '').replace(/<[^>]+>/g, '').trim() : ''
+      }
+      const title = pick('title')
+      const link = (block.match(/<link[^>]*href="([^"]+)"/) || [])[1] ?? pick('link')
+      const pub = pick('pubDate') || pick('published') || pick('updated')
+      if (!title || !link) continue
+      items.push({
+        source,
+        external_id: `${source}:${encodeURIComponent(link).slice(0, 64)}`,
+        title,
+        url: link,
+        snippet: pick('description') || pick('summary'),
+        published_at: pub ? new Date(pub).toISOString() : now,
+        meta: { source_type: source === 'arxiv' ? 'paper' : source === 'rss-mirror' ? 'official' : 'media' }
+      })
+    }
+  }
+  return items
+}
+
+const BLOG_FEEDS = [
+  { id: 'leiphone', url: 'https://www.leiphone.com/feed/', type: 'media' },
+  { id: 'oschina', url: 'https://www.oschina.net/news/rss', type: 'media' },
+  { id: '36kr', url: 'https://36kr.com/feed', type: 'media' }
+]
+
+// v1.1.17 修订 (用户 2026-08-01): arxiv/hf 服务端访问不稳定, 从预抓取源剔除
+// 保留稳定源: github / 豆包搜索 / 国内 blogs / tavily (openai/deepmind GFW 屏蔽本就不可达)
+
+async function fetchRSS(url) {
+  const res = await fetchWithTimeout(url, {}, 30000)
+  if (!res.ok) throw new Error(`rss ${res.status}`)
+  return await res.text()
+}
+
+async function fetchTavily(env) {
+  const key = env.TAVILY_API_KEY || env.VITE_TAVILY_API_KEY
+  if (!key) throw new Error('tavily key missing')
+  const res = await fetchWithTimeout('https://api.tavily.com/search', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ api_key: key, query: 'AI 行业最新动态 大模型 发布 融资', max_results: 5 })
+  }, 60000)
+  if (!res.ok) throw new Error(`tavily ${res.status}`)
+  const data = await res.json()
+  const now = new Date().toISOString()
+  return (data.results ?? []).map((r) => ({
+    source: 'tavily',
+    external_id: `tavily:${encodeURIComponent(r.url).slice(0, 64)}`,
+    title: r.title ?? '',
+    url: r.url ?? '',
+    snippet: r.content ?? '',
+    published_at: now,
+    meta: { source_type: 'media', dynamic_score: r.score }
+  })).filter((r) => r.title && r.url)
+}
+
+async function collect(env) {
+  const tasks = {
+    github: () => fetchGithub(env),
+    'llm-search': async () => {
+      const rows = await arkSearch(env, '2026年 AI 大模型 最新发布 融资 政策 动态')
+      const now = new Date().toISOString()
+      return rows.slice(0, LIMIT_PER_SOURCE).map((r) => ({
+        source: 'llm-search',
+        external_id: `llm-search:${encodeURIComponent(r.url).slice(0, 64)}`,
+        title: r.title,
+        url: r.url,
+        snippet: r.snippet,
+        published_at: now,
+        meta: { source_type: 'media' }
+      }))
+    },
+    blogs: async () => {
+      const out = []
+      for (const feed of BLOG_FEEDS) {
+        try { out.push(...parseRSS(await fetchRSS(feed.url), 'blog').slice(0, LIMIT_PER_SOURCE)) } catch (e) { console.warn(`[prefetch] blogs ${feed.id} failed: ${e.message}`) }
+      }
+      return out
+    },
+    tavily: () => fetchTavily(env)
+  }
+
+  const all = []
+  const stats = {}
+  for (const [name, fn] of Object.entries(tasks)) {
+    try {
+      const rows = await fn()
+      all.push(...rows)
+      stats[name] = rows.length
+    } catch (e) {
+      stats[name] = 0
+      console.warn(`[prefetch] source ${name} failed: ${e.message}`)
+    }
+  }
+  return { all, stats }
+}
+
+// === 聚类 (复刻 event-cluster.ts, 无 embedding 兜底) ===
+
+function dedupeByUrl(rows) {
+  const seen = new Set()
+  return rows.filter((r) => {
+    try {
+      const u = new URL(r.url)
+      const key = `${u.host}${u.pathname}`.toLowerCase().replace(/\/$/, '')
+      if (seen.has(key)) return false
+      seen.add(key)
+      return true
+    } catch {
+      const key = r.url.toLowerCase()
+      if (seen.has(key)) return false
+      seen.add(key)
+      return true
+    }
+  })
+}
+
+async function entityExtract(env, rows) {
+  const out = new Map()
+  const BATCH = 10
+  for (let i = 0; i < rows.length; i += BATCH) {
+    const batch = rows.slice(i, i + BATCH)
+    const input = batch.map((r, j) => ({
+      id: `r-${i + j}`,
+      title: r.title,
+      snippet: r.snippet ?? ''
+    }))
+    let results = []
+    try {
+      const raw = await arkChat(env, ENTITY_EXTRACT_PROMPT, JSON.stringify(input))
+      results = parseJSONStrict(raw, [])
+    } catch (e) {
+      console.warn(`[prefetch] entity_extract batch ${i} failed: ${e.message}`)
+    }
+    for (const res of results) {
+      if (res && typeof res.id === 'string') out.set(res.id, res)
+    }
+  }
+  return out
+}
+
+async function cluster(env, rows) {
+  const deduped = dedupeByUrl(rows)
+  const extracted = await entityExtract(env, deduped)
+
+  const withSig = deduped.map((raw, i) => {
+    const ext = extracted.get(`r-${i}`)
+    const entities = ext?.entities && typeof ext.entities === 'object' ? ext.entities : {}
+    const canonicalTitle = canonicalizeTitle(ext?.title || raw.title)
+    return {
+      raw,
+      entities,
+      canonicalTitle,
+      signature: computeSignature(canonicalTitle, entities, raw.published_at),
+      index: i
+    }
+  })
+
+  // signature 分组 → 多源晋升
+  const groups = new Map()
+  for (const w of withSig) {
+    if (!groups.has(w.signature)) groups.set(w.signature, [])
+    groups.get(w.signature).push(w)
+  }
+
+  const candidates = []
+  for (const [signature, group] of groups) {
+    if (group.length < 2) continue // 单源不晋升 (与前端一致)
+    const first = group[0]
+    const sources = group.map((w) => ({
+      raw: w.raw,
+      weight: typeof w.raw.meta?.source_weight === 'number' ? w.raw.meta.source_weight : 5,
+      snippet: w.raw.snippet ?? ''
+    }))
+    // 官方/论文源类型加权 (简化版 source-weights)
+    const typeBonus = { official: 0.2, paper: 0.1, repo: 0, media: 0 }
+    const types = new Set(group.map((w) => w.raw.meta?.source_type))
+    let confidence = Math.min(0.95, 0.5 + group.length * 0.15)
+    if ([...types].some((t) => typeBonus[t])) confidence = Math.min(0.98, confidence + 0.1)
+
+    candidates.push({
+      id: `evt-${Date.now().toString(36)}-${candidates.length}`,
+      signature,
+      title: first.raw.title.slice(0, 60),
+      summary: first.raw.snippet?.slice(0, 200) ?? first.raw.title,
+      sources,
+      entities: first.entities,
+      embedding: [],
+      first_seen: new Date().toISOString(),
+      last_updated: new Date().toISOString(),
+      source_count: group.length,
+      source_types: [...types],
+      confidence
+    })
+  }
+  return candidates
+}
+
+// === 评估 (复刻 event-ranker.ts + sanitize) ===
+
+function sanitizeImpactLevel(v) {
+  if (typeof v !== 'number' || !Number.isFinite(v)) return undefined
+  if (v < 1 || v > 5) return undefined
+  return Math.round(v)
+}
+function sanitizeStringArray(v) {
+  if (!Array.isArray(v)) return undefined
+  const cleaned = v.filter((x) => typeof x === 'string').map((x) => x.trim()).filter((x) => x.length > 0)
+  return cleaned.length > 0 ? cleaned : undefined
+}
+const VALID_RECOMMENDATIONS = ['act_now', 'monitor', 'ignore', 'wait_for_more_info']
+const VALID_TIMEFRAMES = ['today', 'this_week', 'this_month', 'watch']
+
+async function rank(env, candidates) {
+  if (candidates.length === 0) return []
+  const ranked = new Map()
+  const BATCH = 10
+  for (let i = 0; i < candidates.length; i += BATCH) {
+    const batch = candidates.slice(i, i + BATCH)
+    const input = batch.map((c, j) => ({
+      id: `evt-${i + j}`,
+      title: c.title,
+      summary: c.summary,
+      entities: c.entities,
+      source_count: c.source_count,
+      source_types: c.source_types,
+      confidence: c.confidence
+    }))
+    let results = []
+    try {
+      const raw = await arkChat(env, EVENT_RANK_PROMPT, JSON.stringify(input))
+      results = parseJSONStrict(raw, [])
+    } catch (e) {
+      console.warn(`[prefetch] event_rank batch ${i} failed: ${e.message}`)
+    }
+    for (const r of results) {
+      if (r && typeof r.id === 'string') ranked.set(r.id, r)
+    }
+  }
+
+  const now = new Date().toISOString()
+  const events = []
+  candidates.forEach((c, i) => {
+    const rankInfo = ranked.get(`evt-${i}`)
+    const impact = rankInfo?.impact && typeof rankInfo.impact === 'object'
+      ? { model: Number(rankInfo.impact.model) || 5, tool: Number(rankInfo.impact.tool) || 5, cost: Number(rankInfo.impact.cost) || 5, ecosystem: Number(rankInfo.impact.ecosystem) || 5 }
+      : { model: 5, tool: 5, cost: 5, ecosystem: 5 }
+    const impactScore = 0.4 * impact.model + 0.3 * impact.tool + 0.2 * impact.cost + 0.1 * impact.ecosystem
+    const sourceWeightAvg = c.sources.length
+      ? c.sources.reduce((s, x) => s + x.weight, 0) / c.sources.length
+      : 5
+
+    const evt = {
+      ...c,
+      category: ['L0', 'L1', 'L2', 'L3', 'L4'].includes(rankInfo?.category) ? rankInfo.category : 'L3',
+      impact,
+      impact_score: impactScore,
+      final_score: impactScore * 0.7 + sourceWeightAvg * 0.3,
+      why_it_matters: rankInfo?.why_it_matters || c.summary.slice(0, 150),
+      recommendation: VALID_RECOMMENDATIONS.includes(rankInfo?.recommendation) ? rankInfo.recommendation : 'wait_for_more_info',
+      timeframe: VALID_TIMEFRAMES.includes(rankInfo?.timeframe) ? rankInfo.timeframe : 'watch',
+      evaluated_at: now
+    }
+    const impactLevel = sanitizeImpactLevel(rankInfo?.impact_level)
+    const actionItems = sanitizeStringArray(rankInfo?.action_items)
+    const risks = sanitizeStringArray(rankInfo?.risks)
+    if (impactLevel !== undefined) evt.impact_level = impactLevel
+    if (actionItems !== undefined) evt.action_items = actionItems
+    if (risks !== undefined) evt.risks = risks
+    events.push(evt)
+  })
+
+  events.sort((a, b) => b.final_score - a.final_score)
+  return events.slice(0, 10)
+}
+
+// === 主入口 ===
+// --dry-run: 只采集不调 LLM (快速验证源可达性, ~10s 出结果)
+
+export async function runPrefetch(envOverrides = {}, opts = {}) {
+  const env = { ...loadEnv(), ...envOverrides }
+  const dryRun = opts.dryRun ?? false
+  const startedAt = Date.now()
+
+  const { all, stats } = await collect(env)
+  console.log(`[prefetch] collected: ${JSON.stringify(stats)} total=${all.length}`)
+
+  if (dryRun) {
+    console.log(`[prefetch] dry-run: LLM 调用已跳过 (采集链路 OK)`)
+    return { generated_at: new Date().toISOString(), duration_ms: Date.now() - startedAt, events: [], stats, dryRun: true }
+  }
+
+  const candidates = await cluster(env, all)
+  console.log(`[prefetch] clustered: ${candidates.length} events (multi-source)`)
+
+  const events = await rank(env, candidates)
+  console.log(`[prefetch] ranked: ${events.length} events (top 10)`)
+
+  const output = {
+    generated_at: new Date().toISOString(),
+    duration_ms: Date.now() - startedAt,
+    events
+  }
+
+  const outputDir = env.OUTPUT_DIR ? resolve(ROOT, env.OUTPUT_DIR) : join(ROOT, 'dist', 'prefetch')
+  mkdirSync(outputDir, { recursive: true })
+  const file = join(outputDir, 'events.json')
+  writeFileSync(file, JSON.stringify(output, null, 2), 'utf8')
+  console.log(`[prefetch] written: ${file} (${events.length} events)`)
+
+  return output
+}
+
+// 直接执行 (node scripts/prefetch.mjs [--dry-run]) — pathToFileURL 兼容 Windows 盘符路径
+if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const dryRun = process.argv.includes('--dry-run')
+  runPrefetch({}, { dryRun }).then((out) => {
+    console.log(`[prefetch] done, generated_at=${out.generated_at}`)
+  }).catch((err) => {
+    console.error('[prefetch] failed:', err)
+    process.exit(1)
+  })
+}

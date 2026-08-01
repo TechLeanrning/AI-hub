@@ -3,10 +3,10 @@ module: M9
 name: Views + Router 装配 (5 view + 1 router + 1 AppHeader + 1 ConfigForm)
 status: done
 completed_at: 2026-07-07
-version: 1.0.0
-ai_modified_count: 0
-last_ai_modified_at: null
-last_modified_by: Claude Opus 4.8
+version: 1.0.5
+ai_modified_count: 10
+last_ai_modified_at: 2026-08-01
+last_modified_by: DeepSeek V4 Flash
 ---
 
 # 模块交接: M9-views-and-router (视图 + 路由装配)
@@ -242,6 +242,11 @@ L2 模块内扩展, 不破 L3 接口 (不需走 §10.11), handoff §6 留痕。
 | 2026-07-07 | Claude Opus 4.8 | M0 handoff §6 追加 1 行: "M9 阶段 HomeView 重写为欢迎页, DebugPanel 移入 SettingsView (满足 M0 §7 待办第 3 条)" | M9 触发 M0 阶段调试入口迁移, 满足 M0 自身待办 | M0 handoff §7 第 3 条标 ✅ 完成 | 否 (L1 内部审计日志) |
 | 2026-07-07 | Claude Opus 4.8 | 修 3 失败测试 + 8 warning. 1) router.test.ts afterEach 失效: 测试用 routes 副本, 没触发真 afterEach, 改 `applyAfterEach` 测试内副本函数 (2 case 修). 2) SettingsView About 链接找不到 + 4 view RouterLink warning: 加 `tests/helpers/vue-router-stub.ts` helper (RouterLink/RouterView 渲染成 `<a href>`), 5 view 测试 `global.stubs: routerStubs`. 3) 4 view 测试 import 路径 `../../../helpers/` 写错 (数错目录深度), 改 `../../helpers/` (2 层) | 用户跑 npx vitest 报 3 失败 + 8 warning | 4 命令重跑 | 否 (测试内部修复, 改 mount 参数 + helper 引用) |
 | 2026-07-07 | Claude Opus 4.8 | 修 4 lint error + 8 warning. 1) AboutView line 77 `< 30k tokens` Vue parser 当 HTML 标签起始字符, 改 `&lt; 30k tokens` (vue/no-parsing-error 真实错误). 2) AboutView line 96 + HomeView line 171 + SettingsView line 42 RouterLink 单行展开, 拆多行 (vue/multiline-html-element-content-newline 3 个 warning). 3) ConfigForm line 113 legend 单行展开, 拆多行. 4) HomeView.test.ts + InfraView.test.ts + InsightDetailView.test.ts 各 1 个 unused import (computed/ref), 删 (@typescript-eslint/no-unused-vars 3 个 error). | 用户跑 `npm run lint` 报 4 error + 8 warning | 待用户重跑 lint 验证 | 否 (L1 内部修复, 不改产品行为) |
+| 2026-08-01 | DeepSeek V4 Flash | **修 InfraView.test.ts 7 个失败 (v1.1.13 遗留, 2026-08-01 实测)**: `TypeError: initFromCache is not a function` — commit 4a0185d (fix_infra_db, v1.1.13) 给 useInfra + InfraView.onMounted 加了 `initFromCache` (IndexedDB 缓存回填), 但 InfraView.test.ts 的 vi.mock('@/composables/useInfra') mock 对象没加该函数, mount 即抛错导致 7 个 case 全挂. 修复: mocks 对象 + useInfra factory 各加 `initFromCache: vi.fn()`. 未更新 handoff/session (v1.1.13 本身无记录). | 用户跑 vitest 报 7 失败, 全是 `initFromCache is not a function` 同根因 | 待用户重跑 vitest | 否 (测试 mock 补函数, 生产代码 0 改动) |
+| 2026-08-01 | DeepSeek V4 Flash | **v1.1.15 决策卡 UI 装配 (proposal 2026-08-01-decision-card.md accepted)**: 1) EventDetailView.vue why_it_matters 下方装配 `<DecisionCard>` (传 event 平铺字段 recommendation/impact_level/action_items/risks/timeframe); 2) InsightDetailView.vue 同位置装配 `<DecisionCard>` (传 item.decision 嵌套字段, 无 decision 自动不渲染); 3) 新建 EventDetailView.test.ts (6 case: getEventById 调用 / 渲染 / 决策卡 / 旧数据降级 / not-found / 返回); 4) InsightDetailView.test.ts +2 case (decision 渲染 / 无 decision 不渲染). | 用户 2026-08-01 拍板 P0-2 "v1 + v2 都做": 决策卡展示层复用共享组件 | 待用户跑 vitest (EventDetailView 6 + InsightDetailView 6) + typecheck + lint | 否 (L2 装配层: view 模板加组件, 路由/接口不变) |
+| 2026-08-01 | DeepSeek V4 Flash | **v1.1.16 stale 自动抓取 + Settings UI (用户拍板 "2 和 3 先实现")**: 1) BriefView.vue onMounted 加 stale 检测 `isStale()` — lastFetchAt 为空或超过 fetchIntervalHours ('daily'=24h / N 小时) 且非 manual 且非 loading → 自动 triggerFetch + 重载 (解决"早上打开看到旧数据"); 2) ConfigForm.vue fetchIntervalOptions 加 'daily' (每天 1 次凌晨 3 点, 默认) 删 1h 选项, sourceList 改 v2 5 源 (github/llm-search/blogs/rss-mirror/tavily), note 加配额提示; 3) BriefView.test.ts: useIntel mock 加 lastFetchAt (默认新鲜值防误触发) + 新建 stale describe (3 case: 空→抓 / 新鲜→不抓 / 过期→抓) + beforeEach localStorage.clear. | 用户 2026-08-01 拍板: Daily 自动抓取 (2) + Settings 源开关接入 v2 (3) | 待用户跑 vitest (BriefView 10 case) + typecheck + lint + dev 端到端 (打开 /brief 首次自动抓 / Settings 改源开关生效) | 否 (L2 装配层: view/composable mock 加字段, 对外接口不变) |
+| 2026-08-01 | DeepSeek V4 Flash | **v1.1.18 HomeView 系统状态修复 (审计 A1)**: HomeView 状态卡改显示 `useIntel().events` (v2 事件数) — 原显示 `items` (v1 文章级), 但 v2 默认流程只写 events store, items 恒空 → 系统状态永远 0. HomeView.test.ts: mock 改 events + 新增 case (3 事件 → 显示 3, 无"今日尚未抓取"); BriefView.vue 传 `:low-priority-threshold="config.importanceThreshold"` 给 EventList/IntelList (A2 装配). | 审计发现: v2 事件流上线后 HomeView "Today's Pick" 卡数字永远 0 (显示错对象) | vitest 877 passed + typecheck + lint 全绿 | 否 (L1 内部展示对象替换 + L2 prop 透传) |
+| 2026-08-01 | DeepSeek V4 Flash | **v1.1.18 AboutView 文案过期修正 (审计 B1) + ConfigForm 删默认模型 (审计 A3)**: 1) AboutView: "双 LLM 供应商" 节改写 (火山方舟 Agent Plan 主力 v2 全切 glm-5.2 + Minimax 仅 fallback, 旧文案"Minimax 主力 6 亿 token"已过期), "双路径数据采集" 节改写 (v2 五源 + 服务端预抓取), "日限 10 条" → "每天 1 轮预抓取"; 2) ConfigForm: 删"默认模型"select + modelOptions (A3, 死配置), note 加"生产由服务端预抓取兜底". | 审计发现 AboutView 文案与 v2 实现 (Ark 全切) 严重不符, 误导用户; A3 用户拍板移除模型选择 | vitest 877 passed + typecheck + lint 全绿 | 否 (L1 静态文案 + L2 删表单字段, 路由/接口不变) |
 
 ## 7. 待办
 
@@ -253,7 +258,7 @@ L2 模块内扩展, 不破 L3 接口 (不需走 §10.11), handoff §6 留痕。
 - [ ] v2: ConfigForm 加"导入/导出配置 JSON"按钮
 - [ ] v2: ConfigForm 加"重置默认"按钮
 - [ ] v2: Settings 调试 details 加 URL 自动展开 (`?debug=*` 时自动 open)
-- [ ] v2: 圣经 K.4 推迟项 /radar /opportunity (M3 加 IntelItem.decision 字段后启动, 走 §10.11 提案)
+- [ ] v2: 圣经 K.4 推迟项 /radar /opportunity (**2026-08-01 前置已达成**: IntelItem.decision + Event 决策卡字段已实现, proposal `2026-08-01-decision-card.md` accepted; 启动走 §10.11 提案)
 - [ ] v2: 圣经 K.4 推迟项 /timeline (M4 加 event_id 字段, 跨期追踪)
 - [ ] v2: 圣经 K.4 推迟项 /research (WeeklyInsight 单条详情)
 

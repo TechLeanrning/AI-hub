@@ -3,10 +3,10 @@ module: M3
 name: Parser (分类 + 评分 + 摘要)
 status: done
 completed_at: 2026-07-06
-version: 1.0.0
-ai_modified_count: 2
-last_ai_modified_at: 2026-07-06
-last_modified_by: Claude Opus 4.8
+version: 1.1.0
+ai_modified_count: 4
+last_ai_modified_at: 2026-08-01
+last_modified_by: DeepSeek V4 Flash
 ---
 
 # 模块交接: M3-parser (LLM 解析层: 分类 + 评分 + 摘要)
@@ -155,6 +155,7 @@ export async function summarize(
 | 2026-07-06 | Claude Opus 4.8 | 初版完成 | M3 启动 | 3 套单测 (~20 case) + lint + typecheck | 否 (新建) |
 | 2026-07-06 | Claude Opus 4.8 | M1d 内部 `const SUMMARY_PROMPT` / `const SCORE_PROMPT` 加 `export` 关键字 (各 1 字修改) | 方案 A re-export 占位前置 | M1d 22 case + M3 3 套测试全过 | 否 (内部清理, 扩展私有 → 公开) |
 | 2026-07-06 | Claude Opus 4.8 | 修测试断言错: `parser-classify.test.ts` 第 1 版断言 `call.traceId === undefined`, 但 M3 `classify` 在 `opts.traceId` 缺失时**自己 `newTraceId()` 兜底**后透传给 M1d, 实际行为是 string 不是 undefined。改为断言 `typeof call.traceId === 'string'` + regex 匹配 `^tr-\d+-[a-z0-9]+$`。**未改 M3 实施代码** (M3 行为正确, 测试断言写错)。 | 用户跑 vitest 报 1 失败: "AssertionError: expected 'tr-1783326396652-j8lvng' to be undefined" | 22/22 全过 | 否 (测试修) |
+| 2026-08-01 | DeepSeek V4 Flash | **v1.1.15 决策卡 (event-ranker, proposal 2026-08-01-decision-card.md accepted)**: 1) EVENT_RANK_PROMPT 加 impact_level (1-5) / action_items (3-5 条具体行动, 禁空话, 至少 1 条今天/本周可做) / risks (1-3 条) 输出 + 规则 (可选字段无法判断时省略); 2) EventRankResult 接口加 3 个 `unknown` 字段 (运行时校验, 不信任 LLM 类型); 3) 新增 4 个 sanitize helper: `sanitizeImpactLevel` (1-5 数字, 小数取整) / `sanitizeStringArray` (过滤非字符串空串, 空结果 undefined) / `sanitizeRecommendation` / `sanitizeTimeframe` (枚举校验, 原代码无运行时校验顺手补); 4) rankEvents 组装: recommendation/timeframe 校验兜底 (非法 → wait_for_more_info/watch), impact_level/action_items/risks 有值才写 Event (optional); 5) LLM 整体失败兜底不变 (中性字段 + 无决策字段). 新建 event-ranker.test.ts (12 case: happy path 透传 + 缺失兜底 + 非法丢弃 + 整体失败 + topN + sanitize helpers + score 公式回归). handoff frontmatter v1.0.0 → v1.1.0 (本次补记 07-21 v2 事件层改动, event-ranker 原无独立 handoff), §6 加本行 | 用户 2026-08-01 拍板 P0-2 决策卡闭环: 事件显示 "立即行动" 徽章但无具体行动建议, 圣经 §E.5 金标准第 1 条 "看完知道下一步做什么" 不达标. 走 §10.11 L3, proposal `2026-08-01-decision-card.md` accepted (用户拍板 3 项: v1+v2 都做 / optional 字段 / 加 impact_level) | 待用户跑 vitest (event-ranker 12 case) + typecheck + lint + dev 端到端 | 否 (L3 optional 字段扩展: Event 类型 +3 optional 字段, 旧数据无字段兼容; sanitize helper 为新增 export, 不破坏既有接口) |
 
 ## 7. 待办
 

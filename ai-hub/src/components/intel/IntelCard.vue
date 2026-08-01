@@ -12,9 +12,11 @@ export interface IntelCardProps {
   item: IntelItem
   expanded?: boolean
   showActions?: boolean
+  /** v1.1.14: true → 顶部灰色"低优先级"徽章 + 卡片透明度 75% (Today's Pick score < 6 降级显示) */
+  lowPriority?: boolean
 }
 
-const props = withDefaults(defineProps<IntelCardProps>(), { expanded: false, showActions: false })
+const props = withDefaults(defineProps<IntelCardProps>(), { expanded: false, showActions: false, lowPriority: false })
 
 const emit = defineEmits<{
   (e: 'open-detail', id: string): void
@@ -54,9 +56,17 @@ function formatRelative(iso: string): string {
 <template>
   <article
     class="intel-card cursor-pointer rounded-lg border border-gray-200 bg-white p-4 transition hover:border-blue-300 hover:shadow-md dark:border-gray-700 dark:bg-gray-800"
+    :class="{ 'opacity-75': props.lowPriority }"
     data-test="intel-card"
     @click="emit('open-detail', item.id)"
   >
+    <div
+      v-if="props.lowPriority"
+      class="mb-2 rounded bg-gray-200 px-2 py-1 text-xs text-gray-700 dark:bg-gray-700 dark:text-gray-300"
+      data-test="low-priority"
+    >
+      低优先级 · 今日最高分 {{ displayScore.toFixed(1) }}
+    </div>
     <header class="mb-2 flex items-center gap-2">
       <CategoryBadge
         :category="item.category"

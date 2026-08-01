@@ -8,7 +8,7 @@
 //   - v2 EventList 接线测试后续单独加 (Phase 4 不扩, 保 v1 覆盖率)
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { mount, flushPromises } from '@vue/test-utils'
 import { ref } from 'vue'
 import { setActivePinia, createPinia } from 'pinia'
 import type { IntelItem } from '@/types/intel'
@@ -17,13 +17,16 @@ const mocks = vi.hoisted(() => ({
   items: null as unknown,
   events: null as unknown,
   loading: null as unknown,
+  lastFetchAt: null as unknown,
   queueStats: null as unknown,
   fetch: vi.fn(),
   loadFromStorage: vi.fn(),
   loadEventsFromStorage: vi.fn(),
   overrideScore: vi.fn(),
   filterByCategory: vi.fn(),
-  classifyPending: vi.fn()
+  classifyPending: vi.fn(),
+  // v1.1.17: prefetch mock
+  fetchPrefetchEvents: vi.fn()
 }))
 
 vi.mock('@/composables/useIntel', () => ({
@@ -31,6 +34,7 @@ vi.mock('@/composables/useIntel', () => ({
     items: mocks.items,
     events: mocks.events,
     loading: mocks.loading,
+    lastFetchAt: mocks.lastFetchAt,
     queueStats: mocks.queueStats,
     fetch: mocks.fetch,
     loadFromStorage: mocks.loadFromStorage,
@@ -51,15 +55,23 @@ vi.mock('vue-router', async () => {
   }
 })
 
+// v1.1.17: mock prefetch (默认 missing 降级, 不干扰既有 stale 逻辑)
+vi.mock('@/lib/prefetch', () => ({
+  fetchPrefetchEvents: (...args: unknown[]) => mocks.fetchPrefetchEvents(...args)
+}))
+
 mocks.items = ref<IntelItem[]>([])
 mocks.events = ref<IntelItem[]>([])
 mocks.loading = ref(false)
+// v1.1.16: lastFetchAt 新鲜值 (现在) — 默认不触发 stale 自动抓取, 保持既有测试语义
+mocks.lastFetchAt = ref<string | null>(new Date().toISOString())
 mocks.queueStats = ref({ pending: 0, processing: 0, done: 0, failed: 0, total: 0 })
 
 import BriefView from '@/views/BriefView.vue'
 
 const itemsRef = () => mocks.items as { value: IntelItem[] }
 const loadingRef = () => mocks.loading as { value: boolean }
+const lastFetchAtRef = () => mocks.lastFetchAt as { value: string | null }
 const queueStatsRef = () => mocks.queueStats as { value: { pending: number; processing: number; done: number; failed: number; total: number } }
 
 // v2: 保存原始 URL, beforeEach 设 ?legacy=classify 强制走 v1 IntelList 路径
@@ -68,9 +80,12 @@ const originalHref = typeof window !== 'undefined' ? window.location.href : ''
 describe('M7 BriefView', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
+    localStorage.clear() // v1.1.16: config.store 默认 daily, 清残留
     itemsRef().value = []
     loadingRef().value = false
+    lastFetchAtRef().value = new Date().toISOString() // 新鲜 → 不 stale
     queueStatsRef().value = { pending: 0, processing: 0, done: 0, failed: 0, total: 0 }
+    mocks.fetchPrefetchEvents.mockResolvedValue({ merged: false, reason: 'missing', eventCount: 0 })
     mocks.fetch.mockReset()
     mocks.loadFromStorage.mockReset()
     mocks.loadEventsFromStorage.mockReset()
@@ -137,5 +152,46 @@ describe('M7 BriefView', () => {
     const intelList = inner.findComponent({ name: 'IntelList' })
     await intelList.vm.$emit('item-click', 'i-1')
     expect(pushSpy).toHaveBeenCalledWith('/insight/i-1')
+  })
+
+  describe('v1.1.16 stale 自动抓取', () => {
+    it('lastFetchAt 为空 (从未抓过) → mount 后自动 fetch', async () => {
+      lastFetchAtRef().value = null
+      const w = mount(BriefView)
+      await flushPromises()
+      expect(mocks.fetch).toHaveBeenCalledOnce()
+      void w
+    })
+
+    it('lastFetchAt 新鲜 (现在) → 不自动 fetch', async () => {
+      mount(BriefView)
+      await flushPromises()
+      expect(mocks.fetch).not.toHaveBeenCalled()
+    })
+
+    it('lastFetchAt 过期 (2 天前, 默认 daily=24h) → 自动 fetch', async () => {
+      const twoDaysAgo = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString()
+      lastFetchAtRef().value = twoDaysAgo
+      mount(BriefView)
+      await flushPromises()
+      expect(mocks.fetch).toHaveBeenCalledOnce()
+    })
+  })
+
+  describe('v1.1.17 服务端预抓取', () => {
+    it('prefetch 新鲜 (merged=true) → 跳过 stale 自动抓取 (省 LLM 配额)', async () => {
+      lastFetchAtRef().value = null // 本来会 stale
+      mocks.fetchPrefetchEvents.mockResolvedValue({ merged: true, reason: 'fresh', eventCount: 5 })
+      mount(BriefView)
+      await flushPromises()
+      expect(mocks.fetch).not.toHaveBeenCalled()
+    })
+
+    it('prefetch 降级 (missing) → 走原 stale 逻辑 (lastFetchAt 空 → 自动抓)', async () => {
+      lastFetchAtRef().value = null
+      mount(BriefView)
+      await flushPromises()
+      expect(mocks.fetch).toHaveBeenCalledOnce()
+    })
   })
 })

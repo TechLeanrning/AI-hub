@@ -118,7 +118,8 @@ async function batchedLLMCall<T, R>(items: T[], fn: (item: T) => Promise<R>, opt
 // === 内部: prompt 模板 + LLM 输出 schema ===
 
 export const SUMMARY_PROMPT = '你是 AI 情报分类助手。对每条输入返回 JSON: { category: "L0"|"L1"|"L2"|"L3"|"L4", summary: "≤80字中文摘要" }。只返回 JSON, 不要 markdown。'
-export const SCORE_PROMPT = '你是 AI 情报评分助手。对已分类的输入返回 JSON: { impact_area: ["model"|"tool"|"cost"|"ecosystem"][], time_sensitivity: "short"|"medium"|"long", score: 0-10, why_it_matters: "≤100字" }。只返回 JSON。'
+// v1.1.15: SCORE_PROMPT 加 decision 决策卡字段 (圣经 §E.2, optional — 无法判断时省略整个 decision)
+export const SCORE_PROMPT = '你是 AI 情报评分助手。对已分类的输入返回 JSON: { impact_area: ["model"|"tool"|"cost"|"ecosystem"][], time_sensitivity: "short"|"medium"|"long", score: 0-10, why_it_matters: "≤100字", decision: { recommendation: "act_now|monitor|ignore|wait_for_more_info", impact_level: 1-5, action_items: ["3-5 条具体可执行行动, 禁止"保持关注"空话, 至少 1 条今天/本周可做"], risks: ["1-3 条主要风险"], timeframe: "today|this_week|this_month|this_quarter|watch" } }。decision 是可选字段, 无法判断时省略。只返回 JSON。'
 // v1.1.1 改: 加联网搜索结果参考段 (Prompt 1 段)
 //   searchContext 为空时模型自动忽略该段, 不阻塞
 // v1.1.1 加: 强化长度约束 (历史: 输出常 < 800 字; glm-5.2 不强约束字数, 必须显式 prompt)
@@ -170,6 +171,48 @@ interface ScoreResult {
   time_sensitivity: IntelItem['time_sensitivity']
   score: number
   why_it_matters: string
+  // v1.1.15: decision 决策卡 (optional, LLM 可省略)
+  decision?: IntelItem['decision']
+}
+
+// v1.1.15: decision 字段校验 (圣经 §E.2, 非法值丢弃整个 decision)
+const VALID_RECOMMENDATIONS = ['act_now', 'monitor', 'ignore', 'wait_for_more_info'] as const
+const VALID_TIMEFRAMES = ['today', 'this_week', 'this_month', 'this_quarter', 'watch'] as const
+
+/** impact_level 1-5 整数 (非法值 undefined) */
+function sanitizeImpactLevel(v: unknown): 1 | 2 | 3 | 4 | 5 | undefined {
+  if (typeof v !== 'number' || !Number.isFinite(v)) return undefined
+  const n = Math.round(v)
+  return n >= 1 && n <= 5 ? (n as 1 | 2 | 3 | 4 | 5) : undefined
+}
+
+/** 字符串数组 (过滤非字符串, trim 空格, 空结果 undefined) */
+function sanitizeStringArray(v: unknown): string[] | undefined {
+  if (!Array.isArray(v)) return undefined
+  const cleaned = v
+    .filter((x): x is string => typeof x === 'string')
+    .map((x) => x.trim())
+    .filter((x) => x.length > 0)
+  return cleaned.length > 0 ? cleaned : undefined
+}
+
+function sanitizeDecision(raw: unknown): IntelItem['decision'] | undefined {
+  if (!raw || typeof raw !== 'object') return undefined
+  const d = raw as Record<string, unknown>
+  const recommendation = d.recommendation
+  const timeframe = d.timeframe
+  if (typeof recommendation !== 'string' || !VALID_RECOMMENDATIONS.includes(recommendation as never)) return undefined
+  if (typeof timeframe !== 'string' || !VALID_TIMEFRAMES.includes(timeframe as never)) return undefined
+  const impactLevel = sanitizeImpactLevel(d.impact_level)
+  const actionItems = sanitizeStringArray(d.action_items)
+  if (impactLevel === undefined || actionItems === undefined) return undefined
+  return {
+    recommendation: recommendation as 'act_now' | 'monitor' | 'ignore' | 'wait_for_more_info',
+    impact_level: impactLevel,
+    action_items: actionItems,
+    risks: sanitizeStringArray(d.risks) ?? [],
+    timeframe: timeframe as 'today' | 'this_week' | 'this_month' | 'this_quarter' | 'watch'
+  }
 }
 
 const makeRawItem = (s: string, source: RawItem['source'] = 'hn'): RawItem => ({
@@ -215,12 +258,16 @@ export async function classifyIntel(req: ClassifyRequest): Promise<ClassifyResul
       const s = summaries[i]!
       const sc = scored[i]!
       if (!s.summary || sc.impact_area.length === 0) { failed.push(raw); return }
-      intelItems.push({
+      const item: IntelItem = {
         ...raw, id: `intel-${now}-${i}`,
         category: s.category, summary: s.summary, why_it_matters: sc.why_it_matters,
         impact_area: sc.impact_area, time_sensitivity: sc.time_sensitivity, score: sc.score,
         fetched_at: now, ai_processed_at: now
-      })
+      }
+      // v1.1.15: decision 决策卡 (optional, 校验通过才写; 非法/缺失 → 无字段)
+      const decision = sanitizeDecision(sc.decision)
+      if (decision) item.decision = decision
+      intelItems.push(item)
     })
 
     const stats = { total: req.items.length, classified: intelItems.length, failed: failed.length }

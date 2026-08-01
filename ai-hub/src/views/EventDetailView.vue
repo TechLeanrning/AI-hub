@@ -23,6 +23,7 @@ import { createLogger } from '@/lib/debug-logger'
 import type { Event } from '@/types/event'
 import CategoryBadge from '@/components/intel/CategoryBadge.vue'
 import ScoreIndicator from '@/components/intel/ScoreIndicator.vue'
+import DecisionCard from '@/components/common/DecisionCard.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -33,27 +34,7 @@ const event = ref<Event | null>(null)
 const loading = ref(true)
 const notFound = ref(false)
 
-// recommendation 颜色映射 (与 EventCard 一致)
-const RECOMMENDATION_META: Record<Event['recommendation'], { label: string; classes: string }> = {
-  act_now: { label: '立即行动', classes: 'bg-red-100 text-red-900 dark:bg-red-900/40 dark:text-red-200' },
-  monitor: { label: '持续关注', classes: 'bg-blue-100 text-blue-900 dark:bg-blue-900/40 dark:text-blue-200' },
-  wait_for_more_info: { label: '待验证', classes: 'bg-orange-100 text-orange-900 dark:bg-orange-900/40 dark:text-orange-200' },
-  ignore: { label: '可忽略', classes: 'bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300' }
-}
-
-const TIMEFRAME_LABEL: Record<Event['timeframe'], string> = {
-  today: '今天',
-  this_week: '本周',
-  this_month: '本月',
-  watch: '长期观察'
-}
-
-const recommendationMeta = computed(() =>
-  event.value ? RECOMMENDATION_META[event.value.recommendation] : null
-)
-const timeframeLabel = computed(() =>
-  event.value ? TIMEFRAME_LABEL[event.value.timeframe] : ''
-)
+// v1.1.18: recommendation/时间窗口 展示已由 DecisionCard 接管 (header 移除, 避免重复)
 
 const impactDims = computed(() => {
   if (!event.value) return []
@@ -153,13 +134,6 @@ function goBack() {
             size="sm"
           />
           <span
-            v-if="recommendationMeta"
-            :class="['rounded px-1.5 py-0.5 text-xs font-medium', recommendationMeta.classes]"
-            data-test="recommendation"
-          >
-            {{ recommendationMeta.label }}
-          </span>
-          <span
             v-if="event.source_count >= 2"
             class="rounded bg-emerald-100 px-1.5 py-0.5 text-xs text-emerald-900 dark:bg-emerald-900/40 dark:text-emerald-200"
             :title="`多源验证 ${event.source_count} 源`"
@@ -171,7 +145,7 @@ function goBack() {
           {{ event.title }}
         </h1>
         <p class="text-xs text-gray-500 dark:text-gray-400">
-          评估于 {{ evaluatedAtLabel }} · 时间窗口: {{ timeframeLabel }}
+          评估于 {{ evaluatedAtLabel }}
         </p>
       </header>
 
@@ -190,6 +164,15 @@ function goBack() {
           {{ event.why_it_matters }}
         </p>
       </div>
+
+      <!-- v1.1.15: 决策卡 (recommendation/impact_level/action_items/risks/timeframe, 无字段自动不渲染) -->
+      <DecisionCard
+        :recommendation="event.recommendation"
+        :impact-level="event.impact_level"
+        :action-items="event.action_items"
+        :risks="event.risks"
+        :timeframe="event.timeframe"
+      />
 
       <div class="my-4">
         <h3 class="mb-2 text-sm font-semibold text-gray-700 dark:text-gray-300">

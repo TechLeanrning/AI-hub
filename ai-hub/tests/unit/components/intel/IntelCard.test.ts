@@ -81,4 +81,31 @@ describe('M5 IntelCard', () => {
     const w = mount(IntelCard, { props: { item: sampleItem } })
     expect(w.find('[data-test="intel-card"]').exists()).toBe(true)
   })
+
+  describe('v1.1.14 lowPriority 徽章', () => {
+    it('lowPriority=true -> 顶部灰色"低优先级 · 今日最高分 X.X"徽章', () => {
+      const low: IntelItem = { ...sampleItem, score: 5.2 }
+      const w = mount(IntelCard, { props: { item: low, lowPriority: true } })
+      const badge = w.find('[data-test="low-priority"]')
+      expect(badge.exists()).toBe(true)
+      expect(badge.text()).toBe('低优先级 · 今日最高分 5.2')
+    })
+
+    it('lowPriority=true -> 卡片透明度 75% (opacity-75)', () => {
+      const w = mount(IntelCard, { props: { item: sampleItem, lowPriority: true } })
+      expect(w.find('[data-test="intel-card"]').classes()).toContain('opacity-75')
+    })
+
+    it('lowPriority=false (默认) -> 无徽章 + 无透明度降级', () => {
+      const w = mount(IntelCard, { props: { item: sampleItem } })
+      expect(w.find('[data-test="low-priority"]').exists()).toBe(false)
+      expect(w.find('[data-test="intel-card"]').classes()).not.toContain('opacity-75')
+    })
+
+    it('徽章显示 user_score_override 分数 (effectiveScore)', () => {
+      const low: IntelItem = { ...sampleItem, score: 5.2, user_score_override: 5.8 }
+      const w = mount(IntelCard, { props: { item: low, lowPriority: true } })
+      expect(w.find('[data-test="low-priority"]').text()).toBe('低优先级 · 今日最高分 5.8')
+    })
+  })
 })

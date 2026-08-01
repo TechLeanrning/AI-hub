@@ -1,8 +1,9 @@
 // tests/unit/lib/scheduler.test.ts
 // M0 (v1.1.2 新增) 每日定时调度器 — 单测 (proposal §2.7: 3 case)
+// v1.1.16: + msUntilNextBoundary / startIntervalScheduler (Daily 自动抓取)
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { startDailyScheduler, msUntilNextHour } from '@/lib/scheduler'
+import { startDailyScheduler, startIntervalScheduler, msUntilNextHour, msUntilNextBoundary } from '@/lib/scheduler'
 
 describe('msUntilNextHour', () => {
   it('now=01:00, target=03:00 → ~2h', () => {
@@ -67,5 +68,55 @@ describe('startDailyScheduler', () => {
     const now = new Date('2026-07-13T01:00:00')
     const msDefault = msUntilNextHour(3, now)
     expect(msDefault).toBe(2 * 60 * 60 * 1000)
+  })
+})
+
+describe('msUntilNextBoundary (v1.1.16)', () => {
+  it('interval=3, now=07:30 → 下一个 3 小时整点 09:00 (~1.5h)', () => {
+    const now = new Date('2026-07-13T07:30:00')
+    expect(msUntilNextBoundary(3, now)).toBe(1.5 * 60 * 60 * 1000)
+  })
+
+  it('interval=3, now=09:00:00 整 → 12:00 (不立即触发)', () => {
+    const now = new Date('2026-07-13T09:00:00')
+    expect(msUntilNextBoundary(3, now)).toBe(3 * 60 * 60 * 1000)
+  })
+
+  it('interval=3, now=23:30 → 24:00 = 明天 0 点 (setHours 进位)', () => {
+    const now = new Date('2026-07-13T23:30:00')
+    const ms = msUntilNextBoundary(3, now)
+    const expected = new Date('2026-07-14T00:00:00').getTime() - now.getTime()
+    expect(ms).toBe(expected)
+  })
+})
+
+describe('startIntervalScheduler (v1.1.16)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('每 3 小时触发一次, 首个 tick 延迟到下一个 3 小时整点', async () => {
+    const cb = vi.fn().mockResolvedValue(undefined)
+    // fake timers 下 Date.now() 从真实时间开始; 用 msUntilNextBoundary 计算精确延迟
+    const initialDelay = msUntilNextBoundary(3)
+    startIntervalScheduler(cb, 3)
+
+    await vi.advanceTimersByTimeAsync(initialDelay)
+    expect(cb).toHaveBeenCalledTimes(1)
+
+    await vi.advanceTimersByTimeAsync(3 * 60 * 60 * 1000)
+    expect(cb).toHaveBeenCalledTimes(2)
+  })
+
+  it('stop() 后不再触发', async () => {
+    const cb = vi.fn().mockResolvedValue(undefined)
+    const stop = startIntervalScheduler(cb, 6)
+    stop()
+
+    await vi.advanceTimersByTimeAsync(48 * 60 * 60 * 1000)
+    expect(cb).not.toHaveBeenCalled()
   })
 })
