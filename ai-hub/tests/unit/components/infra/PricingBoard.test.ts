@@ -30,9 +30,45 @@ describe('M7 PricingBoard (v1.1.3)', () => {
     })
     expect(w.text()).toContain('通义千问') // qwen → vendor label
     expect(w.text()).toContain('qwen-plus')
-    expect(w.text()).toContain('¥0.004/千tokens')  // 输入价
-    expect(w.text()).toContain('¥0.012/千tokens')  // 输出价
-    expect(w.text()).toContain('LLM 抓取')         // 来源 chip (llm-fetched-v1.1.3)
+    // v1.1.20: 单位统一"元/百万" — LLM 抓取 (llm-fetched) 原 /千 × 1000
+    expect(w.text()).toContain('¥4/百万')    // 输入价 0.004/千 → 4/百万
+    expect(w.text()).toContain('¥12/百万')   // 输出价 0.012/千 → 12/百万
+    expect(w.text()).toContain('LLM 抓取')   // 来源 chip (llm-fetched-v1.1.3)
+  })
+
+  it('v1.1.20: 官方定价 (official-*) 原生 /百万 不换算', () => {
+    const w = mount(PricingBoard, {
+      props: {
+        llmPricing: [
+          makeLlmRecord({
+            vendor: 'deepseek', model: 'deepseek-v4-flash',
+            inputPrice: 1, outputPrice: 2,
+            meta: { source: 'official-deepseek' }
+          })
+        ]
+      }
+    })
+    expect(w.text()).toContain('¥1/百万')
+    expect(w.text()).toContain('¥2/百万')
+  })
+
+  it('v1.1.20: OpenRouter (USD) → 显示 $X/百万 + tooltip 换算 ≈¥', () => {
+    const w = mount(PricingBoard, {
+      props: {
+        llmPricing: [
+          makeLlmRecord({
+            vendor: 'openai', model: 'gpt-5.6',
+            inputPrice: 1.11, outputPrice: 3.33, currency: 'USD',
+            meta: { source: 'openrouter' }
+          })
+        ]
+      }
+    })
+    expect(w.text()).toContain('$1.11/百万')
+    expect(w.text()).toContain('$3.33/百万')
+    // tooltip 换算 (7.2 汇率)
+    const inputCell = w.findAll('td')[2]!
+    expect(inputCell.find('span').attributes('title')).toContain('≈¥7.99/百万')
   })
 
   it('未知 vendor → 显示原字符串 (UNKNOWN_COLOR fallback)', () => {

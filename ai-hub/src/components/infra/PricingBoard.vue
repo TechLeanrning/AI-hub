@@ -25,12 +25,28 @@ const props = withDefaults(defineProps<PricingBoardProps>(), { loading: false })
 // v1.1.5: refresh emit — 父组件绑 refreshLlmPricing
 const emit = defineEmits<{ (e: 'refresh'): void }>()
 
-function formatPrice(value: number | undefined, currency: 'CNY' | 'USD' | undefined): string {
-  if (value === undefined || value === 0) return '-'
-  // v1.1.8: 双货币 - CNY 用 ¥, USD 用 $ (OpenRouter 直连返 USD, LLM 搜国产返 CNY)
-  // 格式保持 v1.1.5 旧版 "¥X/千tokens" 兼容, 只改 symbol
-  const symbol = currency === 'USD' ? '$' : '¥'
-  return `${symbol}${value}/千tokens`
+// v1.1.20: 统一单位"元/百万 tokens" (官方定价页标准)
+// - 来源单位: official/openrouter 原生 /百万; LLM 抓取 (llm-fetched) prompt 要求 /千 → ×1000
+// - USD 行: 显示 $X/百万 + 换算 ≈¥ (固定汇率 7.2, 标注仅供参考)
+const USD_TO_CNY = 7.2
+
+function perMillion(value: number | undefined, currency: 'CNY' | 'USD' | undefined, source: string): number | undefined {
+  if (value === undefined || value === 0) return undefined
+  const isLLMFetched = (source ?? '').startsWith('llm-fetched')
+  return isLLMFetched ? value * 1000 : value
+}
+
+function formatPrice(value: number | undefined, currency: 'CNY' | 'USD' | undefined, source: string): { text: string; title: string } {
+  const perM = perMillion(value, currency, source)
+  if (perM === undefined) return { text: '-', title: '' }
+  if (currency === 'USD') {
+    const cny = perM * USD_TO_CNY
+    return {
+      text: `$${perM}/百万`,
+      title: `≈¥${cny.toFixed(2)}/百万 (汇率 ${USD_TO_CNY}, 仅供参考)`
+    }
+  }
+  return { text: `¥${perM}/百万`, title: '' }
 }
 
 function formatContext(ctx?: number): string {
@@ -94,10 +110,10 @@ function sourceLabel(record: PricingRecord): { text: string; cls: string } {
               模型
             </th>
             <th class="px-2 py-2 text-right text-xs font-semibold text-gray-700 dark:text-gray-300">
-              输入
+              输入 (元/百万)
             </th>
             <th class="px-2 py-2 text-right text-xs font-semibold text-gray-700 dark:text-gray-300">
-              输出
+              输出 (元/百万)
             </th>
             <th class="px-2 py-2 text-right text-xs font-semibold text-gray-700 dark:text-gray-300">
               上下文
@@ -125,10 +141,14 @@ function sourceLabel(record: PricingRecord): { text: string; cls: string } {
               {{ row.model }}
             </td>
             <td class="px-2 py-2 text-right font-mono text-gray-900 dark:text-gray-100">
-              {{ formatPrice(row.inputPrice, row.currency) }}
+              <span
+                :title="formatPrice(row.inputPrice, row.currency, String(row.meta?.source ?? '')).title"
+              >{{ formatPrice(row.inputPrice, row.currency, String(row.meta?.source ?? '')).text }}</span>
             </td>
             <td class="px-2 py-2 text-right font-mono text-gray-900 dark:text-gray-100">
-              {{ formatPrice(row.outputPrice, row.currency) }}
+              <span
+                :title="formatPrice(row.outputPrice, row.currency, String(row.meta?.source ?? '')).title"
+              >{{ formatPrice(row.outputPrice, row.currency, String(row.meta?.source ?? '')).text }}</span>
             </td>
             <td class="px-2 py-2 text-right text-gray-700 dark:text-gray-300">
               {{ formatContext(row.contextWindow) }}

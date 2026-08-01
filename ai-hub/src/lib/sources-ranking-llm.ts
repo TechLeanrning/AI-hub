@@ -59,6 +59,8 @@ import { fetchOpenRouterPricing } from './sources-pricing-openrouter'
 // v1.1.19: 博查 Bocha + Tavily (国内 AI 搜索, Infra 三源融合)
 import { searchBocha } from './sources-bocha'
 import { fetchTavily } from './sources-tavily'
+// v1.1.20: 官方定价页直连 (L1 可信: 真实旗舰 + 真实价格 + 元/百万)
+import { fetchOfficialPricingDeepseek } from './sources-pricing-official'
 
 // === v1.1.19: 三源搜索融合 (豆包 + 博查 + Tavily) ===
 // 背景 (用户 2026-08-01 反馈 Infra 准确度): 原只走豆包单一搜索源, 证据不足
@@ -1027,10 +1029,14 @@ const CAMPAIGNS_SYSTEM = `你是一名 AI 行业活动情报分析师。
 
 // v1.1.8: user 模板 - JSON schema (替代 markdown 表格), 真实性优先
 // 不再强制 "必须 ≥N 行" (LLM 找不到就少输出, 真实性 > 数量)
-const CAMPAIGNS_USER_TEMPLATE = (context: string, today: string) => `联网搜索结果:
+// v1.1.20: 加 allowedUrls 参数 — link 必须从搜索结果真实 URL 中选择 (根治"链接找不到"编造问题)
+const CAMPAIGNS_USER_TEMPLATE = (context: string, today: string, allowedUrls: string[]) => `联网搜索结果:
 ${context}
 
 今天的日期: ${today}
+
+【真实 URL 列表】 (v1.1.20: link 字段必须从这个列表里选, 严禁编造列表外的链接):
+${allowedUrls.map((u) => `- ${u}`).join('\n') || '(搜索结果为空, 没有可用 URL)'}
 
 请只输出 1 个 JSON 数组, 不要任何其他文字/markdown 包裹:
 
@@ -1108,9 +1114,11 @@ async function fetchCampaignsInternal(traceId: string): Promise<VendorCampaign[]
   const today = new Date().toISOString().slice(0, 10)
   log.info('campaigns: aggregated search results', { fn: 'fetchCampaignsInternal', meta: { queries: queries.length, dedupedCount: top.length } })
 
+  // v1.1.20: 真实 URL 白名单注入 prompt (link 必须从搜索结果里选, 根治编造)
+  const allowedLinks = new Set(top.map((r) => r.url))
   const res = await chatWithRetry('campaigns', {
     system: CAMPAIGNS_SYSTEM,
-    messages: [{ role: 'user', content: CAMPAIGNS_USER_TEMPLATE(context, today) }],
+    messages: [{ role: 'user', content: CAMPAIGNS_USER_TEMPLATE(context, today, [...allowedLinks]) }],
     // v1.1.8: 改回 jsonMode (glm-5.2 jsonMode 稳定)
     jsonMode: true,
     maxTokens: 4000,
@@ -1139,9 +1147,7 @@ async function fetchCampaignsInternal(traceId: string): Promise<VendorCampaign[]
     { vendor: 'glm', title: '智谱 GLM 开放计划', summary: 'GLM-5 注册送 credits', audience: 'developer', type: 'credits', group: 'pricing', link: 'https://glm.cn', source: 'auto', confidence: 0.5, fetched_at: new Date().toISOString() }
   ]
 
-  // v1.1.5: 放宽 link 校验 - 只要是 https URL 就接受, 不再强求 in allowed set
-  // 加在 allowed set 里 -> 标记 high confidence; 不在 -> 标记低 confidence (UI 显示 ⚠️)
-  const allowedLinks = new Set(top.map((r) => r.url))
+  // v1.1.20: allowedLinks 已在 chatWithRetry 前声明 (注入 prompt 白名单)
   const now = new Date().toISOString()
   const todayMs = new Date(today).getTime()
   const filtered = parsed
@@ -1155,17 +1161,12 @@ async function fetchCampaignsInternal(traceId: string): Promise<VendorCampaign[]
       const group = isValidGroup(groupRaw) ? groupRaw : 'other'
       const deadlineRaw = String(r.deadline ?? '').trim()
       const linkRaw = String(r.link ?? '').trim()
-      // v1.1.5: link 放宽 - 只要 https:// 开头就行 (不再硬要求 in allowed set)
-      // - in allowed set -> confidence 0.7
-      // - 不在但 https -> confidence 0.4 (UI 显示 ⚠️)
-      // - 不 https -> 兜底用搜索结果第一条
-      let finalLink = linkRaw
-      let confidence = 0.4
-      if (!linkRaw.startsWith('https://')) {
-        finalLink = top[0]?.url ?? 'https://example.com'
-        confidence = 0.3
-      } else if (allowedLinks.has(linkRaw)) {
-        confidence = 0.7
+      // v1.1.20: 链接白名单硬校验 — link 必须在搜索结果真实 URL 里
+      // - in allowed set -> confidence 0.7 (真实可点)
+      // - 不在白名单 (LLM 编造/猜测) -> 整条丢弃 (根治"链接找不到", 编造链接的活动不可信)
+      if (!allowedLinks.has(linkRaw)) {
+        log.warn('campaigns: drop fabricated link', { fn: 'fetchCampaignsInternal', meta: { vendor, title, link: linkRaw } })
+        return null
       }
       return {
         vendor,
@@ -1173,15 +1174,16 @@ async function fetchCampaignsInternal(traceId: string): Promise<VendorCampaign[]
         summary,
         audience,
         deadline: deadlineRaw || undefined,
-        link: finalLink,
+        link: linkRaw,
         type,
         group,
         source: 'auto' as const,
-        confidence,
+        confidence: 0.7,
         fetched_at: now
       }
     })
-    .filter((c) => {
+    .filter((c): c is VendorCampaign => {
+      if (!c) return false
       if (!c.vendor || !c.title) return false
       // deadline 是过去 -> 丢弃
       if (c.deadline) {
@@ -1443,7 +1445,12 @@ export async function getLlmPricing(): Promise<PricingRecord[]> {
       try {
         // v1.1.8: 并发拉 OpenRouter + LLM 搜 (OpenRouter 免费, 不消耗 LLM 配额)
         // v1.1.12: fetchPricingInternal 返 { records, latestModels } 传搜索信号
-        const [openRouterPricing, llmResult] = await Promise.all([
+        // v1.1.20: 加官方定价页直连 (L1 可信: 真实旗舰 + 真实价格 + 元/百万)
+        const [officialPricing, openRouterPricing, llmResult] = await Promise.all([
+          fetchOfficialPricingDeepseek().catch((err) => {
+            log.warn('official pricing failed, will use OpenRouter/LLM', { fn: 'getLlmPricing', meta: { error: String(err) } })
+            return [] as PricingRecord[]
+          }),
           fetchOpenRouterPricing(traceId).catch((err) => {
             log.warn('OpenRouter pricing failed, will use LLM only', { fn: 'getLlmPricing', meta: { error: String(err) } })
             return [] as PricingRecord[]
@@ -1456,9 +1463,18 @@ export async function getLlmPricing(): Promise<PricingRecord[]> {
         // v1.1.9: OpenRouter 数据也走 OLD_MODEL_PATTERNS 过滤 (避免老模型 gpt-4/claude-3 等)
         const cleanOpenRouter = openRouterPricing.filter((r) => !isOldModel(r.model))
 
-        // merge: OpenRouter 为主, LLM 补缺 (按 vendor+model 去重, OpenRouter 优先)
+        // v1.1.20: merge 优先级官方 → OpenRouter → LLM (可信度降序, 按 vendor+model 去重)
+
+        // merge: 官方 → OpenRouter → LLM (按 vendor+model 去重, 官方优先)
         const seen = new Set<string>()
         const merged: PricingRecord[] = []
+        for (const r of officialPricing) {
+          const key = `${r.vendor}|${r.model}`.toLowerCase()
+          if (!seen.has(key)) {
+            seen.add(key)
+            merged.push(r)
+          }
+        }
         for (const r of cleanOpenRouter) {
           const key = `${r.vendor}|${r.model}`.toLowerCase()
           if (!seen.has(key)) {
@@ -1483,6 +1499,7 @@ export async function getLlmPricing(): Promise<PricingRecord[]> {
         log.info('pricing: merged + filtered', {
           fn: 'getLlmPricing',
           meta: {
+            officialCount: officialPricing.length,
             openRouterCount: openRouterPricing.length,
             cleanOpenRouterCount: cleanOpenRouter.length,
             llmCount: llmPricing.length,
@@ -1512,6 +1529,7 @@ export const llmPricingSource: Source = {
 }
 
 // === 测试 re-export ===
+
 export const __test = {
   readCache, readCacheStale, writeCache, CACHE_TTL_MS, isValidDimension, isValidGroup, VALID_DIMENSIONS, VALID_GROUPS,
   // v1.1.9: 新增过滤函数 + helpers 供测试

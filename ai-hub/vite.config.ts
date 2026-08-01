@@ -69,6 +69,12 @@ export default defineConfig({
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/api\/bocha/, '/v1')
       },
+      // v1.1.20: 官方定价页 (DeepSeek 起) — 无 CORS 头必须 proxy; /api/official/deepseek → api-docs.deepseek.com/zh-cn/quick_start/pricing
+      '/api/official/deepseek': {
+        target: 'https://api-docs.deepseek.com',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/api\/official\/deepseek/, '/zh-cn/quick_start/pricing')
+      },
       '/api/rss/openai': {
         target: 'https://openai.com',
         changeOrigin: true,

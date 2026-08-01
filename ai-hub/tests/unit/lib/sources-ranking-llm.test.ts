@@ -65,6 +65,11 @@ vi.mock('@/lib/sources-tavily', () => ({
   fetchTavily: () => Promise.resolve([])
 }))
 
+// v1.1.20: mock 官方定价页 (默认返 [], 不干扰既有断言)
+vi.mock('@/lib/sources-pricing-official', () => ({
+  fetchOfficialPricingDeepseek: () => Promise.resolve([])
+}))
+
 import { getLlmRanking, getLlmCampaigns, getLlmPricing, llmRankingSource, llmCampaignsSource, llmPricingSource, EXPECTED_RANKING_COUNT, DOMESTIC_RATIO, OVERSEAS_RATIO, PRICING_DOMESTIC_TOP, PRICING_OVERSEAS_TOP, DAILY_LLM_CALL_LIMIT, __test } from '@/lib/sources-ranking-llm'
 
 describe('M2c-llm-ranking constants (v1.1.5)', () => {
@@ -205,9 +210,11 @@ describe('getLlmCampaigns', () => {
   })
 
   it('happy path: 5 个宽 query ark.search + chat JSON 数组 -> VendorCampaign[] (v1.1.5: 5 query 提升覆盖率)', async () => {
+    // v1.1.20: 链接白名单 — 搜索结果必须包含 LLM 返回的所有 link
     mockArkSearch.mockResolvedValue([
       { title: 'deepseek credits', url: 'https://deepseek.com/promo', snippet: '$100 credits' },
-      { title: 'qwen hackathon', url: 'https://qwen.com/hack', snippet: '在线 hackathon' }
+      { title: 'qwen hackathon', url: 'https://qwen.com/hack', snippet: '在线 hackathon' },
+      { title: 'claude pro', url: 'https://anthropic.com/pro', snippet: '订阅 plan' }
     ])
     mockChat.mockResolvedValueOnce({
       content: JSON.stringify([
@@ -228,8 +235,28 @@ describe('getLlmCampaigns', () => {
     expect(mockArkSearch).toHaveBeenCalledTimes(5)
   })
 
+  it('v1.1.20: link 不在白名单 (LLM 编造) -> 整条丢弃', async () => {
+    mockArkSearch.mockResolvedValue([
+      { title: 'real result', url: 'https://real.com/page', snippet: '...' }
+    ])
+    mockChat.mockResolvedValueOnce({
+      content: JSON.stringify([
+        { vendor: 'deepseek', title: 'A', summary: '', audience: 'developer', type: 'credits', group: 'pricing', deadline: '2026-08-31', link: 'https://real.com/page', reason: '白名单内 -> 保留' },
+        { vendor: 'qwen', title: 'B', summary: '', audience: 'developer', type: 'plan', group: 'plan', link: 'https://fabricated.com/xxx', reason: '编造链接 -> 丢弃' }
+      ])
+    })
+    const result = await getLlmCampaigns()
+    expect(result).toHaveLength(1)
+    expect(result[0]!.link).toBe('https://real.com/page')
+    expect(result[0]!.confidence).toBe(0.7)
+  })
+
   it('group 非法 -> 过滤掉 (降级到 other); chat 返空数组 -> 返 []', async () => {
-    mockArkSearch.mockResolvedValue([])
+    // v1.1.20: 白名单需含链接
+    mockArkSearch.mockResolvedValue([
+      { title: 'a', url: 'https://x.com/a', snippet: '...' },
+      { title: 'b', url: 'https://x.com/b', snippet: '...' }
+    ])
     mockChat.mockResolvedValueOnce({
       content: JSON.stringify([
         { vendor: 'deepseek', title: 'A', summary: '', audience: 'developer', type: 'credits', group: 'invalid_group', link: 'https://x.com/a', reason: '非法 group -> 降级' },
@@ -250,7 +277,12 @@ describe('getLlmCampaigns', () => {
     const today = new Date().toISOString().slice(0, 10)
     const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
     const future = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
-    mockArkSearch.mockResolvedValue([])
+    // v1.1.20: 白名单需含链接
+    mockArkSearch.mockResolvedValue([
+      { title: 'expired', url: 'https://x.com/expired', snippet: '...' },
+      { title: 'now', url: 'https://x.com/now', snippet: '...' },
+      { title: 'noend', url: 'https://x.com/noend', snippet: '...' }
+    ])
     mockChat.mockResolvedValueOnce({
       content: JSON.stringify([
         { vendor: 'deepseek', title: '过期活动', summary: '', audience: 'developer', type: 'credits', group: 'pricing', deadline: yesterday, link: 'https://x.com/expired', reason: '已过期 -> 丢' },
@@ -267,24 +299,22 @@ describe('getLlmCampaigns', () => {
     expect(today).toBeDefined()
   })
 
-  // v1.1.5: link 校验放宽 - 不再强求 in allowed set, 只要 https 就接受 (https 之外才 fallback)
-  it('v1.1.5: link 不是 https:// -> fallback 到第一条搜索结果 URL', async () => {
+  // v1.1.20: 链接白名单硬校验 (替代 v1.1.5 放宽) — http/编造链接丢弃, 白名单内保留 confidence 0.7
+  it('v1.1.20: link 不在白名单 (http/编造) -> 丢弃; 白名单内 -> 保留 confidence 0.7', async () => {
     mockArkSearch.mockResolvedValue([
       { title: 'real result', url: 'https://real.com/page', snippet: '...' }
     ])
     mockChat.mockResolvedValueOnce({
       content: JSON.stringify([
-        { vendor: 'deepseek', title: 'A', summary: '', audience: 'developer', type: 'credits', group: 'pricing', deadline: '2026-08-31', link: 'http://insecure.com/xxx', reason: 'http (不是 https) -> 替换' },
-        { vendor: 'qwen', title: 'B', summary: '', audience: 'developer', type: 'plan', group: 'plan', link: 'https://real.com/page', reason: 'https -> 保留' }
+        { vendor: 'deepseek', title: 'A', summary: '', audience: 'developer', type: 'credits', group: 'pricing', deadline: '2026-08-31', link: 'http://insecure.com/xxx', reason: 'http 不在白名单 -> 丢弃' },
+        { vendor: 'qwen', title: 'B', summary: '', audience: 'developer', type: 'plan', group: 'plan', link: 'https://real.com/page', reason: '白名单内 -> 保留' }
       ])
     })
     const result = await getLlmCampaigns()
-    expect(result).toHaveLength(2)
-    expect(result[0]!.link).toBe('https://real.com/page')  // http 被替换为搜索结果第一条
-    expect(result[1]!.link).toBe('https://real.com/page')  // https 保留
-    // v1.1.5: in allowed set -> confidence 0.7, 不在但 https -> confidence 0.4
-    expect(result[0]!.confidence).toBeLessThan(0.7)
-    expect(result[1]!.confidence).toBeGreaterThanOrEqual(0.4)
+    expect(result).toHaveLength(1)
+    expect(result[0]!.vendor).toBe('qwen')
+    expect(result[0]!.link).toBe('https://real.com/page')
+    expect(result[0]!.confidence).toBe(0.7)
   })
 
   // v1.1.5: LLM 完全没返 -> fallback 默认活动 (保证页面不空白)
