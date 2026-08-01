@@ -20,14 +20,16 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type { PricingRecord } from '@/types/source'
 
 // === 必须 hoisted: vi.mock 工厂被 hoist 到 import 之前, 此时下面 const 还没初始化 ===
-const { mockArkSearch, mockChat, mockGetMeta, mockSetMeta, mockOpenRouter, mockOfficialFetch } = vi.hoisted(() => ({
+const { mockArkSearch, mockChat, mockGetMeta, mockSetMeta, mockOpenRouter, mockOfficialFetch, mockDsWebSearch } = vi.hoisted(() => ({
   mockArkSearch: vi.fn(),
   mockChat: vi.fn(),
   mockGetMeta: vi.fn(),
   mockSetMeta: vi.fn(),
   mockOpenRouter: vi.fn(),
   // v1.1.35: 官方直连 mock fn (默认返 [], 静默失败路径; 用例可注入)
-  mockOfficialFetch: vi.fn(() => Promise.resolve([]))
+  mockOfficialFetch: vi.fn(() => Promise.resolve([])),
+  // v1.1.38: DeepSeek flash 联网搜索 (默认 reject → 降级现有链路, 不干扰既有断言)
+  mockDsWebSearch: vi.fn<(instructions: string, userContent: string, traceId: string, opts: unknown) => Promise<string>>(() => Promise.reject(new Error('ds web_search not mocked')))
 }))
 
 // v1.1.25: searchAll 走 llm.search (路由) → deepseekProvider.search (Responses web_search)
@@ -64,6 +66,12 @@ vi.mock('@/lib/sources-bocha', () => ({
 // v1.1.19: mock Tavily (默认返 [], 同上)
 vi.mock('@/lib/sources-tavily', () => ({
   fetchTavily: () => Promise.resolve([])
+}))
+
+// v1.1.38: DeepSeek flash 联网搜索 mock (默认 reject → fetchPricingInternal 降级现有链路)
+vi.mock('@/lib/llm-deepseek', () => ({
+  deepseekWebSearch: (instructions: string, userContent: string, traceId: string, opts: unknown) =>
+    mockDsWebSearch(instructions, userContent, traceId, opts)
 }))
 
 // v1.1.20: mock 官方定价页 (默认返 [], 不干扰既有断言)
@@ -566,6 +574,38 @@ describe('getLlmPricing', () => {
     expect(qwen!.inputPrice).toBe(2.4)
     expect(qwen!.meta?.source).toBe('official-ref')
     expect(qwen!.currency).toBe('CNY')
+  })
+
+  // v1.1.38: DeepSeek flash 联网搜索路径 (tools web_search 一步出 JSON)
+  it('v1.1.38: DS web_search 成功 → ds-search 记录进入结果 (搜索证实旗舰+价格)', async () => {
+    mockArkSearch.mockResolvedValue([])
+    mockChat.mockResolvedValue({ content: JSON.stringify([]) })
+    // DS 搜索返回真实价格 JSON
+    mockDsWebSearch.mockResolvedValue(JSON.stringify([
+      { vendor: '智谱AI', model: 'GLM-5.2', inputPrice: 8, outputPrice: 28, currency: 'CNY', contextWindow: 1000000 },
+      { vendor: '月之暗面', model: 'Kimi K3', inputPrice: 20, outputPrice: 100, currency: 'CNY', contextWindow: 1000000 }
+    ]))
+
+    const result = await getLlmPricing()
+    const glm = result.find((r) => r.vendor === 'glm')
+    expect(glm).toBeDefined()
+    expect(glm!.model.toLowerCase()).toBe('glm-5.2')  // DS 返回大写 GLM-5.2
+    expect(glm!.inputPrice).toBe(8)       // DS 实测价 (非 official-ref 或 LLM)
+    expect(glm!.meta?.source).toBe('ds-search')
+    const kimi = result.find((r) => r.vendor === 'kimi')
+    expect(kimi!.outputPrice).toBe(100)
+    expect(kimi!.meta?.source).toBe('ds-search')
+  })
+
+  it('v1.1.38: DS web_search 失败 → 静默降级现有链路 (不阻塞)', async () => {
+    mockArkSearch.mockResolvedValue([])
+    mockChat.mockResolvedValue({ content: JSON.stringify([]) })
+    mockDsWebSearch.mockRejectedValue(new Error('ds down'))
+
+    const result = await getLlmPricing()
+    // 降级后仍有数据 (官方 embedded + 参考价 + FALLBACK)
+    expect(result.length).toBeGreaterThan(0)
+    expect(mockDsWebSearch).toHaveBeenCalledTimes(1)
   })
 })
 
@@ -1482,6 +1522,18 @@ describe('filterFlagshipPerVendor source 优先级 (v1.1.31)', () => {
     expect(result).toHaveLength(1)
     expect(result[0].model).toBe('glm-5.2')
     expect(result[0].meta?.source).toBe('official-ref')
+  })
+
+  it('v1.1.38: DS 优先级高于 OpenRouter (先 DS 搜索, OR 补充)', () => {
+    // 同 vendor 同模型: ds-search (1) < openrouter (2) → 选 DS
+    const input = [
+      mkPricing('glm', 'glm-5.2', 28, 'ds-search'),
+      mkPricing('glm', 'glm-5.2', 30, 'openrouter')
+    ]
+    const result = __test.filterFlagshipPerVendor(input)
+    expect(result).toHaveLength(1)
+    expect(result[0]!.meta?.source).toBe('ds-search')
+    expect(result[0]!.outputPrice).toBe(28)
   })
 
   it('v1.1.35: LLM vendor 归一化 (zhipu→glm) → 与 official-ref 同 key 不再重复', async () => {

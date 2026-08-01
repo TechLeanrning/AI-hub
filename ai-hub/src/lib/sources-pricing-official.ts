@@ -133,20 +133,16 @@ export const EMBEDDED_DEEPSEEK_PRICING: readonly PricingRecord[] = [
 
 /**
  * v1.1.31: 国产 4 家内置参考价 (智谱/Kimi/火山方舟/阿里百炼)
- * - 背景: 4 家官方定价页均 JS 渲染/登录墙, HTML 直连解析不可行 (2026-08-01 实测:
- *   zhipu/volc 空壳, kimi Mintlify JS, 阿里价格 JS 注入)
+ * - 背景: 4 家官方定价页均 JS 渲染/登录墙, HTML 直连解析不可行 (2026-08-01 实测)
  * - v1.1.32: source 改 'official-ref' (参考值, 非官方实测) — 优先级低于 OpenRouter 网站真实数据
- * - v1.1.36: 价格修正 — 旧值 (glm-5.2 1000/3000, kimi-k3 1000/3000, doubao 800/2000,
- *   qwen 400/1200) 是 FALLBACK 时代按"元/千"语义的估值, ×1000 显示后错 100-1000 倍
- *   (用户反馈 2026-08-01 "一百万 token 怎么这么贵, 是不是单位问题").
- *   修正为 2025 各厂商旗舰公开价参考量级 (元/百万 tokens):
- *   glm 旗舰 ~20/100 (glm-4.5 公开价 20/100), kimi ~4/16 (kimi-k2 公开价 4/16),
- *   doubao ~0.8/2.0 (seed 系列一贯低价), qwen max ~2.4/9.6 (qwen3-max 公开价)
- * - 作用: 仅当 OpenRouter 无该 vendor 模型时兜底, 压掉 LLM 幻觉价
+ * - v1.1.36: 价格修正 — 旧值是 FALLBACK 时代"元/千"语义估值, ×1000 错 100-1000 倍
+ * - v1.1.38: 更新为 DeepSeek flash 联网搜索实测值 (2026-08-01, ds-search 同款数据):
+ *   GLM-5.2 8/28, Kimi K3 20/100, Doubao Seed 2.0 Pro 3.2/16 元/百万
+ * - 作用: 仅当 DeepSeek 搜索 + OpenRouter 都无该 vendor 时兜底 (压 LLM 幻觉)
  */
 export const EMBEDDED_DOMESTIC_PRICING: readonly PricingRecord[] = [
-  { vendor: 'glm', model: 'glm-5.2', inputPrice: 20, outputPrice: 100, currency: 'CNY', contextWindow: 1000000, changedAt: new Date().toISOString(), meta: { source: 'official-ref' } },
-  { vendor: 'kimi', model: 'kimi-k3', inputPrice: 4, outputPrice: 16, currency: 'CNY', contextWindow: 128000, changedAt: new Date().toISOString(), meta: { source: 'official-ref' } },
-  { vendor: 'doubao', model: 'doubao-seed-2-0-pro', inputPrice: 0.8, outputPrice: 2.0, currency: 'CNY', contextWindow: 128000, changedAt: new Date().toISOString(), meta: { source: 'official-ref' } },
+  { vendor: 'glm', model: 'glm-5.2', inputPrice: 8, outputPrice: 28, currency: 'CNY', contextWindow: 1000000, changedAt: new Date().toISOString(), meta: { source: 'official-ref' } },
+  { vendor: 'kimi', model: 'kimi-k3', inputPrice: 20, outputPrice: 100, currency: 'CNY', contextWindow: 128000, changedAt: new Date().toISOString(), meta: { source: 'official-ref' } },
+  { vendor: 'doubao', model: 'doubao-seed-2-0-pro', inputPrice: 3.2, outputPrice: 16, currency: 'CNY', contextWindow: 128000, changedAt: new Date().toISOString(), meta: { source: 'official-ref' } },
   { vendor: 'qwen', model: 'qwen3.8-max-preview', inputPrice: 2.4, outputPrice: 9.6, currency: 'CNY', contextWindow: 128000, changedAt: new Date().toISOString(), meta: { source: 'official-ref' } }
 ]

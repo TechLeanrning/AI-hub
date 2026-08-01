@@ -62,6 +62,8 @@ import { fetchOpenRouterPricing } from './sources-pricing-openrouter'
 // v1.1.29: 搜索统一走 searchWeb (博查+Tavily), 不再直接调 searchBocha/fetchTavily
 // v1.1.20: 官方定价页直连 (L1 可信: 真实旗舰 + 真实价格 + 元/百万)
 import { fetchOfficialPricingDeepseek, EMBEDDED_DEEPSEEK_PRICING, EMBEDDED_DOMESTIC_PRICING } from './sources-pricing-official'
+// v1.1.38: DeepSeek flash 联网搜索 (tools web_search, 非 thinking + json_object)
+import { deepseekWebSearch } from './llm-deepseek'
 
 // === v1.1.19: 三源搜索融合 (豆包 + 博查 + Tavily) ===
 // 背景 (用户 2026-08-01 反馈 Infra 准确度): 原只走豆包单一搜索源, 证据不足
@@ -289,7 +291,23 @@ const LLM_VENDOR_NORMALIZE: Record<string, string> = {
   baidu: 'baidu',
   iflytek: 'iflytek',
   tencent: 'tencent',
-  huawei: 'huawei'
+  huawei: 'huawei',
+  // v1.1.38: 中文名 (DeepSeek web_search 实测输出 "智谱AI"/"月之暗面"/"字节跳动")
+  '智谱ai': 'glm',
+  '智谱': 'glm',
+  '月之暗面': 'kimi',
+  '字节跳动': 'doubao',
+  '豆包': 'doubao',
+  '阿里巴巴': 'qwen',
+  '阿里': 'qwen',
+  '通义千问': 'qwen',
+  '深度求索': 'deepseek',
+  '百度': 'baidu',
+  '讯飞': 'iflytek',
+  '科大讯飞': 'iflytek',
+  '腾讯': 'tencent',
+  '华为': 'huawei',
+  '美团': 'meituan'
 }
 
 // === v1.1.10: 海外 vendor 白名单 (ranking OpenRouter 候选池过滤, 避免 100+ 模型全塞 LLM) ===
@@ -452,19 +470,21 @@ function extractLatestModelsFromSearch(results: SearchResult[], year: string): S
 /** v1.1.31: source 可信度优先级 (数字小 = 优先)
  *  v1.1.32: OpenRouter 网站真实数据 (1) > 内置人工估值 official-ref (2) — 用户拍板"借鉴网站数据优先"
  *  官方实测 (official-deepseek/official-embedded, deepseek 官方页直连) 仍最高 (0)
+ *  v1.1.38: ds-search (DeepSeek 联网搜索实测价) 高于 OpenRouter — 用户拍板 "先 DS 搜索旗舰和价格, OR 补充"
  */
 const SOURCE_PRIORITY: Record<string, number> = {
   'official-deepseek': 0,
   'official-embedded': 0,
   'official': 0,
-  'openrouter': 1,
-  'official-ref': 2,
-  'llm-fetched-v1.1.8': 3,
-  'llm-fetched-v1.1.5': 3,
-  'llm-fetched-v1.1.3': 3,
-  'llm-fetched-v1.1.2': 3,
-  'llm-fetched': 3,
-  'fallback': 4
+  'ds-search': 1,
+  'openrouter': 2,
+  'official-ref': 3,
+  'llm-fetched-v1.1.8': 4,
+  'llm-fetched-v1.1.5': 4,
+  'llm-fetched-v1.1.3': 4,
+  'llm-fetched-v1.1.2': 4,
+  'llm-fetched': 4,
+  'fallback': 5
 }
 
 function sourcePriorityOf(r: PricingRecord): number {
@@ -1409,8 +1429,54 @@ const PRICING_SYSTEM = `你是一名 AI API 价格分析师。
  *  v1.1.5: maxResults 10 -> 15; v1.1.7: 15 -> 20 (扩 vendor 覆盖)
  *  quota cost: 5 search + 1 chat = 6 quota (< DAILY_LLM_CALL_LIMIT=60 ✓)
  *  v1.1.8: 扩海外厂商 (加 Llama/Mistral/Cohere) + 国产补齐 (百川/零一/美团)
+ *  v1.1.38: 新增 DeepSeek flash 联网搜索主路径 (tools web_search 一步出 JSON),
+ *   旗舰判断交给搜索+LLM (替代正则黑名单); 失败静默降级现有博查+Tavily 双源链路
  */
-async function fetchPricingInternal(traceId: string): Promise<{ records: PricingRecord[]; latestModels: Set<string> }> {
+
+// v1.1.38: DeepSeek web_search 指令 — 非 thinking + json_object, 单位 元/百万 (与前端 ds-search 原生显示一致)
+const DS_WEBSEARCH_PROMPT = `你是 AI 大模型价格分析师。使用联网搜索查找当前主流大模型 API 的官方价格。
+要求:
+1. 每厂商只输出 1 个最新旗舰模型 (当前主推旗舰, 不要 mini/flash/lite/instruct/7b 等变体或旧版本)
+2. 价格必须来自搜索结果 (官方定价页/可信来源), 搜索不到就不要输出该条
+3. 输出 JSON 数组, 每条: {"vendor": "英文小写厂商名(如 glm/kimi/qwen/doubao/openai/anthropic/google)", "model": "模型名", "inputPrice": 数字, "outputPrice": 数字, "currency": "CNY"或"USD", "contextWindow": 数字}
+4. 价格单位: 国产 CNY 元/百万tokens, 海外 USD 美元/百万tokens
+只输出 JSON, 不要任何其他文字。`
+
+/** 解析 DeepSeek web_search 原始 JSON → PricingRecord[] (source 'ds-search') */
+function parseDsWebSearchPricing(raw: string, traceId: string): PricingRecord[] {
+  const parsed = parseJSON<Array<Record<string, unknown>>>(raw, [], 'ds-websearch-pricing')
+  const now = new Date().toISOString()
+  const out: PricingRecord[] = []
+  for (const r of parsed) {
+    const vendorRaw = String(r.vendor ?? '').toLowerCase().trim()
+    const vendor = LLM_VENDOR_NORMALIZE[vendorRaw] ?? vendorRaw
+    const model = String(r.model ?? '').trim()
+    const inputPrice = Number(r.inputPrice)
+    const outputPrice = Number(r.outputPrice)
+    if (!vendor || !model || !Number.isFinite(inputPrice) || inputPrice <= 0 || !Number.isFinite(outputPrice) || outputPrice <= 0) continue
+    if (isOldModel(model)) continue
+    const currencyRaw = String(r.currency ?? '').trim().toUpperCase()
+    out.push({
+      vendor,
+      model,
+      inputPrice,
+      outputPrice,
+      currency: currencyRaw === 'USD' ? 'USD' : 'CNY',
+      contextWindow: Number.isFinite(Number(r.contextWindow)) && Number(r.contextWindow) > 0 ? Number(r.contextWindow) : undefined,
+      changedAt: now,
+      meta: { source: 'ds-search' }
+    })
+  }
+  if (out.length > 0) {
+    log.info('pricing: ds web_search parsed', {
+      fn: 'parseDsWebSearchPricing',
+      meta: { traceId, count: out.length, models: out.map((r) => `${r.vendor}/${r.model}`) }
+    })
+  }
+  return out
+}
+
+async function fetchPricingInternal(traceId: string): Promise<{ records: PricingRecord[]; dsRecords: PricingRecord[]; latestModels: Set<string> }> {
   const m = currentMonthLabels()
   const queries = [
     `AI API 价格 ${m.compact} 最新旗舰 GPT Claude DeepSeek Llama Mistral 元/千tokens`,
@@ -1420,6 +1486,17 @@ async function fetchPricingInternal(traceId: string): Promise<{ records: Pricing
     // v1.1.7: 国产 top 10 补齐 - 百度文心/讯飞星火/腾讯混元/华为盘古/美团 LongCat
     `百度文心 讯飞星火 腾讯混元 华为盘古 美团 LongCat 最新模型 API 定价 ${m.compact}`
   ]
+
+  // v1.1.38: DeepSeek flash 联网搜索主路径 (一步出 JSON, 非 thinking) — 失败静默降级
+  const dsRecords = await safeCall('M2c-llm-ranking', 'fetchPricingInternal.dsWebSearch', async () => {
+    const raw = await deepseekWebSearch(
+      DS_WEBSEARCH_PROMPT,
+      `查询以下 AI 大模型的最新旗舰 API 价格: ${queries.join('; ')}`,
+      traceId,
+      { maxTokens: 8000, timeoutMs: 90000 }
+    )
+    return parseDsWebSearchPricing(raw, traceId)
+  }, [] as PricingRecord[])
 
   // v1.1.19: 三源搜索 (豆包 + 博查 + Tavily), searchAll 内部失败隔离 + URL 去重
   const searchResults: SearchResult[][] = await Promise.all(
@@ -1520,15 +1597,15 @@ async function fetchPricingInternal(traceId: string): Promise<{ records: Pricing
       return p.vendor && p.model && (p.inputPrice || p.outputPrice)
     })
 
-  log.info('pricing: after filter', { fn: 'fetchPricingInternal', meta: { rawRowCount: parsed.length, filteredCount: filtered.length } })
+  log.info('pricing: after filter', { fn: 'fetchPricingInternal', meta: { rawRowCount: parsed.length, filteredCount: filtered.length, dsCount: dsRecords.length } })
 
-  // v1.1.5: 兜底 - LLM 完全没返 / 全被 filter 掉 -> 用 fallback 默认价格
-  // v1.1.12: 返回 { records, latestModels } 把搜索信号传给 getLlmPricing -> filterFlagshipPerVendor
-  if (filtered.length === 0) {
-    log.warn('pricing: no valid rows after filter, using fallback defaults', { fn: 'fetchPricingInternal' })
-    return { records: FALLBACK_PRICING, latestModels }
+  // v1.1.38: DS 与 LLM 抽取分通道返回 (getLlmPricing 按优先级 merge:
+  //   ds-search (1) > OpenRouter (2) > official-ref (3) > llm-fetched (4))
+  if (dsRecords.length === 0 && filtered.length === 0) {
+    log.warn('pricing: no valid rows after merge, using fallback defaults', { fn: 'fetchPricingInternal' })
+    return { records: FALLBACK_PRICING, dsRecords: [], latestModels }
   }
-  return { records: filtered, latestModels }
+  return { records: filtered, dsRecords, latestModels }
 }
 
 /**
@@ -1585,6 +1662,7 @@ export async function getLlmPricing(): Promise<PricingRecord[]> {
               return [...EMBEDDED_DEEPSEEK_PRICING]
             })()
         const llmPricing = llmResult.records
+        const dsPricing = llmResult.dsRecords
         const latestModels = llmResult.latestModels
 
         // v1.1.9: OpenRouter 数据也走 OLD_MODEL_PATTERNS 过滤 (避免老模型 gpt-4/claude-3 等)
@@ -1602,6 +1680,15 @@ export async function getLlmPricing(): Promise<PricingRecord[]> {
         const seen = new Set<string>()
         const merged: PricingRecord[] = []
         for (const r of officialPricing) {
+          const key = `${r.vendor}|${r.model}`.toLowerCase()
+          if (!seen.has(key)) {
+            seen.add(key)
+            merged.push(r)
+          }
+        }
+        // v1.1.38: merge 顺序 = 官方(0) → DS 搜索(1) → OpenRouter(2) → 内置参考(3) → LLM(4)
+        //   DS web_search 是搜索证实的旗舰+价格, 用户拍板 "先 DS 搜索, OR 补充"
+        for (const r of dsPricing) {
           const key = `${r.vendor}|${r.model}`.toLowerCase()
           if (!seen.has(key)) {
             seen.add(key)

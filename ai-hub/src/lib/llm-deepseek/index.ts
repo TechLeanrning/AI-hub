@@ -7,7 +7,7 @@
 
 import type { LLMProvider } from '@/types/llm'
 import { DEEPSEEK_DEFAULTS, type DeepSeekOptions } from './adapters/types'
-import { createDeepSeekChatImpl, createDeepSeekSearchImpl } from './client'
+import { createDeepSeekChatImpl, createDeepSeekSearchImpl, createDeepSeekWebSearchImpl } from './client'
 
 /** re-export 公开类型 + 错误 */
 export { DeepSeekError } from './adapters/types'
@@ -40,6 +40,13 @@ export function createDeepSeekProvider(opts?: DeepSeekOptions): LLMProvider {
     search
   }
 }
+
+/**
+ * v1.1.38: DeepSeek flash 联网搜索 (tools web_search, 非 thinking + json_object)
+ * - 供价格市场等 "搜索+抽取一步出 JSON" 场景 (sources-ranking-llm fetchPricingInternal)
+ * - 单例复用 env key/baseUrl (与 provider 同配置)
+ */
+export const deepseekWebSearch = createDeepSeekWebSearchImpl({}, import.meta.env.VITE_DEEPSEEK_API_KEY as string | undefined)
 
 /**
  * 模块级默认 provider (方便上层 llm-router / client.ts 直接导入)

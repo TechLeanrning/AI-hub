@@ -130,11 +130,64 @@ export function createDeepSeekChatImpl(options: DeepSeekOptions, envKey: string 
 }
 
 /**
+ * v1.1.38: DeepSeek flash 联网搜索 — tools web_search 一步出 JSON
+ *
+ * 背景: v1.1.25-29 用 input item (web_search_call + query) 格式 → 挂起/400;
+ * 实测 (2026-08-01) 正确格式是 OpenAI 标准 tools: [{ type: 'web_search' }] +
+ * 普通 user message。模型自动多轮搜索, 结果嵌入 message 输出。
+ *
+ * 用途: 价格市场等需要"搜索+抽取"一步的场景:
+ * - 非 thinking (reasoning none) — 用户拍板 "价格市场只用非 thinking 生成 JSON"
+ * - json_object 强制 — 模型直接输出 JSON, 免二次解析
+ * - 旗舰判断交给搜索+LLM (搜索证实), 替代正则黑名单 (用户反馈 "非旗舰规则太土")
+ */
+export function createDeepSeekWebSearchImpl(options: DeepSeekOptions, envKey: string | undefined) {
+  const normalized = normalizeDeepSeekOptions(options, envKey)
+
+  return async function webSearchJson(
+    instructions: string,
+    userContent: string,
+    traceId: string,
+    opts: { maxTokens?: number; timeoutMs?: number } = {}
+  ): Promise<string> {
+    return withTrace(traceId, async () => {
+      const body = {
+        model: normalized.defaultModel,
+        instructions,
+        input: [{ role: 'user' as const, content: userContent }],
+        tools: [{ type: 'web_search' as const }],
+        max_output_tokens: opts.maxTokens ?? 4000,
+        reasoning: { effort: 'none' as const },
+        text: { format: { type: 'json_object' as const } }
+      }
+      const raw = await doResponsesCall(
+        DEEPSEEK_DEFAULTS.responsesPath,
+        body,
+        normalized,
+        opts.timeoutMs ?? 60000,
+        traceId,
+        'web_search'
+      )
+      const parsed = parseDeepSeekResponsesResponse(raw, traceId)
+      log.info('DeepSeek web_search ok', {
+        traceId,
+        fn: 'webSearchJson',
+        meta: { input: parsed.usage?.input ?? 0, output: parsed.usage?.output ?? 0, textLen: parsed.content.length }
+      })
+      return parsed.content
+    })
+  }
+}
+
+/**
  * 创建 search 实现 (显式 web_search_call input item, 无状态每次带 query)
  *
  * v1.1.29 弃用: 生产实测 126B 请求永久 pending (v1.1.28 加 reasoning none 仍挂起),
  * 用户拍板不再用 DeepSeek web_search — 搜索统一走 src/lib/web-search.ts (博查+Tavily)。
  * 本实现保留供未来 API 修复后复用, 当前无调用方。
+ *
+ * v1.1.38: input item 格式已证伪 (400 missing action/queries) — 正确格式是
+ * tools: [{type:'web_search'}] (见 createDeepSeekWebSearchImpl)。本函数最终废弃。
  */
 export function createDeepSeekSearchImpl(options: DeepSeekOptions, envKey: string | undefined) {
   const normalized = normalizeDeepSeekOptions(options, envKey)
