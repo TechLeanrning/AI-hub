@@ -58,7 +58,7 @@ const ROUTE_TABLE: Record<LLMTask, RouteDecision> = {
   score:          { provider: 'deepseek', model: 'deepseek-v4-flash', reasoning: 'v1.1.25 全切 DeepSeek' },
   weekly:         { provider: 'deepseek', model: 'deepseek-v4-flash', reasoning: 'v1.1.25 全切, 周报联网走 deepseek web_search' },
   code:           { provider: 'deepseek', model: 'deepseek-v4-flash', reasoning: 'v1.1.25 全切 DeepSeek' },
-  search:         { provider: 'deepseek', model: 'deepseek-v4-flash', reasoning: 'v1.1.25 全切, 走 deepseekProvider.search (Responses web_search)' },
+  search:         { provider: 'deepseek', model: 'deepseek-v4-flash', reasoning: 'v1.1.25 全切; v1.1.29 search 弃用 (生产挂起) — 实际搜索走 web-search.ts (博查+Tavily), 此 entry 仅保留路由完整性' },
   fallback:       { provider: 'deepseek', model: 'deepseek-v4-flash', reasoning: '智能调度兜底' },
   ranking:        { provider: 'deepseek', model: 'deepseek-v4-flash', reasoning: 'v1.1.25 全切 DeepSeek' },
   campaigns:      { provider: 'deepseek', model: 'deepseek-v4-flash', reasoning: 'v1.1.25 全切 DeepSeek' },

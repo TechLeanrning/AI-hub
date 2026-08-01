@@ -49,7 +49,8 @@ import type { SearchResult } from '@/types/llm'
 // 这里 re-export 是为了向后兼容旧 import (tests/__test exports)
 import { VALID_DIMENSIONS, VALID_GROUPS } from '@/types/source'
 // v1.1.25: 豆包搜索腿 → DeepSeek Responses API web_search (llm.search 走路由单一真相源)
-import { llm } from './llm-router'
+// v1.1.29: DeepSeek web_search 弃用 (生产挂起, 用户拍板) → 独立 searchWeb (博查+Tavily)
+import { searchWeb } from './web-search'
 import { chatWithRetry, parseJSON } from './llm-client'
 import type { LLMTask } from './llm-client'
 import { createLogger } from './debug-logger'
@@ -58,9 +59,7 @@ import { newTraceId, withTrace } from './debug-trace'
 import { getMeta, setMeta } from './storage-queue'
 // v1.1.8: OpenRouter 直连 (免费, 100+ 模型, 补 LLM 搜不全的海外厂商)
 import { fetchOpenRouterPricing } from './sources-pricing-openrouter'
-// v1.1.19: 博查 Bocha + Tavily (国内 AI 搜索, Infra 三源融合)
-import { searchBocha } from './sources-bocha'
-import { fetchTavily } from './sources-tavily'
+// v1.1.29: 搜索统一走 searchWeb (博查+Tavily), 不再直接调 searchBocha/fetchTavily
 // v1.1.20: 官方定价页直连 (L1 可信: 真实旗舰 + 真实价格 + 元/百万)
 import { fetchOfficialPricingDeepseek, EMBEDDED_DEEPSEEK_PRICING } from './sources-pricing-official'
 
@@ -71,52 +70,17 @@ import { fetchOfficialPricingDeepseek, EMBEDDED_DEEPSEEK_PRICING } from './sourc
 // - v1.1.25: 豆包腿 → DeepSeek Responses API web_search (火山全量迁移, llm.search 走路由)
 // - 合并: URL 去重, 顺序 = 博查 → Tavily → DeepSeek (信息量降序, LLM 优先看到高质量摘要)
 // - 失败隔离: 任一路失败不影响其他路
+// === v1.1.19: 三源搜索融合 (豆包 + 博查 + Tavily) ===
+// 背景 (用户 2026-08-01 反馈 Infra 准确度): 原只走豆包单一搜索源, 证据不足
+// - 博查: 国内直连 + 真实 URL + summary 长文 (信息量最大)
+// - Tavily: 结构化 + score (AI 搜索质量高, 事件层已验证)
+// - v1.1.25: 豆包腿 → DeepSeek Responses API web_search (llm.search 走路由)
+// - v1.1.29: **DeepSeek web_search 弃用** (生产 126B 请求永久挂起, 用户拍板) →
+//   改走独立 searchWeb (博查 + Tavily 双源, 从 LLM provider 解耦)
 async function searchAll(query: string, maxResults: number, traceId: string): Promise<SearchResult[]> {
-  const [deepseekResults, bochaResults, tavilyResults] = await Promise.all([
-    (async (): Promise<SearchResult[]> => {
-      try {
-        const r = await llm.search({ query, maxResults })
-        await incrementDailyCount()
-        return Array.isArray(r) ? r : []
-      } catch {
-        return []
-      }
-    })(),
-    searchBocha(query, maxResults, traceId),
-    (async (): Promise<SearchResult[]> => {
-      try {
-        const pages = await fetchTavily({ query, maxResults, traceId })
-        return pages.map((p) => ({
-          title: p.title,
-          url: p.url,
-          snippet: p.content ?? '',
-          publishedAt: p.published_date
-        }))
-      } catch {
-        return []
-      }
-    })()
-  ])
-
-  // 防御: 任一路返回非数组 (异常 provider/mock) 不炸
-  const deepseekSafe: SearchResult[] = Array.isArray(deepseekResults) ? deepseekResults : []
-  const bochaSafe: SearchResult[] = Array.isArray(bochaResults) ? bochaResults : []
-  const tavilySafe: SearchResult[] = Array.isArray(tavilyResults) ? tavilyResults : []
-
-  const seen = new Set<string>()
-  const merged: SearchResult[] = []
-  for (const r of [...bochaSafe, ...tavilySafe, ...deepseekSafe]) {
-    try {
-      const u = new URL(r.url)
-      const key = `${u.host}${u.pathname}`.toLowerCase().replace(/\/$/, '')
-      if (seen.has(key)) continue
-      seen.add(key)
-      merged.push(r)
-    } catch {
-      merged.push(r)
-    }
-  }
-  return merged.slice(0, maxResults)
+  const results = await searchWeb(query, maxResults, traceId)
+  await incrementDailyCount()
+  return results
 }
 
 // === 搜索 query 当月时间标签 (确保搜到当月最新, 不写死月份) ===

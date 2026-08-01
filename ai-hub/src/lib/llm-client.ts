@@ -6,6 +6,7 @@
 import type { ChatResponse, LLMTask, SearchRequest, SearchResult } from '@/types/llm'
 import type { IntelItem, RawItem } from '@/types/intel'
 import { llm } from './llm-router'
+import { searchWeb } from './web-search'  // v1.1.29: 搜索从 LLM provider 解耦 (博查+Tavily)
 import { createLogger } from './debug-logger'
 import { newTraceId, withTrace } from './debug-trace'
 import { safeCall } from './debug-error-boundary'
@@ -309,9 +310,9 @@ export async function generateWeekly(req: WeeklyRequest): Promise<string> {
 
 /**
  * 周报联网上下文
- * - 每 query 走 llm.search (DeepSeek Responses API web_search, v1.1.25 替代豆包 + 弃用 minimax)
+ * - 每 query 走 searchWeb (博查 + Tavily 双源, v1.1.29 替代 DeepSeek web_search — 生产挂起弃用)
  * - 整体失败 (全部抛错 / 全空) → 返 '' (markdown 段填空, 不阻塞主流程)
- * - 拼装 markdown link 列表, 按 URL 去重
+ * - 拼装 markdown link 列表
  * - 不走 M2b llmSearchSource 的 weekly 配额 (此处是 chat 上下文, 不是 source fetch)
  */
 async function fetchWeeklySearchContext(
@@ -329,9 +330,9 @@ async function fetchWeeklySearchContext(
       meta: { queryCount: queries.length }
     })
 
-    // 每 query 一次搜索 (v1.1.25: 单源 DeepSeek), 失败 safeCall 兜底返 []
+    // 每 query 一次搜索 (v1.1.29: 博查+Tavily, 失败 safeCall 兜底返 [])
     const perQuery = queries.map(async (q) =>
-      safeCall('M1d', 'weeklySearch.deepseek', () => llm.search({ query: q, maxResults: 5 }), [])
+      safeCall('M1d', 'weeklySearch.web', () => searchWeb(q, 5, traceId), [])
     )
 
     const all = (await Promise.all(perQuery)).flat()
@@ -349,19 +350,11 @@ async function fetchWeeklySearchContext(
   }, '')
 }
 
-// v1.1.25: 周报搜索改单源 (DeepSeek) 后跨源合并函数 dedupeByUrl 已删除 (无调用方)
-
 export async function searchIntel(req: SearchRequest): Promise<SearchResult[]> {
   const traceId = newTraceId()
   log.info('search start', { traceId, fn: 'searchIntel', meta: { query: req.query } })
-  try {
-    return await llm.search({ query: req.query, maxResults: req.maxResults ?? 5 })
-  } catch (err) {
-    if (typeof err === 'object' && err !== null && (err as { code?: string }).code === 'TOKEN_EXPIRED') {
-      log.warn('Minimax token expired, prompting re-auth', { traceId, fn: 'searchIntel' })
-    }
-    throw err
-  }
+  // v1.1.29: 搜索从 LLM provider 解耦 → 博查+Tavily (DeepSeek web_search 生产挂起弃用)
+  return searchWeb(req.query, req.maxResults ?? 5, traceId)
 }
 
 // re-export 测试用 helper (spec 未要求, 但测试需要构造 raw items)

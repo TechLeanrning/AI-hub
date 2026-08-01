@@ -9,6 +9,12 @@ import type { ChatRequest, SearchRequest } from '@/types/llm'
 /** 脚本条目 (provider 仅调试标记, v1.1.25 后主用 deepseek) */
 type ScriptedChat = { provider: 'deepseek' | 'minimax' | 'ark'; content: string }
 
+// v1.1.29: 搜索从 LLM provider 解耦 → web-search.ts (博查+Tavily), mock searchWeb
+const { mockSearchWeb } = vi.hoisted(() => ({ mockSearchWeb: vi.fn() }))
+vi.mock('@/lib/web-search', () => ({
+  searchWeb: (query: string, maxResults: number, traceId: string | undefined) => mockSearchWeb(query, maxResults, traceId)
+}))
+
 // === Mock llm-router BEFORE importing SUT ===
 vi.mock('@/lib/llm-router', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/llm-router')>()
@@ -107,7 +113,7 @@ const validSummary = (cat = 'L0', sum = 'AI 模型能力跃迁') => JSON.stringi
 const validScore = (score = 8) =>
   JSON.stringify({ impact_area: ['model'], time_sensitivity: 'short', score, why_it_matters: '重要' })
 
-beforeEach(() => { reset() })
+beforeEach(() => { reset(); mockSearchWeb.mockReset(); mockSearchWeb.mockResolvedValue([]) })
 afterEach(() => { reset() })
 
 // === parseJSON (纯函数, 不依赖 mock) ===
@@ -328,41 +334,28 @@ describe('classifyIntel', () => {
 
 describe('generateWeekly', () => {
   it('v1.1.1 改: chat 走 minimax + 动态 query (1 个 top item → 1 dynamic + 1 fallback = 2 search) → search 全空 → searchContext 段为空, chat 仍调', async () => {
-    // 1 个 top item → buildWeeklyQueries 返 1 dynamic + 1 fallback = 2 queries
-    //   - Ark search 未配 (默认) → 只跑 minimax
-    //   - 每 query 各 1 次 search (minimax)
-    //   - search 全空 (content='' 让 mock.r?.content 走 falsy 分支返 [])
-    //   - 最后 1 次 chat 返 markdown
+    // v1.1.29: 搜索走 searchWeb (博查+Tavily), mockSearchWeb 默认返 [] → searchContext 空
     setScript([
-      { provider: 'minimax', content: '' },   // search #1 (dynamic from top item title)
-      { provider: 'minimax', content: '' },   // search #2 (fallback template)
       { provider: 'minimax', content: '# Weekly\n\n- Point 1\n- Point 2' }
     ])
     const md = await generateWeekly({ items: [makeIntelItem()], startDate: '2026-07-01', endDate: '2026-07-07' })
     expect(md).toBe('# Weekly\n\n- Point 1\n- Point 2')
     const calls = getCalls()
-    // 2 search + 1 chat = 3 calls
-    expect(calls).toHaveLength(3)
-    // 前 2 是 search 调用 (provider=minimax, model='search')
-    expect(calls.slice(0, 2).every((c) => c.provider === 'minimax' && c.model === 'search')).toBe(true)
-    // 第 3 是 chat (provider=minimax per ROUTE_TABLE, model=MiniMax-M2.7)
-    expect(calls[2]!.provider).toBe('minimax')
-    expect(calls[2]!.model).toBe('MiniMax-M2.7')
+    // v1.1.29: 搜索不再产生 llm call, 只有 1 个 chat
+    expect(calls).toHaveLength(1)
+    expect(mockSearchWeb).toHaveBeenCalledTimes(2)  // 2 queries
+    // chat (provider=minimax per ROUTE_TABLE, model=MiniMax-M2.7)
+    expect(calls[0]!.provider).toBe('minimax')
+    expect(calls[0]!.model).toBe('MiniMax-M2.7')
     // {searchContext} 占位应被替换为空字符串
-    const chatSystem = calls[2]!.req.system
+    const chatSystem = calls[0]!.req.system
     expect(chatSystem).toContain('联网搜索结果 (可能为空')
     expect(chatSystem).not.toContain('{searchContext}')
   })
 
   it('v1.1.1 改: dynamic query 用 top 5 item 标题生成 (验证 query 模板)', async () => {
-    // 5 个 items → 5 dynamic + 1 fallback = 6 queries → 6 search + 1 chat = 7 calls
+    // v1.1.29: 搜索走 searchWeb (mockSearchWeb 默认 []), script 只含 chat
     setScript([
-      { provider: 'minimax', content: '' },
-      { provider: 'minimax', content: '' },
-      { provider: 'minimax', content: '' },
-      { provider: 'minimax', content: '' },
-      { provider: 'minimax', content: '' },
-      { provider: 'minimax', content: '' },
       { provider: 'minimax', content: '# Weekly' }
     ])
     const items = [
@@ -374,62 +367,63 @@ describe('generateWeekly', () => {
     ]
     await generateWeekly({ items, startDate: '2026-07-01', endDate: '2026-07-07' })
     const calls = getCalls()
-    expect(calls).toHaveLength(7)
-    // search 调用: provider=minimax, model='search' (前 6 个)
-    expect(calls.slice(0, 6).every((c) => c.provider === 'minimax' && c.model === 'search')).toBe(true)
-    // 第 7 是 chat
-    expect(calls[6]!.model).toBe('MiniMax-M2.7')
+    expect(calls).toHaveLength(1)
+    expect(mockSearchWeb).toHaveBeenCalledTimes(6)  // 5 dynamic + 1 fallback queries
+    expect(calls[0]!.model).toBe('MiniMax-M2.7')
   })
 
   it('search 成功: search 都返结果 → system prompt 含 searchContext 拼装的 markdown 链接列表', async () => {
-    // 1 top item → 1 dynamic + 1 fallback = 2 queries → 2 search + 1 chat = 3 calls
+    // v1.1.29: searchWeb mock 返 2 组结果 (2 queries)
+    mockSearchWeb.mockResolvedValue([
+      { title: 'AI 大事件', url: 'https://a.com', snippet: '本周大模型突破' },
+      { title: '新 API', url: 'https://b.com', snippet: 'OpenAI 发新接口' }
+    ])
     setScript([
-      { provider: 'minimax', content: JSON.stringify([{ title: 'AI 大事件', url: 'https://a.com', snippet: '本周大模型突破' }]) },
-      { provider: 'minimax', content: JSON.stringify([{ title: '新 API', url: 'https://b.com', snippet: 'OpenAI 发新接口' }]) },
       { provider: 'minimax', content: '## 周报 (含 search)' }
     ])
     const md = await generateWeekly({ items: [makeIntelItem()], startDate: '2026-07-01', endDate: '2026-07-07' })
     expect(md).toBe('## 周报 (含 search)')
     const calls = getCalls()
-    expect(calls).toHaveLength(3)
+    expect(calls).toHaveLength(1)
     // chat system prompt 应含拼装的 searchContext (2 个标题各一行 markdown link)
-    const chatSystem = calls[2]!.req.system
+    const chatSystem = calls[0]!.req.system
     expect(chatSystem).toContain('[AI 大事件](https://a.com)')
     expect(chatSystem).toContain('[新 API](https://b.com)')
   })
 
-  it('v1.1.25: 周报搜索走 llm.search (DeepSeek web_search), minimax 已弃用', async () => {
-    // v1.1.25 (proposal 2026-08-01-deepseek-migration.md): 搜索单源 llm.search (deepseek),
-    // minimax 弃用 (用户拍板) — 1 item → 2 queries → 2 search + 1 chat = 3 calls
+  it('v1.1.29: 周报搜索走 searchWeb (博查+Tavily), DeepSeek web_search 已弃用', async () => {
+    // v1.1.29 (proposal 2026-08-01-deepseek-migration.md 修正): 搜索从 LLM provider 解耦,
+    // DeepSeek web_search 生产挂起弃用 — 1 item → 2 queries → searchWeb 2 次 + 1 chat
+    mockSearchWeb
+      .mockResolvedValueOnce([{ title: 'Web-only', url: 'https://web.com', snippet: '博查/Tavily 结果' }])
+      .mockResolvedValueOnce([])
     setScript([
-      { provider: 'deepseek', content: JSON.stringify([{ title: 'DS-only', url: 'https://ds.com', snippet: 'deepseek 独家' }]) },
-      { provider: 'deepseek', content: '' },
       { provider: 'deepseek', content: '# Weekly' }
     ])
     await generateWeekly({ items: [makeIntelItem()], startDate: '2026-07-01', endDate: '2026-07-07' })
 
     const calls = getCalls()
-    expect(calls).toHaveLength(3)
-    // chat system 应含 DeepSeek 拿到的链接
-    const chatSystem = calls[2]!.req.system
-    expect(chatSystem).toContain('[DS-only](https://ds.com)')
+    expect(calls).toHaveLength(1)
+    expect(mockSearchWeb).toHaveBeenCalledTimes(2)
+    // chat system 应含 searchWeb 拿到的链接
+    const chatSystem = calls[0]!.req.system
+    expect(chatSystem).toContain('[Web-only](https://web.com)')
   })
 
   it('v1.1.1 改: prompt 加事实锚定要求 (有联网结果时, 要求每条尽量引用 1 条)', async () => {
     setScript([
-      { provider: 'minimax', content: '' },
-      { provider: 'minimax', content: '' },
       { provider: 'minimax', content: '# Weekly' }
     ])
     await generateWeekly({ items: [makeIntelItem()], startDate: '2026-07-01', endDate: '2026-07-07' })
     const calls = getCalls()
-    const chatSystem = calls[2]!.req.system
+    const chatSystem = calls[0]!.req.system
     expect(chatSystem).toContain('事实锚定')
     expect(chatSystem).toContain('[待核实]')
   })
 
   it('SERVER 错误重试到 maxRetries 后抛错 (search 全失败后 chat 又失败)', async () => {
-    // 失败不写 script, 让所有 chat 全 fail; search 用 mock 返回 [] (content='')
+    // v1.1.29: searchWeb 失败 (mockRejectedValue) + chat fail
+    mockSearchWeb.mockRejectedValue(new Error('search down'))
     setFail(99, 'SERVER')
     setScript([])
     // items 用 1 条: SERVER 错误重试必须真走到 chatWithRetry, 不能被 count=0 guard 提前返 ''
@@ -448,8 +442,6 @@ describe('generateWeekly', () => {
 
   it('v1.1.1 改: chat 调用透传 timeoutMs=90000 + maxTokens (v1.1.26: 6144→60000 保留 thinking 余量)', async () => {
     setScript([
-      { provider: 'minimax', content: '' },
-      { provider: 'minimax', content: '' },
       { provider: 'minimax', content: '# Weekly' }
     ])
     // generateWeekly items: IntelItem[] — 用 makeIntelItem helper 保证类型正确
@@ -459,13 +451,11 @@ describe('generateWeekly', () => {
       endDate: '2026-07-07'
     })
     const calls = getCalls()
-    // 第 3 个 call 是 chat (前 2 是 search), 应带 timeoutMs=90000 + maxTokens=60000
-    expect(calls[2]!.req.timeoutMs).toBe(90000)
-    expect(calls[2]!.req.maxTokens).toBe(60000)
-    // search 调用不应带 timeoutMs (search 走 provider 默认, 不需要加长)
-    expect(calls[0]!.req.timeoutMs).toBeUndefined()
+    // v1.1.29: 搜索走 searchWeb (无 llm call), 唯一 chat 应带 timeoutMs=90000 + maxTokens=60000
+    expect(calls[0]!.req.timeoutMs).toBe(90000)
+    expect(calls[0]!.req.maxTokens).toBe(60000)
     // 强化 prompt 应包含 800 字下限 + 3 段落要求
-    const chatSystem = calls[2]!.req.system
+    const chatSystem = calls[0]!.req.system
     expect(chatSystem).toContain('严格生成 800-1500 字')
     expect(chatSystem).toContain('本周要点 Top 5')
     expect(chatSystem).toContain('趋势分析')
@@ -476,29 +466,15 @@ describe('generateWeekly', () => {
 // === searchIntel ===
 
 describe('searchIntel', () => {
-  it('代理 llm.search, 返回 SearchResult[]', async () => {
-    setScript([{ provider: 'minimax', content: JSON.stringify([{ title: 't', url: 'u', snippet: 's' }]) }])
+  it('v1.1.29: 代理 searchWeb (博查+Tavily), 返回 SearchResult[]', async () => {
+    mockSearchWeb.mockResolvedValue([{ title: 't', url: 'u', snippet: 's' }])
     const res = await searchIntel({ query: 'foo' })
     expect(res).toEqual([{ title: 't', url: 'u', snippet: 's' }])
+    expect(mockSearchWeb).toHaveBeenCalledWith('foo', 5, expect.anything())
   })
 
-  it('TOKEN_EXPIRED: warn-then-throw (不静默)', async () => {
-    const err = new Error('token expired') as Error & { code: string }
-    err.code = 'TOKEN_EXPIRED'
-    const spy = vi.spyOn((routerMock as unknown as MockRouter).llm, 'search').mockRejectedValueOnce(err)
-    await expect(searchIntel({ query: 'q' })).rejects.toThrow('token expired')
-    expect(spy).toHaveBeenCalledOnce()
-    // localStorage 应有 warn 日志
-    const raw = localStorage.getItem('ai-hub:logs:M1d')
-    expect(raw).toBeTruthy()
-    const logs = JSON.parse(raw!) as Array<{ level: string; message: string }>
-    expect(logs.some((l) => l.level === 'warn' && l.message.includes('token expired'))).toBe(true)
-  })
-
-  it('其他错误 (NETWORK 等) 直接抛, 不 warn re-auth', async () => {
-    const err = new Error('network down') as Error & { code: string }
-    err.code = 'NETWORK'
-    vi.spyOn((routerMock as unknown as MockRouter).llm, 'search').mockRejectedValueOnce(err)
+  it('searchWeb 整体抛错 → searchIntel 传播 (上层 sources-llm-search 有 safeCall 兜底)', async () => {
+    mockSearchWeb.mockRejectedValue(new Error('network down'))
     await expect(searchIntel({ query: 'q' })).rejects.toThrow('network down')
   })
 })

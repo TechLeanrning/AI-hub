@@ -29,18 +29,10 @@ const { mockArkSearch, mockChat, mockGetMeta, mockSetMeta, mockOpenRouter } = vi
 }))
 
 // v1.1.25: searchAll 走 llm.search (路由) → deepseekProvider.search (Responses web_search)
-// mock llm-deepseek 模块单例, mockArkSearch 变量名保留 (语义: 三源融合的 DeepSeek 腿)
-vi.mock('@/lib/llm-deepseek', () => ({
-  deepseekProvider: {
-    name: 'deepseek',
-    chat: () => Promise.resolve({ content: '' }),
-    search: (req: unknown) => mockArkSearch(req)
-  },
-  createDeepSeekProvider: () => ({
-    name: 'deepseek',
-    chat: () => Promise.resolve({ content: '' }),
-    search: (req: unknown) => mockArkSearch(req)
-  })
+// v1.1.29: DeepSeek web_search 弃用 → searchAll 走 searchWeb (博查+Tavily), mock web-search
+// mockArkSearch 变量名保留 (语义: 搜索腿返回), 断言不变
+vi.mock('@/lib/web-search', () => ({
+  searchWeb: (query: string, maxResults: number, traceId: string | undefined) => mockArkSearch({ query, maxResults, traceId })
 }))
 
 vi.mock('@/lib/llm-client', async (importOriginal) => {

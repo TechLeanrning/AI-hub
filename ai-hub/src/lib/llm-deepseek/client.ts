@@ -129,7 +129,13 @@ export function createDeepSeekChatImpl(options: DeepSeekOptions, envKey: string 
   }
 }
 
-/** 创建 search 实现 (显式 web_search_call input item, 无状态每次带 query) */
+/**
+ * 创建 search 实现 (显式 web_search_call input item, 无状态每次带 query)
+ *
+ * v1.1.29 弃用: 生产实测 126B 请求永久 pending (v1.1.28 加 reasoning none 仍挂起),
+ * 用户拍板不再用 DeepSeek web_search — 搜索统一走 src/lib/web-search.ts (博查+Tavily)。
+ * 本实现保留供未来 API 修复后复用, 当前无调用方。
+ */
 export function createDeepSeekSearchImpl(options: DeepSeekOptions, envKey: string | undefined) {
   const normalized = normalizeDeepSeekOptions(options, envKey)
 

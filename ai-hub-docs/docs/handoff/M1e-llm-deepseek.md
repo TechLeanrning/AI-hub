@@ -3,8 +3,8 @@ module: M1e
 name: DeepSeek Responses API provider (v1.1.25 鍏ㄩ噺杩佺Щ, 鏇夸唬 M1a-llm-ark + M1b-llm-minimax)
 status: done
 completed_at: 2026-08-01
-version: 1.1.3
-ai_modified_count: 4
+version: 1.1.4
+ai_modified_count: 5
 last_ai_modified_at: 2026-08-01
 last_modified_by: DeepSeek V4 Flash
 ---
@@ -63,6 +63,7 @@ export type { DeepSeekOptions, DeepSeekErrorCode }
 
 | 2026-08-01 | DeepSeek V4 Flash | **v1.1.27: 响应结构异常改 SERVER 可重试**: 生产实测 DeepSeek 偶发 2xx 但 body 无 output ("missing output array") — 旧抛 PARSE (isRetryable 不重试) → 整批 5 条丢失; 改抛 SERVER (chatWithRetry 自动重试恢复). 测试: adapters.test.ts missing output → SERVER case. | 用户提供第二轮生产日志 (07:03 batch 失败) | vitest 749 passed + typecheck + lint | 否 (L1 内部错误码: PARSE→SERVER, 上层 isRetryable 行为增强) |
 | 2026-08-01 | DeepSeek V4 Flash | **v1.1.28: search 单独关闭 thinking (修复 126B 请求挂起)**: v1.1.26 撤销 reasoning 参数时误伤 search — search 请求 (web_search_call + max_output_tokens=50) thinking 默认开启 → 服务端生成 reasoning 被 50 上限卡住 → 请求永久 pending (生产实测 devtools 126B pending). 改: buildDeepSeekSearchRequest 单独加 `reasoning: { effort: "none" }` (工具调用无需思考; chat 保持默认 thinking 不受影响) + max_output_tokens 50→500. 测试: adapters/client search body 断言 reasoning none + 500. handoff frontmatter v1.1.2 → v1.1.3, ai_modified_count 3→4, §6 加本行 | 用户反馈: devtools client.ts:59 fetch 126B 请求永久 pending | vitest 749 passed + typecheck + lint | 否 (L1 内部: search 请求体参数, 接口不变) |
+| 2026-08-01 | DeepSeek V4 Flash | **v1.1.29: DeepSeek web_search 弃用** — v1.1.28 (reasoning none + max_output_tokens 500) 后生产仍挂起 (126B pending), 用户拍板去除. 搜索从 LLM provider 完全解耦: 新建 `src/lib/web-search.ts` (searchWeb = 博查 + Tavily 双源并行 + URL 去重 + 失败隔离); sources-ranking-llm searchAll / llm-client fetchWeeklySearchContext + searchIntel 全部改走 searchWeb (不再走 llm.search); createDeepSeekSearchImpl 标记弃用 (无调用方, 保留供 API 修复后复用); ROUTE_TABLE.search entry 保留仅路由完整性. 测试: web-search.test.ts 新建 (5 case) + llm-client/sources-ranking-llm mock 改 web-search. handoff frontmatter v1.1.3 → v1.1.4, ai_modified_count 4→5, §6 加本行 | 用户反馈: v1.1.28 后仍挂起, 拍板 "去除 deepseek 的 websearch" | vitest 753 passed + typecheck + lint | 否 (L1/L2: 新增 web-search 模块; 搜索链路从 provider 解耦 — LLMProvider.search 接口保留但不被搜索调用方使用) |
 ## 6. 寰呭姙
 
 - [ ] 鐢熶骇瀹炴祴 web_search_call results 瀛楁缁撴瀯, 鏍″噯 response.ts 瑙ｆ瀽

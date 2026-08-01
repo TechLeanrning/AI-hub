@@ -20,12 +20,11 @@ export type { DeepSeekOptions, DeepSeekErrorCode } from './adapters/types'
  * @returns 实现 LLMProvider 接口的对象
  *   - name='deepseek'
  *   - chat: 始终可用 (Responses API)
- *   - search: 始终可用 (Responses API 内置 web_search 工具, 与 chat 共用 apiKey)
+ *   - search: v1.1.29 弃用 (生产挂起) — 搜索统一走 web-search.ts (博查+Tavily), 本方法无调用方
  *
  * @example
  * const provider = createDeepSeekProvider({ timeoutMs: 60000 })
  * const res = await provider.chat({...})
- * const web = await provider.search({ query: 'GPT-5 news', maxResults: 5 })
  */
 export function createDeepSeekProvider(opts?: DeepSeekOptions): LLMProvider {
   const envKey = import.meta.env.VITE_DEEPSEEK_API_KEY as string | undefined
