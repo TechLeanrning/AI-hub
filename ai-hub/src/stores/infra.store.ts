@@ -42,10 +42,11 @@ export const useInfraStore = defineStore('infra', () => {
   async function initFromCache(): Promise<void> {
     try {
       log.info('initFromCache start')
+      // v1.1.31: 缓存 key 对齐 -v3 (写入方 sources-ranking-llm 用 -v3, 旧 key 永远读不到 → 刷新后空白)
       const [ranking, camp, pricing] = await Promise.all([
-        readCacheStale<ModelRanking[]>('last-known-ranking'),
-        readCacheStale<VendorCampaign[]>('last-known-campaigns'),
-        readCacheStale<PricingRecord[]>('last-known-pricing')
+        readCacheStale<ModelRanking[]>('last-known-ranking-v3'),
+        readCacheStale<VendorCampaign[]>('last-known-campaigns-v3'),
+        readCacheStale<PricingRecord[]>('last-known-pricing-v3')
       ])
       if (ranking && ranking.length > 0) modelRanking.value = ranking
       if (camp && camp.length > 0) campaigns.value = camp

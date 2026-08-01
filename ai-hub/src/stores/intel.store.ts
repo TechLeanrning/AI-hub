@@ -138,7 +138,9 @@ export const useIntelStore = defineStore('intel', () => {
     const sources = ALL_V2_SOURCES.filter((s) => config.enabledSources[s.id] !== false)
 
     // 1. 拉启用的 source (顺序 await, 失败不阻塞)
-    const since = new Date(Date.now() - 24 * 60 * 60 * 1000) // 默认 24h
+    // v1.1.31: 抓取窗口 24h → 7 天 (用户反馈 Today's Pick 过时; 数据源均支持长 since)
+    //   每天凌晨 3 点抓一次 → 覆盖当天 + 最近一周, 事件不因错过窗口丢失
+    const since = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000)
     const allRaw: RawItem[] = []
     for (const source of sources) {
       try {
@@ -200,7 +202,8 @@ export const useIntelStore = defineStore('intel', () => {
     const sources = ALL_V1_SOURCES.filter((s) => config.enabledSources[s.id] !== false)
 
     // 1. 拉所有 source (顺序 await, 失败不阻塞)
-    const since = new Date(Date.now() - 24 * 60 * 60 * 1000) // 默认 24h
+    // v1.1.31: 抓取窗口 24h → 7 天 (与 V2 对齐)
+    const since = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000)
     const allRaw: RawItem[] = []
     for (const source of sources) {
       try {

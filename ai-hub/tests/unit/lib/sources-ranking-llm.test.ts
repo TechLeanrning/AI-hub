@@ -66,12 +66,14 @@ vi.mock('@/lib/sources-tavily', () => ({
 
 // v1.1.20: mock 官方定价页 (默认返 [], 不干扰既有断言)
 // v1.1.23: 补 EMBEDDED_DEEPSEEK_PRICING export (getLlmPricing 官方失败 catch 分支引用)
+// v1.1.31: 补 EMBEDDED_DOMESTIC_PRICING (默认空, 避免影响既有 merge 断言; 优先级测试单独注入)
 vi.mock('@/lib/sources-pricing-official', () => ({
   fetchOfficialPricingDeepseek: () => Promise.resolve([]),
   EMBEDDED_DEEPSEEK_PRICING: [
     { vendor: 'deepseek', model: 'deepseek-v4-flash', inputPrice: 1, outputPrice: 2, currency: 'CNY', contextWindow: 1000000, changedAt: new Date().toISOString(), meta: { source: 'official-embedded' } },
     { vendor: 'deepseek', model: 'deepseek-v4-pro', inputPrice: 3, outputPrice: 6, currency: 'CNY', contextWindow: 1000000, changedAt: new Date().toISOString(), meta: { source: 'official-embedded' } }
-  ]
+  ],
+  EMBEDDED_DOMESTIC_PRICING: []
 }))
 
 import { getLlmRanking, getLlmCampaigns, getLlmPricing, llmRankingSource, llmCampaignsSource, llmPricingSource, EXPECTED_RANKING_COUNT, DOMESTIC_RATIO, OVERSEAS_RATIO, PRICING_DOMESTIC_TOP, PRICING_OVERSEAS_TOP, DAILY_LLM_CALL_LIMIT, __test } from '@/lib/sources-ranking-llm'
@@ -1357,5 +1359,57 @@ describe('getLlmPricing 搜索信号集成 (v1.1.12)', () => {
     const kimi = result.filter((r) => r.vendor === 'kimi')
     expect(kimi).toHaveLength(1)
     expect(kimi[0].model).toBe('kimi-k3')
+  })
+})
+
+// === v1.1.31: 选型优先级 官方 > OpenRouter > LLM + LLM USD 交叉校验 ===
+describe('filterFlagshipPerVendor source 优先级 (v1.1.31)', () => {
+  function mkPricing(vendor: string, model: string, outputPrice: number, source: string): PricingRecord {
+    return {
+      vendor, model,
+      inputPrice: outputPrice * 0.3,
+      outputPrice,
+      currency: source === 'openrouter' ? 'USD' : 'CNY',
+      contextWindow: 128000,
+      changedAt: '2026-08-01T00:00:00Z',
+      meta: { source }
+    }
+  }
+
+  it('同 vendor 官方/OpenRouter/LLM 三条 -> 选官方 (压掉 LLM 编造模型)', () => {
+    // 修复: 旧版 latestModels 优先可能选中 LLM 编造模型 (deepseek-v4 幻觉价), 官方真实价被挤掉
+    const input = [
+      mkPricing('deepseek', 'deepseek-v4-pro', 6, 'official-embedded'),   // 官方 3/6 元
+      mkPricing('deepseek', 'deepseek-v4-pro', 0.87, 'openrouter'),        // OR $0.87/百万
+      mkPricing('deepseek', 'deepseek-v4', 870, 'llm-fetched-v1.1.8')      // LLM 编造 deepseek-v4 $870 幻觉
+    ]
+    const result = __test.filterFlagshipPerVendor(input)
+    expect(result).toHaveLength(1)
+    expect(result[0].model).toBe('deepseek-v4-pro')
+    expect(result[0].meta?.source).toBe('official-embedded')  // 官方优先, 不是 LLM
+  })
+
+  it('无官方 -> 选 OpenRouter (优先于 LLM)', () => {
+    const input = [
+      mkPricing('openai', 'gpt-5.6', 3.33, 'openrouter'),
+      mkPricing('openai', 'gpt-5.7', 999, 'llm-fetched-v1.1.8')  // LLM 编造 gpt-5.7 高价
+    ]
+    const result = __test.filterFlagshipPerVendor(input)
+    expect(result).toHaveLength(1)
+    expect(result[0].model).toBe('gpt-5.6')
+    expect(result[0].meta?.source).toBe('openrouter')
+  })
+
+  it('LLM 编造最新模型 (latestModels 命中) 不敌官方/OR 优先级', () => {
+    // 搜索证实 "qwen3.7-max 2026 发布" (latestModels 注入), 但 OR 有 qwen3-max 真实模型
+    const input = [
+      mkPricing('qwen', 'qwen3-max', 2.4, 'openrouter'),
+      mkPricing('qwen', 'qwen3.7-max', 6000, 'llm-fetched-v1.1.8')
+    ]
+    const result = __test.filterFlagshipPerVendor(input, new Set(['qwen3.7-max']))
+    expect(result).toHaveLength(1)
+    // 即使 latestModels 命中 LLM 编造名, 也选 OR 真实模型
+    expect(result[0].model).toBe('qwen3-max')
+    expect(result[0].meta?.source).toBe('openrouter')
   })
 })

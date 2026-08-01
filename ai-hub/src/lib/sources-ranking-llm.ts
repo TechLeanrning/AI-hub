@@ -61,7 +61,7 @@ import { getMeta, setMeta } from './storage-queue'
 import { fetchOpenRouterPricing } from './sources-pricing-openrouter'
 // v1.1.29: 搜索统一走 searchWeb (博查+Tavily), 不再直接调 searchBocha/fetchTavily
 // v1.1.20: 官方定价页直连 (L1 可信: 真实旗舰 + 真实价格 + 元/百万)
-import { fetchOfficialPricingDeepseek, EMBEDDED_DEEPSEEK_PRICING } from './sources-pricing-official'
+import { fetchOfficialPricingDeepseek, EMBEDDED_DEEPSEEK_PRICING, EMBEDDED_DOMESTIC_PRICING } from './sources-pricing-official'
 
 // === v1.1.19: 三源搜索融合 (豆包 + 博查 + Tavily) ===
 // 背景 (用户 2026-08-01 反馈 Infra 准确度): 原只走豆包单一搜索源, 证据不足
@@ -409,11 +409,30 @@ function extractLatestModelsFromSearch(results: SearchResult[], year: string): S
  * v1.1.10: 每厂商只 1 旗舰模型 (推翻 v1.1.9 "旗舰+性价比 2 个" 决策, per user 2026-07-21 第三轮反馈)
  * - vendor 模型 ≤ 1: 全保留 (Q3 工程决策, 保证 vendor 不消失)
  * - vendor 模型 > 1:
- *   - v1.1.12: 优先选搜索证实最新的模型 (latestModels 集合里的)
- *   - 旗舰 = 匹配 FLAGSHIP_PATTERNS 的最新版本那条 (v1.1.12: pickMostExpensive -> pickLatestVersion)
- *   - 无匹配则全组最新版本 (Q2 决策: 最新版本 fallback)
+ *   - v1.1.31: 选型优先级 source 可信度: official > openrouter > llm-fetched
+ *     (修复: 旧版 latestModels 优先可能选中 LLM 编造模型 deepseek-v4/qwen3.7-max, 把官方真实价挤掉)
+ *   - 同源内: 优先搜索证实最新 (latestModels), 否则旗舰 pattern 最新版本
  *   - 砍掉所有性价比/小版本变体 (不再保留 mini/flash/lite/fast 等)
  */
+/** v1.1.31: source 可信度优先级 (数字小 = 优先) */
+const SOURCE_PRIORITY: Record<string, number> = {
+  'official-deepseek': 0,
+  'official-embedded': 0,
+  'official': 0,
+  'openrouter': 1,
+  'llm-fetched-v1.1.8': 2,
+  'llm-fetched-v1.1.5': 2,
+  'llm-fetched-v1.1.3': 2,
+  'llm-fetched-v1.1.2': 2,
+  'llm-fetched': 2,
+  'fallback': 3
+}
+
+function sourcePriorityOf(r: PricingRecord): number {
+  const src = String((r.meta as { source?: unknown } | undefined)?.source ?? '')
+  return SOURCE_PRIORITY[src] ?? 2
+}
+
 function filterFlagshipPerVendor(records: PricingRecord[], latestModels?: Set<string>): PricingRecord[] {
   const byVendor = new Map<string, PricingRecord[]>()
   for (const r of records) {
@@ -435,21 +454,31 @@ function filterFlagshipPerVendor(records: PricingRecord[], latestModels?: Set<st
     // 极端情况: 全被过滤掉 (vendor 全是 mini/flash) -> 保留原组走 fallback, 不丢 vendor
     const pool = candidates.length > 0 ? candidates : group
 
-    // v1.1.12: 优先选搜索证实最新的模型 (per user "结合搜索判断最新模型")
-    if (latestModels && latestModels.size > 0) {
-      const latestInGroup = pool.filter((r) => latestModels.has(r.model.toLowerCase()))
-      if (latestInGroup.length > 0) {
-        const picked = pickLatestVersion(latestInGroup)
-        if (picked) { out.push(picked); continue }
-      }
+    // v1.1.31: 按 source 可信度分层 (官方 → OpenRouter → LLM), 高可信层的候选优先
+    const bySource = new Map<number, PricingRecord[]>()
+    for (const r of pool) {
+      const p = sourcePriorityOf(r)
+      if (!bySource.has(p)) bySource.set(p, [])
+      bySource.get(p)!.push(r)
     }
-
-    // v1.1.12: flagshipMatches 用 pickLatestVersion 代替 pickMostExpensive
-    // 旧版按价格选会选老但贵的模型 (o1-pro $600 > gpt-5.6-pro $15), 按版本号选最新更合理
-    const flagshipMatches = pool.filter((r) => isFlagship(r.model))
-    const picked = flagshipMatches.length > 0
-      ? pickLatestVersion(flagshipMatches)
-      : pickLatestVersion(pool)
+    const priorityLevels = [...bySource.keys()].sort((a, b) => a - b)
+    let picked: PricingRecord | undefined
+    for (const level of priorityLevels) {
+      const levelPool = bySource.get(level)!
+      // 同层内: 优先搜索证实最新的模型, 否则旗舰 pattern 最新版本
+      if (latestModels && latestModels.size > 0) {
+        const latestInLevel = levelPool.filter((r) => latestModels.has(r.model.toLowerCase()))
+        if (latestInLevel.length > 0) {
+          picked = pickLatestVersion(latestInLevel)
+          if (picked) break
+        }
+      }
+      const flagshipMatches = levelPool.filter((r) => isFlagship(r.model))
+      picked = flagshipMatches.length > 0
+        ? pickLatestVersion(flagshipMatches)
+        : pickLatestVersion(levelPool)
+      if (picked) break
+    }
     if (picked) out.push(picked)
   }
   return out
@@ -1470,7 +1499,9 @@ export async function getLlmPricing(): Promise<PricingRecord[]> {
         // v1.1.8: 并发拉 OpenRouter + LLM 搜 (OpenRouter 免费, 不消耗 LLM 配额)
         // v1.1.12: fetchPricingInternal 返 { records, latestModels } 传搜索信号
         // v1.1.20: 加官方定价页直连 (L1 可信: 真实旗舰 + 真实价格 + 元/百万)
-        const [officialPricing, openRouterPricing, llmResult] = await Promise.all([
+        // v1.1.31: 官方源 = deepseek 直连 (失败→内置官方价) + 4 家内置官方参考价 (智谱/Kimi/火山/阿里,
+        //   官方页 JS 渲染不可直连, 内置参考价 priority 0 压掉 LLM 幻觉价)
+        const [deepseekOfficial, openRouterPricing, llmResult] = await Promise.all([
           fetchOfficialPricingDeepseek().catch((err) => {
             // v1.1.23: 官方页直连失败 → 用内置官方价兜底 (2026-08-01 官方实测), 不落入过时 FALLBACK
             log.warn('official pricing failed, using embedded official prices', { fn: 'getLlmPricing', meta: { error: String(err) } })
@@ -1482,6 +1513,7 @@ export async function getLlmPricing(): Promise<PricingRecord[]> {
           }),
           fetchPricingInternal(traceId)
         ])
+        const officialPricing = [...deepseekOfficial, ...EMBEDDED_DOMESTIC_PRICING]
         const llmPricing = llmResult.records
         const latestModels = llmResult.latestModels
 
@@ -1489,6 +1521,12 @@ export async function getLlmPricing(): Promise<PricingRecord[]> {
         const cleanOpenRouter = openRouterPricing.filter((r) => !isOldModel(r.model))
 
         // v1.1.20: merge 优先级官方 → OpenRouter → LLM (可信度降序, 按 vendor+model 去重)
+
+        // v1.1.31: LLM USD 价交叉校验 — OpenRouter 已覆盖的 vendor, LLM 的 USD 记录直接丢弃
+        //   修复: 生产实测 LLM 把 "$0.435/百万" 报成 "0.435/千" → ×1000 显示 $435/百万 (差 1000 倍)
+        //   OR 是权威美元价源, 同 vendor 下 LLM 美元价只会添乱; LLM 仅保留 OR 未覆盖的 CNY 记录
+        const openRouterVendors = new Set(cleanOpenRouter.map((r) => r.vendor.toLowerCase()))
+        let llmUsdDropped = 0
 
         // merge: 官方 → OpenRouter → LLM (按 vendor+model 去重, 官方优先)
         const seen = new Set<string>()
@@ -1509,10 +1547,18 @@ export async function getLlmPricing(): Promise<PricingRecord[]> {
         }
         for (const r of llmPricing) {
           const key = `${r.vendor}|${r.model}`.toLowerCase()
-          if (!seen.has(key)) {
-            seen.add(key)
-            merged.push(r)
+          if (seen.has(key)) continue
+          // v1.1.31: LLM USD + OR 已覆盖该 vendor → 丢弃 (单位错位高发区)
+          if (r.currency === 'USD' && openRouterVendors.has(r.vendor.toLowerCase())) {
+            llmUsdDropped++
+            log.warn('pricing: drop LLM USD record (OpenRouter covers vendor)', {
+              fn: 'getLlmPricing',
+              meta: { vendor: r.vendor, model: r.model, inputPrice: r.inputPrice, outputPrice: r.outputPrice }
+            })
+            continue
           }
+          seen.add(key)
+          merged.push(r)
         }
 
         // v1.1.10: 每厂商只 1 旗舰 (推翻 v1.1.9 "旗舰+性价比 2 个" 决策)
@@ -1528,6 +1574,7 @@ export async function getLlmPricing(): Promise<PricingRecord[]> {
             openRouterCount: openRouterPricing.length,
             cleanOpenRouterCount: cleanOpenRouter.length,
             llmCount: llmPricing.length,
+            llmUsdDropped,
             latestModelCount: latestModels.size,
             mergedCount: merged.length,
             flagshipFilteredCount: flagshipFiltered.length,

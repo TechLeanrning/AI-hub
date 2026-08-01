@@ -130,3 +130,19 @@ export const EMBEDDED_DEEPSEEK_PRICING: readonly PricingRecord[] = [
   { vendor: 'deepseek', model: 'deepseek-v4-flash', inputPrice: 1, outputPrice: 2, currency: 'CNY', contextWindow: 1000000, changedAt: new Date().toISOString(), meta: { source: 'official-embedded' } },
   { vendor: 'deepseek', model: 'deepseek-v4-pro', inputPrice: 3, outputPrice: 6, currency: 'CNY', contextWindow: 1000000, changedAt: new Date().toISOString(), meta: { source: 'official-embedded' } }
 ]
+
+/**
+ * v1.1.31: 国产 4 家内置官方参考价 (智谱/Kimi/火山方舟/阿里百炼)
+ * - 背景: 4 家官方定价页均 JS 渲染/登录墙, HTML 直连解析不可行 (2026-08-01 实测:
+ *   zhipu/volc 空壳, kimi Mintlify JS, 阿里价格 JS 注入)
+ * - 数据: 项目内人工核对的公开行情参考价 (2026-07, 与 FALLBACK_PRICING 同源估值)
+ * - 作用: source='official-embedded' (priority 0) 在 filterFlagshipPerVendor 优先于
+ *   OpenRouter/LLM → 压掉 LLM 编造价 (qwen3.7-max ¥6000 幻觉); 官方 API 开放后再升级直连
+ * - 前端徽章: 'official-embedded' 显示"兜底" (与 FALLBACK 同款)
+ */
+export const EMBEDDED_DOMESTIC_PRICING: readonly PricingRecord[] = [
+  { vendor: 'zhipu', model: 'glm-5.2', inputPrice: 1000, outputPrice: 3000, currency: 'CNY', contextWindow: 1000000, changedAt: new Date().toISOString(), meta: { source: 'official-embedded' } },
+  { vendor: 'kimi', model: 'kimi-k3', inputPrice: 1000, outputPrice: 3000, currency: 'CNY', contextWindow: 128000, changedAt: new Date().toISOString(), meta: { source: 'official-embedded' } },
+  { vendor: 'doubao', model: 'doubao-seed-2-0-pro', inputPrice: 800, outputPrice: 2000, currency: 'CNY', contextWindow: 128000, changedAt: new Date().toISOString(), meta: { source: 'official-embedded' } },
+  { vendor: 'qwen', model: 'qwen3.8-max-preview', inputPrice: 400, outputPrice: 1200, currency: 'CNY', contextWindow: 128000, changedAt: new Date().toISOString(), meta: { source: 'official-embedded' } }
+]
