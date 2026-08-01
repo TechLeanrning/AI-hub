@@ -3,6 +3,7 @@
 // v2 (2026-07-21, proposal §2.5.4): Daily Brief 事件列表 (替代 IntelList 作为默认渲染)
 // - 装配 EventCard + RefreshButton + FilterBar + QueueStatusPanel
 // - 圣经 §B.4 (5 分钟仪式) + v1.1.14 回归 Today's Pick Top 1 (用户 2026-08-01 拍板)
+// - v1.1.33: 高于重要性阈值的今日事件全部显示 (用户反馈"只生成了一条"), 无达标兜底 Top 1 灰徽章
 // - 显示今日 (本地 0:00 起) final_score 最高 1 个事件, 永远显示, score < 6 降级灰徽章
 // - ?legacy=classify 时 BriefView 改用 IntelList, 不渲染本组件
 
@@ -54,18 +55,20 @@ const todayEvents = computed(() => {
   return props.events.filter((e) => e.evaluated_at >= start)
 })
 
-// Today's Pick = 今日 final_score 最高 1 条 (D2 决策, 排序前端保底)
-const dailyPick = computed<Event | null>(() => {
+// v1.1.33: Today's Pick 改"高于阈值全显示" (用户反馈 2026-08-01 "只生成了一条")
+// - 今日 final_score >= lowPriorityThreshold 的事件全部显示 (按分数降序)
+// - 今日无达标事件 → 兜底显示最高 1 条 (灰徽章, 保留原 v1.1.14 空态兜底)
+// - 取代旧 D2 决策 (只显示最高 1 条)
+const dailyPicks = computed<Event[]>(() => {
   const sorted = [...todayEvents.value].sort((a, b) => b.final_score - a.final_score)
-  return sorted[0] ?? null
+  const above = sorted.filter((e) => e.final_score >= (props.lowPriorityThreshold ?? 6))
+  return above.length > 0 ? above : (sorted[0] ? [sorted[0]!] : [])
 })
 
-// score < threshold → 低优先级降级显示 (永远显示, 不丢弃, D3 决策)
-// v1.1.18: 阈值来自 Settings 重要性阈值 (config.importanceThreshold), 默认 6
-const lowPriority = computed(() => {
-  const pick = dailyPick.value
-  return pick ? pick.final_score < props.lowPriorityThreshold : false
-})
+// 单条低优先级判定 (score < threshold → 灰徽章; 仅兜底那条可能触发)
+function isLowPriority(e: Event): boolean {
+  return e.final_score < (props.lowPriorityThreshold ?? 6)
+}
 </script>
 
 <template>
@@ -103,7 +106,7 @@ const lowPriority = computed(() => {
     </div>
 
     <div
-      v-else-if="!dailyPick"
+      v-else-if="dailyPicks.length === 0"
       class="rounded-lg border border-dashed border-gray-300 py-12 text-center text-sm text-gray-500 dark:border-gray-600 dark:text-gray-400"
       data-test="empty"
     >
@@ -116,8 +119,10 @@ const lowPriority = computed(() => {
       data-test="events"
     >
       <EventCard
-        :event="dailyPick"
-        :low-priority="lowPriority"
+        v-for="e in dailyPicks"
+        :key="e.id"
+        :event="e"
+        :low-priority="isLowPriority(e)"
         :show-actions="true"
         @open-detail="(id: string) => emit('item-click', id)"
       />

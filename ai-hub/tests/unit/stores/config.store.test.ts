@@ -19,18 +19,19 @@ describe('v1.1.16 config.store', () => {
     expect(config.fetchIntervalHours).toBe('daily')
   })
 
-  it('默认 enabledSources = v2 5 源全开 (github/llm-search/blogs/rss-mirror/tavily)', () => {
+  it('默认 enabledSources = v2 5 源 (github/llm-search/blogs/tavily 开, rss-mirror 关)', () => {
+    // v1.1.33: rss-mirror 默认关 (GFW 反代最慢, 与 blogs 重叠, 用户可 Settings 开)
     const config = useConfigStore()
     expect(config.enabledSources).toEqual({
       github: true,
       'llm-search': true,
       blogs: true,
-      'rss-mirror': true,
+      'rss-mirror': false,
       tavily: true
     })
   })
 
-  it('旧 LocalStorage (v1 源配置) → 缺新源 key 自动补默认 true, 已有选择保留', () => {
+  it('旧 LocalStorage (v1 源配置) → 缺新源 key 自动补默认, 已有选择保留', () => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify({
       theme: 'dark',
       fetchIntervalHours: 3,
@@ -43,9 +44,9 @@ describe('v1.1.16 config.store', () => {
     expect(config.fetchIntervalHours).toBe(3)
     expect(config.enabledSources['github']).toBe(true)
     expect(config.enabledSources['blogs']).toBe(false)
-    // 缺新源 key 补默认 true
+    // 缺新源 key 补默认
     expect(config.enabledSources['llm-search']).toBe(true)
-    expect(config.enabledSources['rss-mirror']).toBe(true)
+    expect(config.enabledSources['rss-mirror']).toBe(false)  // v1.1.33: 新默认关
     expect(config.enabledSources['tavily']).toBe(true)
   })
 

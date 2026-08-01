@@ -114,6 +114,11 @@ describe('v2 intel.store triggerFetchV2', () => {
     setActivePinia(createPinia())
     // v1.1.16: config.store 真接入 (源开关), 清 localStorage 防测试间配置污染
     localStorage.clear()
+    // v1.1.33: 显式启用 5 源 (config 默认 rss-mirror=false, 测试与默认解耦; 源开关测试自行覆盖)
+    const cfg = useConfigStore()
+    for (const key of ['github', 'llm-search', 'blogs', 'rss-mirror', 'tavily']) {
+      cfg.enabledSources[key] = true
+    }
     vi.clearAllMocks()
     // v2 路径: 不带 ?legacy=classify (走 v2 event 流程)
     if (typeof window !== 'undefined') {

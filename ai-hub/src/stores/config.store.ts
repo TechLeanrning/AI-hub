@@ -13,6 +13,8 @@ interface Config {
   fetchIntervalHours: 1 | 3 | 6 | 12 | 'daily' | 'manual'
   importanceThreshold: number
   // v1.1.16: 默认改 v2 5 源 (github/llm-search/blogs/rss-mirror/tavily); hn/arxiv 是 v1 历史源已移除
+  // v1.1.33: rss-mirror 默认关 (用户反馈"抓取太慢, 不需要的源先屏蔽" — GFW 反代最慢,
+  //   openai/deepmind 官方 RSS 与 blogs-deepmind 内容重叠, 可在 Settings 重新开启)
   enabledSources: Record<string, boolean>
   // v1.1.18: 移除 defaultModel (审计 A3 拍板: 死配置, 路由已全切 glm-5.2 无选择必要; v2 账号系统时再支持)
 }
@@ -21,7 +23,7 @@ const DEFAULTS: Config = {
   theme: 'auto',
   fetchIntervalHours: 'daily',
   importanceThreshold: 6.0,
-  enabledSources: { github: true, 'llm-search': true, blogs: true, 'rss-mirror': true, tavily: true }
+  enabledSources: { github: true, 'llm-search': true, blogs: true, 'rss-mirror': false, tavily: true }
 }
 
 function load(): Config {

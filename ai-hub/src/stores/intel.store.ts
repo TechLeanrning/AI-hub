@@ -137,26 +137,31 @@ export const useIntelStore = defineStore('intel', () => {
     // v1.1.16: 源开关过滤 (Settings → 数据源, 关掉的源不抓)
     const sources = ALL_V2_SOURCES.filter((s) => config.enabledSources[s.id] !== false)
 
-    // 1. 拉启用的 source (顺序 await, 失败不阻塞)
+    // 1. 拉启用的 source — v1.1.33: 顺序 await → Promise.all 并行 (用户反馈"抓取太慢";
+    //   各源内部 safeCall 独立, 并行不相互阻塞; 总耗时 = 最慢单源而非 5 源之和)
     // v1.1.31: 抓取窗口 24h → 7 天 (用户反馈 Today's Pick 过时; 数据源均支持长 since)
     //   每天凌晨 3 点抓一次 → 覆盖当天 + 最近一周, 事件不因错过窗口丢失
     const since = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000)
-    const allRaw: RawItem[] = []
-    for (const source of sources) {
-      try {
-        const raw = await source.fetch(since)
-        allRaw.push(...raw)
-        log.info('source done', {
-          traceId,
-          meta: { source: source.id, count: raw.length }
-        })
-      } catch (err) {
-        log.error('source failed', {
-          traceId,
-          meta: { source: source.id, err: String(err) }
-        })
-      }
-    }
+    const sourceResults = await Promise.all(
+      sources.map((source) =>
+        source.fetch(since)
+          .then((raw) => {
+            log.info('source done', {
+              traceId,
+              meta: { source: source.id, count: raw.length }
+            })
+            return raw
+          })
+          .catch((err) => {
+            log.error('source failed', {
+              traceId,
+              meta: { source: source.id, err: String(err) }
+            })
+            return [] as RawItem[]
+          })
+      )
+    )
+    const allRaw: RawItem[] = sourceResults.flat()
     log.info('all v2 sources done', {
       traceId,
       meta: { totalRaw: allRaw.length }
@@ -201,25 +206,29 @@ export const useIntelStore = defineStore('intel', () => {
     // v1.1.16: 源开关过滤 (v1 legacy 同款)
     const sources = ALL_V1_SOURCES.filter((s) => config.enabledSources[s.id] !== false)
 
-    // 1. 拉所有 source (顺序 await, 失败不阻塞)
+    // 1. 拉所有 source — v1.1.33: 并行 (与 V2 对齐)
     // v1.1.31: 抓取窗口 24h → 7 天 (与 V2 对齐)
     const since = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000)
-    const allRaw: RawItem[] = []
-    for (const source of sources) {
-      try {
-        const raw = await source.fetch(since)
-        allRaw.push(...raw)
-        log.info('source done', {
-          traceId,
-          meta: { source: source.id, count: raw.length }
-        })
-      } catch (err) {
-        log.error('source failed', {
-          traceId,
-          meta: { source: source.id, err: String(err) }
-        })
-      }
-    }
+    const sourceResults = await Promise.all(
+      sources.map((source) =>
+        source.fetch(since)
+          .then((raw) => {
+            log.info('source done', {
+              traceId,
+              meta: { source: source.id, count: raw.length }
+            })
+            return raw
+          })
+          .catch((err) => {
+            log.error('source failed', {
+              traceId,
+              meta: { source: source.id, err: String(err) }
+            })
+            return [] as RawItem[]
+          })
+      )
+    )
+    const allRaw: RawItem[] = sourceResults.flat()
     log.info('all v1 sources done', {
       traceId,
       meta: { totalRaw: allRaw.length }
