@@ -9,7 +9,7 @@
   └─ node scripts/prefetch.mjs
        ├─ 采集 4 源: github / 豆包搜索 / 国内 blogs (雷锋/开源中国/36氪) / tavily
        ├─ entity_extract (ark glm-5.2, prompt 与前端 event-cluster 同步)
-       ├─ signature 聚类 (多源 ≥2 晋升, 复刻 event-cluster)
+       ├─ signature 聚类 (晋升门槛与前端 event-cluster 同步: 含官方/论文源 ≥2, 纯 media ≥3)
        ├─ event_rank (ark glm-5.2, prompt 与前端 event-ranker 同步)
        └─ 输出 dist/prefetch/events.json
 

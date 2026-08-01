@@ -3,8 +3,8 @@ module: M3
 name: Parser (分类 + 评分 + 摘要)
 status: done
 completed_at: 2026-07-06
-version: 1.1.1
-ai_modified_count: 5
+version: 1.1.2
+ai_modified_count: 6
 last_ai_modified_at: 2026-08-01
 last_modified_by: DeepSeek V4 Flash
 ---
@@ -157,6 +157,7 @@ export async function summarize(
 | 2026-07-06 | Claude Opus 4.8 | 修测试断言错: `parser-classify.test.ts` 第 1 版断言 `call.traceId === undefined`, 但 M3 `classify` 在 `opts.traceId` 缺失时**自己 `newTraceId()` 兜底**后透传给 M1d, 实际行为是 string 不是 undefined。改为断言 `typeof call.traceId === 'string'` + regex 匹配 `^tr-\d+-[a-z0-9]+$`。**未改 M3 实施代码** (M3 行为正确, 测试断言写错)。 | 用户跑 vitest 报 1 失败: "AssertionError: expected 'tr-1783326396652-j8lvng' to be undefined" | 22/22 全过 | 否 (测试修) |
 | 2026-08-01 | DeepSeek V4 Flash | **v1.1.15 决策卡 (event-ranker, proposal 2026-08-01-decision-card.md accepted)**: 1) EVENT_RANK_PROMPT 加 impact_level (1-5) / action_items (3-5 条具体行动, 禁空话, 至少 1 条今天/本周可做) / risks (1-3 条) 输出 + 规则 (可选字段无法判断时省略); 2) EventRankResult 接口加 3 个 `unknown` 字段 (运行时校验, 不信任 LLM 类型); 3) 新增 4 个 sanitize helper: `sanitizeImpactLevel` (1-5 数字, 小数取整) / `sanitizeStringArray` (过滤非字符串空串, 空结果 undefined) / `sanitizeRecommendation` / `sanitizeTimeframe` (枚举校验, 原代码无运行时校验顺手补); 4) rankEvents 组装: recommendation/timeframe 校验兜底 (非法 → wait_for_more_info/watch), impact_level/action_items/risks 有值才写 Event (optional); 5) LLM 整体失败兜底不变 (中性字段 + 无决策字段). 新建 event-ranker.test.ts (12 case: happy path 透传 + 缺失兜底 + 非法丢弃 + 整体失败 + topN + sanitize helpers + score 公式回归). handoff frontmatter v1.0.0 → v1.1.0 (本次补记 07-21 v2 事件层改动, event-ranker 原无独立 handoff), §6 加本行 | 用户 2026-08-01 拍板 P0-2 决策卡闭环: 事件显示 "立即行动" 徽章但无具体行动建议, 圣经 §E.5 金标准第 1 条 "看完知道下一步做什么" 不达标. 走 §10.11 L3, proposal `2026-08-01-decision-card.md` accepted (用户拍板 3 项: v1+v2 都做 / optional 字段 / 加 impact_level) | 待用户跑 vitest (event-ranker 12 case) + typecheck + lint + dev 端到端 | 否 (L3 optional 字段扩展: Event 类型 +3 optional 字段, 旧数据无字段兼容; sanitize helper 为新增 export, 不破坏既有接口) |
 | 2026-08-01 | DeepSeek V4 Flash | **v1.1.21 日志分析修复 (用户提供完整 debug 日志)**: ① `event-cluster.ts` extractEntities batch 10→5 + maxTokens 3000→4000 (日志实测 batch=10 输出被 maxTokens 截断: 20/36 提取成功, 16 条 JSON parse failed 聚类降级); ② `event-ranker.ts` rankCandidates 同款 (日志实测 2 条候选即达 3000 上限截断) — 5 条/批输出空间翻倍, 截断率大幅下降. handoff frontmatter v1.1.0 → v1.1.1, ai_modified_count 4→5, §6 加本行 | 2026-08-01 生产日志: 事件层 entity_extract/event_rank 大量 JSON parse failed 与截断, 定位 maxTokens 不足 (batch 10 × 长决策字段 > 3000 tokens), 属参数配置问题非逻辑 bug | vitest 18 case (event-cluster 相关 + event-ranker 12) 全绿 + 全套 81 files passed + typecheck + lint 全绿 | 否 (L1 内部参数: BATCH_SIZE/maxTokens 常量, 接口不变) |
+| 2026-08-01 | DeepSeek V4 Flash | **v1.1.22 营销号防晋升 (event-cluster, 用户反馈 "豆包搜索返回营销号被聚类晋升")**: 1) 新增导出 `isPromotable(group)`: 含官方/论文源 (official/paper, HIGH_TRUST_TYPES) ≥2 源晋升, 纯低信任源 (media/social/aggregator/repo) **≥3 源才晋升** — 营销号/媒体通稿常 2 源互转 (豆包搜索 + 国内 blog 同为 media, 2 源即晋升, confidence 0.67), 2 源不足证伪; 2) clusterEvents Step 5 过滤改 `!isPromotable(group) continue` (单源一律不晋升, 多源验证原则不变); 3) 新建 event-cluster.test.ts (12 case: isPromotable 8 — 纯 media 1/2/3 源 + official/media + paper/media + media/social + repo 2 源 + meta 缺失默认 media; computeConfidence 回归 4 — 注意 source_types 是 buildCandidate 去重后数组, 2 同类型源无 typeBonus). handoff frontmatter v1.1.1 → v1.1.2, ai_modified_count 5→6, §6 加本行. **服务端 prefetch.mjs 聚类门槛同步** (纯 media ≥3 / 含官方论文 ≥2, 复刻一致性, 重新部署生效) | 2026-08-01 观察: 事件层 Top 1 常为营销号/通稿 (豆包搜索 + 36氪/雷锋 转发同一篇), 单日事件质量投诉; 方案按 session §37 记录 "media 源 source_count ≥3 或官方/论文源加权" | vitest event-cluster 12 case 全绿 + typecheck + lint (全套待跑) | 否 (L2 模块内: 新增导出 isPromotable, clusterEvents 行为变化 — 纯 media 2 源事件不再晋升, 低信任事件减少; 接口签名不变) |
 
 ## 7. 待办
 
