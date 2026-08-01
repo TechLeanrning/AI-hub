@@ -12,7 +12,8 @@ dist
 dist-ssr
 *.local
 
-# 环境变量 (含 secret)
+# 环境变量 (含 secret) — 2026-08-01 补: .env 也必须忽略 (曾被跟踪, 已 git rm --cached)
+.env
 .env.local
 .env.*.local
 

@@ -41,7 +41,24 @@ npm run build            # 生成 dist/ (events.json 会写到 dist/prefetch/)
 | 脚本内容 | `cd /www/wwwroot/ai-hub && node scripts/prefetch.mjs >> /www/wwwlogs/ai-hub-prefetch.log 2>&1` |
 
 > node 路径: 宝塔 Node 版本管理器里查看,如 `/www/server/nodejs/v22.x/bin/node`。
-> .env 已在项目根 (含 ARK_API_KEY/TAVILY_API_KEY/GITHUB_TOKEN),脚本自动读取。
+> .env 已在项目根 (含 ARK_API_KEY/TAVILY_API_KEY/GITHUB_TOKEN/BOCHA_API_KEY),脚本自动读取。
+
+### 2.1 nginx 反代 (v1.1.19: 博查)
+
+前端浏览器走相对路径 `/api/bocha`,dev 由 vite proxy 接,prod 需在宝塔 nginx 加:
+
+```nginx
+# 博查 Bocha (国内 AI 搜索, Infra 三源融合) — 与 /api/tavily 同款
+location /api/bocha/ {
+    proxy_pass https://api.bochaai.com/v1/;
+    proxy_ssl_server_name on;
+    proxy_set_header Host api.bochaai.com;
+    proxy_connect_timeout 15s;
+    proxy_read_timeout    30s;
+}
+```
+
+> 服务端 prefetch 脚本直连 api.bochaai.com (无 CORS 问题), 不需要此配置。
 
 ### 3. 首次手动验证
 

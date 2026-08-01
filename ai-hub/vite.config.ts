@@ -63,6 +63,12 @@ export default defineConfig({
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/api\/tavily/, '')
       },
+      // v1.1.19: 博查 Bocha (国内 AI 搜索, Infra 双源融合) — /api/bocha/web-search → api.bochaai.com/v1/web-search
+      '/api/bocha': {
+        target: 'https://api.bochaai.com',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/api\/bocha/, '/v1')
+      },
       '/api/rss/openai': {
         target: 'https://openai.com',
         changeOrigin: true,

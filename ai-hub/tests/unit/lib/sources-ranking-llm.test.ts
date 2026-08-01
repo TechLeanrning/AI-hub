@@ -55,6 +55,16 @@ vi.mock('@/lib/sources-pricing-openrouter', () => ({
   fetchOpenRouterPricing: (traceId: string) => mockOpenRouter(traceId)
 }))
 
+// v1.1.19: mock 博查 (默认返 [], 三源融合另一路为空, 不干扰既有断言)
+vi.mock('@/lib/sources-bocha', () => ({
+  searchBocha: () => Promise.resolve([])
+}))
+
+// v1.1.19: mock Tavily (默认返 [], 同上)
+vi.mock('@/lib/sources-tavily', () => ({
+  fetchTavily: () => Promise.resolve([])
+}))
+
 import { getLlmRanking, getLlmCampaigns, getLlmPricing, llmRankingSource, llmCampaignsSource, llmPricingSource, EXPECTED_RANKING_COUNT, DOMESTIC_RATIO, OVERSEAS_RATIO, PRICING_DOMESTIC_TOP, PRICING_OVERSEAS_TOP, DAILY_LLM_CALL_LIMIT, __test } from '@/lib/sources-ranking-llm'
 
 describe('M2c-llm-ranking constants (v1.1.5)', () => {

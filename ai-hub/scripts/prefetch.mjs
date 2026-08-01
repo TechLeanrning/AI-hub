@@ -199,6 +199,30 @@ async function arkSearch(env, query, count = 8) {
     .filter((r) => r.title && r.url)
 }
 
+// v1.1.19: 博查直连 (国内 AI 搜索, 服务端无 CORS 问题) — 返回真实 URL + summary 长文
+async function bochaSearch(env, query, count = 8) {
+  const key = env.BOCHA_API_KEY || env.VITE_BOCHA_API_KEY
+  if (!key) throw new Error('bocha key missing')
+  const res = await fetchWithTimeout('https://api.bochaai.com/v1/web-search', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${key}`
+    },
+    body: JSON.stringify({ query, count, summary: true })
+  }, 60000)
+  if (!res.ok) throw new Error(`bocha ${res.status}`)
+  const body = await res.json()
+  // 实测响应: { code: 200, data: { webPages: { value: [...] } } } — 注意 data 包层
+  return (body?.data?.webPages?.value ?? [])
+    .map((r) => ({
+      title: r.name ?? '',
+      url: r.url ?? '',
+      snippet: r.summary ?? r.snippet ?? ''
+    }))
+    .filter((r) => r.title && r.url)
+}
+
 // === 采集 (单源失败不阻塞) ===
 
 // 每源最大条数 (与前端 SourceConfig.maxItems 对齐: v2 5 源 ≈ 32 条/轮, 控制 LLM 配额)
@@ -301,6 +325,20 @@ async function collect(env) {
       return rows.slice(0, LIMIT_PER_SOURCE).map((r) => ({
         source: 'llm-search',
         external_id: `llm-search:${encodeURIComponent(r.url).slice(0, 64)}`,
+        title: r.title,
+        url: r.url,
+        snippet: r.snippet,
+        published_at: now,
+        meta: { source_type: 'media' }
+      }))
+    },
+    // v1.1.19: 博查源 (国内 AI 搜索, 真实 URL + summary) — 服务端直连, 失败降级
+    bocha: async () => {
+      const rows = await bochaSearch(env, '2026年 AI 大模型 最新发布 融资 政策 动态')
+      const now = new Date().toISOString()
+      return rows.slice(0, LIMIT_PER_SOURCE).map((r) => ({
+        source: 'bocha',
+        external_id: `bocha:${encodeURIComponent(r.url).slice(0, 64)}`,
         title: r.title,
         url: r.url,
         snippet: r.snippet,
