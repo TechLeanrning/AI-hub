@@ -20,12 +20,14 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type { PricingRecord } from '@/types/source'
 
 // === 必须 hoisted: vi.mock 工厂被 hoist 到 import 之前, 此时下面 const 还没初始化 ===
-const { mockArkSearch, mockChat, mockGetMeta, mockSetMeta, mockOpenRouter } = vi.hoisted(() => ({
+const { mockArkSearch, mockChat, mockGetMeta, mockSetMeta, mockOpenRouter, mockOfficialFetch } = vi.hoisted(() => ({
   mockArkSearch: vi.fn(),
   mockChat: vi.fn(),
   mockGetMeta: vi.fn(),
   mockSetMeta: vi.fn(),
-  mockOpenRouter: vi.fn()
+  mockOpenRouter: vi.fn(),
+  // v1.1.35: 官方直连 mock fn (默认返 [], 静默失败路径; 用例可注入)
+  mockOfficialFetch: vi.fn(() => Promise.resolve([]))
 }))
 
 // v1.1.25: searchAll 走 llm.search (路由) → deepseekProvider.search (Responses web_search)
@@ -68,7 +70,7 @@ vi.mock('@/lib/sources-tavily', () => ({
 // v1.1.23: 补 EMBEDDED_DEEPSEEK_PRICING export (getLlmPricing 官方失败 catch 分支引用)
 // v1.1.31: 补 EMBEDDED_DOMESTIC_PRICING (默认空, 避免影响既有 merge 断言; 优先级测试单独注入)
 vi.mock('@/lib/sources-pricing-official', () => ({
-  fetchOfficialPricingDeepseek: () => Promise.resolve([]),
+  fetchOfficialPricingDeepseek: (() => mockOfficialFetch()) as typeof import('@/lib/sources-pricing-official').fetchOfficialPricingDeepseek,
   EMBEDDED_DEEPSEEK_PRICING: [
     { vendor: 'deepseek', model: 'deepseek-v4-flash', inputPrice: 1, outputPrice: 2, currency: 'CNY', contextWindow: 1000000, changedAt: new Date().toISOString(), meta: { source: 'official-embedded' } },
     { vendor: 'deepseek', model: 'deepseek-v4-pro', inputPrice: 3, outputPrice: 6, currency: 'CNY', contextWindow: 1000000, changedAt: new Date().toISOString(), meta: { source: 'official-embedded' } }
@@ -404,14 +406,18 @@ describe('getLlmPricing', () => {
     })
 
     const result = await getLlmPricing()
-    expect(result).toHaveLength(1)
-    expect(result[0]!.vendor).toBe('qwen')
-    expect(result[0]!.model).toBe('qwen3.8-max-preview')
-    expect(result[0]!.inputPrice).toBe(0.004)
-    expect(result[0]!.outputPrice).toBe(0.012)
-    expect(result[0]!.currency).toBe('CNY')
-    expect(result[0]!.contextWindow).toBe(128000)
-    expect(result[0]!.meta?.source).toBe('llm-fetched-v1.1.8')  // v1.1.8 标识
+    // v1.1.35: 官方直连返空 → EMBEDDED 兜底 (deepseek 官方价 1 条) + LLM qwen 1 条 = 2
+    expect(result).toHaveLength(2)
+    const qwen = result.find((r) => r.vendor === 'qwen')!
+    expect(qwen.model).toBe('qwen3.8-max-preview')
+    expect(qwen.inputPrice).toBe(0.004)
+    expect(qwen.outputPrice).toBe(0.012)
+    expect(qwen.currency).toBe('CNY')
+    expect(qwen.contextWindow).toBe(128000)
+    expect(qwen.meta?.source).toBe('llm-fetched-v1.1.8')  // v1.1.8 标识
+    const ds = result.find((r) => r.vendor === 'deepseek')!
+    expect(ds.model).toBe('deepseek-v4-pro')
+    expect(ds.meta?.source).toBe('official-embedded')
     // v1.1.7: 5 个 search query (vs 之前 4, 加国产 top 10 补齐 4 家)
     expect(mockArkSearch).toHaveBeenCalledTimes(5)
     // v1.1.8: OpenRouter 也被调 (Promise.all)
@@ -429,8 +435,10 @@ describe('getLlmPricing', () => {
     })
 
     const result = await getLlmPricing()
-    expect(result).toHaveLength(1)
-    expect(result[0]!.model).toBe('kimi-v1')
+    // v1.1.35: deepseek EMBEDDED 兜底 1 条 + kimi-v1 = 2
+    expect(result).toHaveLength(2)
+    const kimi = result.find((r) => r.model === 'kimi-v1')!
+    expect(kimi.meta?.source).toBe('llm-fetched-v1.1.8')
   })
 
   // v1.1.5: 放宽 - 只有一个价格也保留 (旧版要求两者都有, 太严)
@@ -443,10 +451,11 @@ describe('getLlmPricing', () => {
     })
 
     const result = await getLlmPricing()
-    expect(result).toHaveLength(1)
-    expect(result[0]!.model).toBe('qwen3.8-max-preview')
-    expect(result[0]!.inputPrice).toBe(0.4)
-    expect(result[0]!.outputPrice).toBeUndefined()
+    // v1.1.35: deepseek EMBEDDED 兜底 1 条 + qwen = 2
+    expect(result).toHaveLength(2)
+    const qwenOnly = result.find((r) => r.model === 'qwen3.8-max-preview')!
+    expect(qwenOnly.inputPrice).toBe(0.4)
+    expect(qwenOnly.outputPrice).toBeUndefined()
   })
 
   // v1.1.5: LLM 完全没返 -> fallback 默认价格
@@ -497,9 +506,9 @@ describe('getLlmPricing', () => {
       ])
     })
     const result = await getLlmPricing()
-    // 4 个老模型被 hard filter 丢, 3 个 2026 最新保留
-    expect(result).toHaveLength(3)
-    expect(result.map((r) => r.model)).toEqual(expect.arrayContaining(['qwen3.8-max-preview', 'glm-5.2', 'gpt-5.6']))
+    // v1.1.35: 4 个老模型被 hard filter 丢 + 3 个 2026 最新保留 + deepseek EMBEDDED 兜底 = 4
+    expect(result).toHaveLength(4)
+    expect(result.map((r) => r.model)).toEqual(expect.arrayContaining(['qwen3.8-max-preview', 'glm-5.2', 'gpt-5.6', 'deepseek-v4-pro']))
     expect(result.find((r) => r.model === 'gpt-4')).toBeUndefined()
     expect(result.find((r) => r.model === 'claude-3-opus')).toBeUndefined()
     expect(result.find((r) => r.model === 'deepseek-v3')).toBeUndefined()
@@ -531,8 +540,9 @@ describe('getLlmPricing', () => {
     })
 
     const result = await getLlmPricing()
-    // 去重后 3 条: openai/gpt-5.6 (OpenRouter 优先) + anthropic/claude-opus-4.8 (OpenRouter) + qwen/qwen3.8-max-preview (LLM 补缺)
-    expect(result).toHaveLength(3)
+    // v1.1.35: 去重后 4 条: openai/gpt-5.6 (OpenRouter) + anthropic/claude-opus-4.8 (OpenRouter)
+    //   + qwen/qwen3.8-max-preview (LLM 补缺) + deepseek (EMBEDDED 兜底)
+    expect(result).toHaveLength(4)
     // OpenRouter 优先: openai/gpt-5.6 用 OpenRouter 的价 (1.11, 不是 LLM 的 99.9)
     const openai = result.find((r) => r.vendor === 'openai' && r.model === 'gpt-5.6')
     expect(openai!.inputPrice).toBe(1.11)
@@ -1435,5 +1445,61 @@ describe('filterFlagshipPerVendor source 优先级 (v1.1.31)', () => {
     expect(result).toHaveLength(1)
     expect(result[0].model).toBe('glm-5.2')
     expect(result[0].meta?.source).toBe('official-ref')
+  })
+
+  it('v1.1.35: LLM vendor 归一化 (zhipu→glm) → 与 official-ref 同 key 不再重复', async () => {
+    // 本 describe 无 beforeEach 的 getMeta/OpenRouter 默认, 补 setup (与 getLlmPricing describe 对齐)
+    mockGetMeta.mockImplementation((key: string) => {
+      if (key === 'dailyLlmCallCount') return Promise.resolve(0)
+      if (key === 'lastDailyReset') return Promise.resolve(new Date().toISOString())
+      return Promise.resolve(null)
+    })
+    mockOpenRouter.mockResolvedValue([])
+    // LLM 输出 vendor 'zhipu' glm-5.2, official-ref 是 'glm' glm-5.2 — 归一化后同 key 去重
+    mockArkSearch.mockResolvedValue([
+      { title: 'GLM 价格', url: 'https://zhipu.com', snippet: 'glm-5.2 2026 价格' }
+    ])
+    mockChat.mockResolvedValueOnce({
+      content: JSON.stringify([
+        { vendor: 'zhipu', model: 'glm-5.2', inputPrice: 1400, outputPrice: 3200, currency: 'CNY', contextWindow: 200000, reason: 'LLM 抓的' }
+      ])
+    })
+    // 注入官方参考价 (同 key glm|glm-5.2)
+    vi.mocked(mockOpenRouter).mockResolvedValueOnce([
+      { vendor: 'glm', model: 'glm-5.2', inputPrice: 1000, outputPrice: 3000, currency: 'CNY', contextWindow: 1000000, changedAt: new Date().toISOString(), meta: { source: 'official-ref' } }
+    ])
+
+    const result = await getLlmPricing()
+    const glmRows = result.filter((r) => r.vendor === 'glm' || r.vendor === 'zhipu')
+    // 归一化后 zhipu→glm, 同 key glm|glm-5.2 官方参考先占 → LLM 被去重 → 只 1 条
+    expect(glmRows).toHaveLength(1)
+    expect(glmRows[0]!.meta?.source).toBe('official-ref')
+  })
+
+  it('v1.1.35: 官方直连静默返回空 → EMBEDDED 兜底 (LLM deepseek 幻觉价被压)', async () => {
+    // 本 describe 无 beforeEach 的 getMeta/OpenRouter 默认, 补 setup
+    mockGetMeta.mockImplementation((key: string) => {
+      if (key === 'dailyLlmCallCount') return Promise.resolve(0)
+      if (key === 'lastDailyReset') return Promise.resolve(new Date().toISOString())
+      return Promise.resolve(null)
+    })
+    mockOpenRouter.mockResolvedValue([])
+    mockArkSearch.mockResolvedValue([
+      { title: 'DeepSeek 价格', url: 'https://deepseek.com', snippet: 'deepseek-v4-pro 价格' }
+    ])
+    mockChat.mockResolvedValueOnce({
+      content: JSON.stringify([
+        { vendor: 'deepseek', model: 'deepseek-v4-pro', inputPrice: 435, outputPrice: 870, currency: 'CNY', contextWindow: 1000000, reason: 'LLM 幻觉价' }
+      ])
+    })
+    // 官方直连 resolve([]) 静默失败 (解析不到模型行, 不抛错)
+    mockOfficialFetch.mockResolvedValueOnce([])
+
+    const result = await getLlmPricing()
+    const ds = result.filter((r) => r.vendor === 'deepseek' && r.model === 'deepseek-v4-pro')
+    expect(ds).toHaveLength(1)
+    // EMBEDDED 兜底 (3/6 元) 压掉 LLM 幻觉 435
+    expect(ds[0]!.meta?.source).toBe('official-embedded')
+    expect(ds[0]!.outputPrice).toBe(6)
   })
 })

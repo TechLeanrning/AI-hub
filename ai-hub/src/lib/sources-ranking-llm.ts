@@ -266,6 +266,32 @@ function isDomestic(vendor: string): boolean {
   return DOMESTIC_VENDORS.has(vendor.toLowerCase().trim())
 }
 
+// === v1.1.35: LLM 输出 vendor 归一化 (与 OpenRouter VENDOR_PREFIX_MAP 对齐) ===
+/**
+ * LLM 常输出 zhipu/moonshot/alibaba 等别名, 与项目统一名 (glm/kimi/qwen) 不同 key
+ * → filterFlagshipPerVendor 按 vendor 分组各自保留 → 同模型重复显示
+ * (生产实测: "zhipu glm-5.2 LLM 抓取" 与 "glm glm-5.2 official-ref" 并存)
+ * 归一化后与官方/OR 同 key → merge 去重 + 优先级正常生效
+ */
+const LLM_VENDOR_NORMALIZE: Record<string, string> = {
+  zhipu: 'glm',
+  bigmodel: 'glm',
+  moonshot: 'kimi',
+  moonshotai: 'kimi',
+  alibaba: 'qwen',
+  bytedance: 'doubao',
+  volcengine: 'doubao',
+  volc: 'doubao',
+  'meta-llama': 'meta',
+  mistralai: 'mistral',
+  xai: 'xai',
+  '01-ai': '01-ai',
+  baidu: 'baidu',
+  iflytek: 'iflytek',
+  tencent: 'tencent',
+  huawei: 'huawei'
+}
+
 // === v1.1.10: 海外 vendor 白名单 (ranking OpenRouter 候选池过滤, 避免 100+ 模型全塞 LLM) ===
 /**
  * 海外厂商白名单 (与 PRICING_SYSTEM prompt 中 "海外: OpenAI/Anthropic/Google/Meta/Mistral/Cohere" 对齐)
@@ -1432,7 +1458,9 @@ async function fetchPricingInternal(traceId: string): Promise<{ records: Pricing
   const now = new Date().toISOString()
   const filtered = parsed
     .map((r) => {
-      const vendor = String(r.vendor ?? '').toLowerCase().trim()
+      // v1.1.35: vendor 归一化 (zhipu→glm / moonshot→kimi / alibaba→qwen 等, 与官方/OR 同 key)
+      const vendorRaw = String(r.vendor ?? '').toLowerCase().trim()
+      const vendor = LLM_VENDOR_NORMALIZE[vendorRaw] ?? vendorRaw
       const model = String(r.model ?? '').trim()
       const inputPrice = Number(r.inputPrice)
       const outputPrice = Number(r.outputPrice)
@@ -1518,7 +1546,14 @@ export async function getLlmPricing(): Promise<PricingRecord[]> {
           }),
           fetchPricingInternal(traceId)
         ])
-        const officialPricing = [...deepseekOfficial]
+        // v1.1.35: 官方直连"静默失败"兜底 — parseDeepseekPricing 解析失败返回 [] 不抛错,
+        //   catch 分支不触发 → 官方价全空 → LLM 的 deepseek 幻觉价 (¥435) 残留
+        const officialPricing = deepseekOfficial.length > 0
+          ? deepseekOfficial
+          : (() => {
+              log.warn('official pricing empty, using embedded official prices', { fn: 'getLlmPricing' })
+              return [...EMBEDDED_DEEPSEEK_PRICING]
+            })()
         const llmPricing = llmResult.records
         const latestModels = llmResult.latestModels
 
