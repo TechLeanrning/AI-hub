@@ -3,8 +3,8 @@ module: M2c
 name: L2 LLM 价格监控 + (v1.1.5) ModelRanking 多维评分 + LLM-driven 活动/价格
 status: done
 completed_at: 2026-07-06
-version: 1.1.14
-ai_modified_count: 13
+version: 1.1.20
+ai_modified_count: 15
 last_ai_modified_at: 2026-08-01
 last_modified_by: DeepSeek V4 Flash
 ---

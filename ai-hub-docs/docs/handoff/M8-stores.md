@@ -3,11 +3,10 @@ module: M8
 name: Pinia Stores (Intel / Weekly / Infra)
 status: done
 completed_at: 2026-07-07
-version: 1.1.7
-ai_modified_count: 8
+version: 1.1.8
+ai_modified_count: 9
 last_ai_modified_at: 2026-08-01
 last_modified_by: DeepSeek V4 Flash
-last_modified_by: Claude Sonnet 4.6
 ---
 
 # 模块交接: M8-stores (Pinia 状态管理: Intel / Weekly / Infra)
@@ -206,6 +205,7 @@ export const useInfraStore = defineStore('infra', () => {
 | 2026-07-14 | Claude Sonnet 4.6 | **v1.1.5 微调 (proposal 2026-07-14-infra-ranking-v4 accepted, supersedes v3)**: 1) 内部接口签名不变 (4 state + 4 action 维持); 2) 依赖的 M2c constants 变 (`DAILY_LLM_CALL_LIMIT` 30 → 60, 因 v1.1.5 查询数翻倍 + maxResults 升 15); 3) M9 InfraView 加 `refreshAll` 页面级按钮 (原本只在 store 内部 + 凌晨 3 点定时调用, 现在 UI 可手动触发); 4) 3 个 refresh action 行为不变 (透传 LLM-driven source 数据), UI 侧处理 score desc 排序. handoff v1.1.3 → v1.1.5, ai_modified_count 5→6. | 用户 2026-07-14 反馈 "厂商活动与计划与 LLM 价格市场 (实时抓取) 没有同步刷新" → M9 加 "刷新全部" 按钮, store 调 refreshAll (并行 3 个). 走 §10.11 已记录于 proposal `2026-07-14-infra-ranking-v4.md` accepted (supersedes v3). | 待用户跑 vitest (infra.store.test.ts 9 case 不变) + dev 端到端 | 否 (内部 store 接口不变, 仅行为变化 — 3 个 refresh action 仍 1:1 透传 M2c; 新增 UI 装配 — M9 装配 refreshAll 按钮, M7 PricingBoard 装配 refresh 按钮; M2c prompt/schema 改造在 M2c handoff 详细记录) |
 | 2026-08-01 | DeepSeek V4 Flash | **v1.1.16 Daily 自动抓取 + Settings 源开关 (用户拍板: 每天 1 次 + 跨轮去重纳入)**: 1) intel.store: `_config` → `config`, triggerFetchV2/V1 按 `enabledSources[id] !== false` 过滤源 (Settings 源开关真接入, 之前是死配置); 2) triggerFetchV2 入库 `setCachedEvents` → `upsertEventsBySignature` (M4 新函数, 跨轮去重); 3) config.store: `fetchIntervalHours` 加 `'daily'` 模式默认值 (1\|3\|6\|12\|'daily'\|'manual'), DEFAULTS.enabledSources 改 v2 5 源 (github/llm-search/blogs/rss-mirror/tavily), load() 嵌套 merge (旧 LocalStorage 缺新源 key 补默认 true, 用户选择保留). 测试: intel.store.v2.test.ts +2 case (关 tavily 不抓 / 全关空抓) + beforeEach localStorage.clear, 新建 config.store.test.ts (4 case). | 用户 2026-08-01 拍板 "1 和 4 先不做, 2 和 3 先实现": Daily 自动抓取 (2) + Settings 源开关接入 v2 (3). 跨轮去重是自动抓取的前置 (v2 每次聚类生成新 uuid, 同事件重复堆积, 手动抓已存在, 自动抓放大) | 待用户跑 vitest (intel.store.v2 11 case + config.store 4 case) + typecheck + lint + dev 端到端 | 否 (L2: 内部改调度/过滤, store 对外接口不变; config.store 类型扩展 'daily' 是 L3 但旧值 (数字/manual) 全部兼容, 走 §10.11 由用户拍板默认值) |
 | 2026-08-01 | DeepSeek V4 Flash | **v1.1.18 移除 defaultModel (审计 A3, 用户拍板选 a)**: config.store 删除 `defaultModel` 字段 (interface/DEFAULTS/ref/save/watch/return) — 死配置 (llm-router ROUTE_TABLE 静态, 从不读它; Settings 选了不生效). 路由已全切 glm-5.2, 模型选择无意义; v2 账号系统再支持. ConfigForm 同步删"默认模型"select + modelOptions. 旧 LocalStorage 残留 defaultModel key 无消费方, 无害. | 审计发现 Settings "默认模型"是死配置 (PRD §4.5 要求但实现未接线); 用户拍板: 移除设置项标注 v2 支持 | vitest 877 passed + typecheck + lint 全绿 | 是 (L3 删字段: config.store 对外接口删除 defaultModel, 但唯一消费方 ConfigForm 同步删除, 无第三方调用) |
+| 2026-08-01 | DeepSeek V4 Flash | **v1.1.21 prefetch SPA fallback 防护 (日志分析修复)**: `prefetch.ts` fetchPrefetchEvents 改 `res.text()` 后校验以 `{` 开头 — dev vite / prod nginx 对不存在路径返回 200 + index.html (HTML 非 JSON, 非 404), 旧 `res.json()` 对 HTML 响应 JSON.parse 报错, 每轮刷新刷错误日志; HTML/空响应一律按 missing 降级 (不再抛错), 404/过期/错误路径不变. prefetch.test.ts mock 同步 text() 模式 (+3 case 断言不变). handoff frontmatter v1.1.7 → v1.1.8, ai_modified_count 8→9, §6 加本行 | 2026-08-01 生产 debug 日志: prefetch events.json 不存在时 JSON.parse 报错刷屏; 根因 SPA fallback (vite/nginx 对任意路径返 index.html 200) | vitest 全套 81 files passed + typecheck + lint 全绿 | 否 (L1 内部实现: fetchPrefetchEvents 返回类型/行为契约不变 (missing/stale/error/merged), 仅响应解析方式改) |
 
 ## 7. 待办
 
