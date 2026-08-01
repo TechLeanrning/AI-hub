@@ -901,6 +901,22 @@ ${latestModels.length > 0 ? latestModels.map((m) => `- ${m}`).join('\n') : '- (�
 
 **真实性 > 数量**: 找不到的价格就少输出, 严禁编造. 搜索不到的模型不要列.`
 
+// v1.1.39: RANKING DS 联网搜索指令 (搜索+8维评分一步出 JSON, 非 thinking + json_object)
+const RANKING_DS_PROMPT = `你是 AI 模型排名分析师。使用联网搜索查找当前最新主流大模型, 输出 10 条排名 (7 个中国模型 + 3 个海外模型)。
+要求:
+1. 模型必须来自搜索结果且真实存在, 每个厂商只 1 个最新旗舰 (不要旧版本/mini/flash/lite/instruct/7b 等变体)
+2. 输出 JSON 数组, 每条: {"vendor": "英文小写厂商名", "model": "模型名", "scores": {"coding": 1-10, "agent": 1-10, "reasoning": 1-10, "math": 1-10, "multimodal": 1-10, "general": 1-10, "speed": 1-10, "tool": 1-10}, "reason": "≤40字中文"}
+3. 10=最强 1=最弱, 基于搜索到的真实能力评测/文档
+只输出 JSON, 不要任何其他文字。`
+
+// v1.1.39: CAMPAIGNS DS 联网搜索指令 (搜索+活动抽取一步出 JSON)
+const CAMPAIGNS_DS_PROMPT = `你是 AI 行业活动情报分析师。使用联网搜索查找当前真实有效的 AI 厂商活动。
+要求:
+1. 真实性优先: 活动必须来自搜索结果且真实存在, 搜索不到就不输出; 已结束活动不要输出
+2. 优先: API 免费额度 / 开发者计划 / Coding Plan / Token Plan / Hackathon / 技术活动 / 社区活动 / 教育资源
+3. 输出 JSON 数组, 每条: {"vendor": "英文小写厂商名", "title": "活动名", "summary": "≤80字中文", "audience": "developer"或"user", "type": "credits/discount/coding_plan/token_plan/free_tier/hackathon/tutorial 等", "group": "plan/pricing/event/education/community/other", "deadline": "YYYY-MM-DD (长期有效省略)", "link": "真实 https URL (来自搜索结果)", "reason": "1句中文为什么真实"}
+只输出 JSON, 不要任何其他文字。`
+
 // === 1. Ranking Source (LLM 实时搜 Top 10 × 8 维) ===
 // VALID_DIMENSIONS 已 import 自 types/source (v1.1.3, UI 共享)
 
@@ -961,7 +977,18 @@ async function fetchRankingInternal(traceId: string): Promise<ModelRanking[]> {
     }
   })()
 
-  const [searchResults, openRouterCandidates] = await Promise.all([searchResultsPromise, openRouterCandidatesPromise])
+  // v1.1.39: DS 联网搜索通道 (搜索+8维评分一步出 JSON) — 失败静默降级
+  const dsRankingPromise = safeCall('M2c-llm-ranking', 'fetchRankingInternal.dsWebSearch', async () => {
+    const raw = await deepseekWebSearch(
+      RANKING_DS_PROMPT,
+      `查询 ${m.zh} AI 旗舰模型最新发布与综合能力排名 (DeepSeek Qwen GLM Kimi Doubao MiniMax Claude GPT Gemini Llama Mistral)`,
+      traceId,
+      { maxTokens: 8000, timeoutMs: 90000 }
+    )
+    return parseJSON<LlmRankingResult[]>(raw, [], 'ds-ranking')
+  }, [] as LlmRankingResult[])
+
+  const [searchResults, openRouterCandidates, dsRanking] = await Promise.all([searchResultsPromise, openRouterCandidatesPromise, dsRankingPromise])
 
   // dedupe by URL (preserve order)
   const seen = new Set<string>()
@@ -990,10 +1017,18 @@ async function fetchRankingInternal(traceId: string): Promise<ModelRanking[]> {
 
   // v1.1.8: 改 parseJSON<LlmRankingResult[]> (替代 parseMarkdownTable)
   const parsed = parseJSON<LlmRankingResult[]>(res.content, [], 'ranking')
-  log.info('ranking: parsed JSON', { fn: 'fetchRankingInternal', meta: { rowCount: parsed.length } })
+  log.info('ranking: parsed JSON', { fn: 'fetchRankingInternal', meta: { rowCount: parsed.length, dsCount: dsRanking.length } })
+
+  // v1.1.39: 合并 DS 结果 (搜索证实, 优先) + 现有 LLM 结果 (按 vendor 去重, DS 先占)
+  const byVendorRank = new Map<string, LlmRankingResult>()
+  for (const r of [...dsRanking, ...parsed]) {
+    const v = String(r.vendor ?? '').toLowerCase().trim()
+    if (v && !byVendorRank.has(v)) byVendorRank.set(v, r)
+  }
+  const mergedRanking = [...byVendorRank.values()]
 
   // v1.1.9: 强制 7:3 比例 (LLM 即使返 5:5 / 8:2, 这里按平均分 top 7 + top 3 重排)
-  const enforced = enforceDomesticOverseasRatio(parsed)
+  const enforced = enforceDomesticOverseasRatio(mergedRanking)
 
   const now = new Date().toISOString()
   const out: ModelRanking[] = []
@@ -1258,6 +1293,20 @@ async function fetchCampaignsInternal(traceId: string): Promise<VendorCampaign[]
     }
   }
 
+  // v1.1.39: DS 联网搜索通道 (搜索+活动抽取一步出 JSON) — 失败静默降级
+  const dsCampaigns = await safeCall('M2c-llm-ranking', 'fetchCampaignsInternal.dsWebSearch', async () => {
+    const raw = await deepseekWebSearch(
+      CAMPAIGNS_DS_PROMPT,
+      `查询 ${m.zh} AI 厂商当前有效的开发者活动与计划: ${queries.join('; ')}。今天的日期: ${new Date().toISOString().slice(0, 10)}`,
+      traceId,
+      { maxTokens: 8000, timeoutMs: 90000 }
+    )
+    return parseJSON<LlmCampaignsResult[]>(raw, [], 'ds-campaigns')
+  }, [] as LlmCampaignsResult[])
+  if (dsCampaigns.length > 0) {
+    log.info('campaigns: ds web_search parsed', { fn: 'fetchCampaignsInternal', meta: { dsCount: dsCampaigns.length } })
+  }
+
   // v1.1.24: 宽松重试 (第一次空输出 → 追加宽松指令重试, 避免直接兜底) + maxTokens 4000→6000 (防截断, v1.1.21 事件层教训)
   // v1.1.26: maxTokens 6000→60000 (保留 thinking, 上限加一个量级)
   const parsed = await chatJSONWithLenientRetry<LlmCampaignsResult>(
@@ -1268,7 +1317,22 @@ async function fetchCampaignsInternal(traceId: string): Promise<VendorCampaign[]
     traceId,
     { maxTokens: 60000, temperature: 0.2 }
   )
-  log.info('campaigns: parsed JSON', { fn: 'fetchCampaignsInternal', meta: { rowCount: parsed.length } })
+  log.info('campaigns: parsed JSON', { fn: 'fetchCampaignsInternal', meta: { rowCount: parsed.length, dsCount: dsCampaigns.length } })
+
+  // v1.1.39: 合并 DS 结果 (搜索证实, 优先) + 现有 LLM 结果 (按 vendor+link 去重, DS 先占;
+  //   link 不可规范化时退 title — DS/LLM 标题常略有差异, link 更可靠)
+  const seenCamp = new Set<string>()
+  const combined: LlmCampaignsResult[] = []
+  for (const r of [...dsCampaigns, ...parsed]) {
+    const vendor = String(r.vendor ?? '').toLowerCase().trim()
+    if (!vendor) continue
+    const linkNorm = normalizeUrlForMatch(String(r.link ?? ''))
+    const key = `${vendor}|${linkNorm ?? String(r.title ?? '').trim().toLowerCase()}`
+    if (!seenCamp.has(key)) {
+      seenCamp.add(key)
+      combined.push(r)
+    }
+  }
 
   // v1.1.5: 兜底默认活动 (LLM 完全没返 / 返了但都被过滤掉时, 给个最小可用集合)
   // 每个 vendor 一个常见活动, 用户至少能看到东西
@@ -1284,7 +1348,7 @@ async function fetchCampaignsInternal(traceId: string): Promise<VendorCampaign[]
   // v1.1.20: allowedLinks 已在 chatWithRetry 前声明 (注入 prompt 白名单)
   const now = new Date().toISOString()
   const todayMs = new Date(today).getTime()
-  const filtered = parsed
+  const filtered = combined
     .map((r): VendorCampaign | null => {
       const vendor = String(r.vendor ?? '').toLowerCase().trim()
       const title = String(r.title ?? '').trim()

@@ -607,6 +607,46 @@ describe('getLlmPricing', () => {
     expect(result.length).toBeGreaterThan(0)
     expect(mockDsWebSearch).toHaveBeenCalledTimes(1)
   })
+
+  it('v1.1.39: ranking DS web_search 合并 (DS 优先, 失败降级)', async () => {
+    // DS 返回 2 条 (glm + kimi), 现有 LLM 返回 2 条 (glm 同 vendor + openai)
+    mockArkSearch.mockResolvedValue([{ title: 'r', url: 'https://x.com', snippet: '2026 新模型' }])
+    mockDsWebSearch.mockResolvedValue(JSON.stringify([
+      { vendor: 'glm', model: 'glm-5.2', scores: { coding: 9, agent: 9, reasoning: 9, math: 8, multimodal: 7, general: 9, speed: 8, tool: 8 }, reason: 'DS 搜索证实' },
+      { vendor: 'kimi', model: 'kimi-k3', scores: { coding: 8, agent: 8, reasoning: 7, math: 7, multimodal: 7, general: 8, speed: 9, tool: 7 }, reason: 'DS 搜索证实' }
+    ]))
+    mockChat.mockResolvedValue({
+      content: JSON.stringify([
+        { vendor: 'glm', model: 'glm-5.0', scores: { coding: 8, agent: 8, reasoning: 8, math: 8, multimodal: 6, general: 8, speed: 7, tool: 7 }, reason: 'LLM 旧' },
+        { vendor: 'openai', model: 'gpt-5.6', scores: { coding: 9, agent: 9, reasoning: 9, math: 9, multimodal: 8, general: 9, speed: 9, tool: 8 }, reason: 'LLM' }
+      ])
+    })
+
+    const result = await getLlmRanking()
+    // glm 只有 DS 那条 (vendor 去重, DS 优先) — 不会有 glm-5.0
+    const glmModels = result.filter((r) => r.vendor === 'glm').map((r) => r.model)
+    expect(glmModels).not.toContain('glm-5.0')
+    expect(result.some((r) => r.vendor === 'kimi')).toBe(true)
+    expect(result.some((r) => r.vendor === 'openai')).toBe(true)
+  })
+
+  it('v1.1.39: campaigns DS web_search 合并 (DS 优先, 失败降级)', async () => {
+    mockArkSearch.mockResolvedValue([{ title: 'r', url: 'https://deepseek.com', snippet: 'credits' }])
+    mockDsWebSearch.mockResolvedValue(JSON.stringify([
+      { vendor: 'deepseek', title: '新用户送 $100 (DS)', summary: 'DS 搜索证实', audience: 'developer', type: 'credits', group: 'pricing', deadline: '2026-12-31', link: 'https://deepseek.com/promo', reason: 'DS 搜索' }
+    ]))
+    mockChat.mockResolvedValue({
+      content: JSON.stringify([
+        { vendor: 'deepseek', title: '新用户送 $100 (LLM)', summary: 'LLM 抓的', audience: 'developer', type: 'credits', group: 'pricing', deadline: '2026-12-31', link: 'https://deepseek.com/promo', reason: 'LLM' }
+      ])
+    })
+
+    const result = await getLlmCampaigns()
+    const ds = result.filter((c) => c.vendor === 'deepseek')
+    // 同 vendor+title 去重 → 只 1 条 (DS 先占)
+    expect(ds).toHaveLength(1)
+    expect(ds[0]!.summary).toBe('DS 搜索证实')
+  })
 })
 
 // v1.1.9: 强制 7:3 国内:海外比例 (per user 2026-07-21 反馈 "7 国内 3 国外")
