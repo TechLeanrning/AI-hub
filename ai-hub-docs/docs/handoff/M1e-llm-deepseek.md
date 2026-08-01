@@ -1,79 +1,70 @@
 ---
 module: M1e
-name: DeepSeek Responses API provider (v1.1.25 全量迁移, 替代 M1a-llm-ark + M1b-llm-minimax)
+name: DeepSeek Responses API provider (v1.1.25 鍏ㄩ噺杩佺Щ, 鏇夸唬 M1a-llm-ark + M1b-llm-minimax)
 status: done
 completed_at: 2026-08-01
-version: 1.1.1
-ai_modified_count: 2
+version: 1.1.2
+ai_modified_count: 3
 last_ai_modified_at: 2026-08-01
 last_modified_by: DeepSeek V4 Flash
 ---
 
-# 模块交接: M1e-llm-deepseek (DeepSeek Responses API provider)
+# 妯″潡浜ゆ帴: M1e-llm-deepseek (DeepSeek Responses API provider)
 
-> **v1.1.25 (2026-08-01, proposal 2026-08-01-deepseek-migration.md accepted, 用户拍板 R2)**:
-> 火山方舟 (M1a glm-5.2 chat + 豆包搜索) + Minimax (M1b) 全量迁移 → DeepSeek V4-Flash 正式版 (2026-07-31 上线) + 新 Responses API。
-> 迁移理由: 用户要求 (成本 + 官方 Responses API + 内置 web_search 替代豆包), 评估结论: CORS 实测浏览器可直连 (免 proxy), 官方文档确认 Responses API + web_search 工具。
-> M1a/M1b 模块已删除 (src/lib/llm-ark/ + llm-minimax/), 本模块继承其 `LLMProvider` 接口契约。
-
-## 1. 对外接口 (本模块的"宪法")
+> **v1.1.25 (2026-08-01, proposal 2026-08-01-deepseek-migration.md accepted, 鐢ㄦ埛鎷嶆澘 R2)**:
+> 鐏北鏂硅垷 (M1a glm-5.2 chat + 璞嗗寘鎼滅储) + Minimax (M1b) 鍏ㄩ噺杩佺Щ 鈫?DeepSeek V4-Flash 姝ｅ紡鐗?(2026-07-31 涓婄嚎) + 鏂?Responses API銆?> 杩佺Щ鐞嗙敱: 鐢ㄦ埛瑕佹眰 (鎴愭湰 + 瀹樻柟 Responses API + 鍐呯疆 web_search 鏇夸唬璞嗗寘), 璇勪及缁撹: CORS 瀹炴祴娴忚鍣ㄥ彲鐩磋繛 (鍏?proxy), 瀹樻柟鏂囨。纭 Responses API + web_search 宸ュ叿銆?> M1a/M1b 妯″潡宸插垹闄?(src/lib/llm-ark/ + llm-minimax/), 鏈ā鍧楃户鎵垮叾 `LLMProvider` 鎺ュ彛濂戠害銆?
+## 1. 瀵瑰鎺ュ彛 (鏈ā鍧楃殑"瀹硶")
 
 ```typescript
 // === src/lib/llm-deepseek/index.ts ===
 export function createDeepSeekProvider(opts?: DeepSeekOptions): LLMProvider
-export const deepseekProvider: LLMProvider   // 模块单例 (llm-router 直接 import)
-export { DeepSeekError }                      // 错误类 (code 与 ArkError 同构)
+export const deepseekProvider: LLMProvider   // 妯″潡鍗曚緥 (llm-router 鐩存帴 import)
+export { DeepSeekError }                      // 閿欒绫?(code 涓?ArkError 鍚屾瀯)
 export type { DeepSeekOptions, DeepSeekErrorCode }
 
-// LLMProvider 接口 (types/llm.ts, 与 M1a 时代一致 — 上层零改动)
+// LLMProvider 鎺ュ彛 (types/llm.ts, 涓?M1a 鏃朵唬涓€鑷?鈥?涓婂眰闆舵敼鍔?
 // - name: 'deepseek'
 // - chat(req): POST {baseUrl}/v1/responses
 //     { model, instructions (system), input: [{role,content}], max_output_tokens, temperature }
-//     响应: output[] 中 message item 的 output_text 拼接; usage {input,output}
-// - search(req): 显式 web_search_call input item (无状态, max_output_tokens=50)
-//     响应: output[] 中 web_search_call item 的 results (防御多字段解析)
-// - 错误: DeepSeekError { code: AUTH|RATE_LIMIT|BAD_REQUEST|SERVER|NETWORK|PARSE, status, retryAfter }
+//     鍝嶅簲: output[] 涓?message item 鐨?output_text 鎷兼帴; usage {input,output}
+// - search(req): 鏄惧紡 web_search_call input item (鏃犵姸鎬? max_output_tokens=50)
+//     鍝嶅簲: output[] 涓?web_search_call item 鐨?results (闃插尽澶氬瓧娈佃В鏋?
+// - 閿欒: DeepSeekError { code: AUTH|RATE_LIMIT|BAD_REQUEST|SERVER|NETWORK|PARSE, status, retryAfter }
 ```
 
-**关键契约**:
-- **浏览器直连**: baseUrl 默认 `https://api.deepseek.com` (CORS 实测反射 Origin + 允许 Authorization), 无需 vite/nginx proxy — v1.1.25 已删 /api/ark 代理
-- **jsonMode**: 第一版不传 `text.format` (11 task 的 json_schema 工程量大), 靠 prompt 约束 + 客户端 parseJSON (markdown 剥离) + sanitize + 宽松重试 (v1.1.24) 兜底; schema 化待办
-- **搜索无状态**: 每次 search 调 POST /v1/responses (input 只含 web_search_call), 服务端执行搜索, 不保留会话
-- **错误码同构**: AUTH/RATE_LIMIT/SERVER/NETWORK 与旧 ArkError 一致, llm-client isRetryable (code+retryAfter) 零改动兼容
-- **模型**: deepseek-v4-flash (2026-07-31 正式版, 1M ctx / 384K 输出); v4-pro 8 月初支持后 ROUTE_TABLE 改 model 即可
-- **不引入新依赖** (M0 锁包)
+**鍏抽敭濂戠害**:
+- **娴忚鍣ㄧ洿杩?*: baseUrl 榛樿 `https://api.deepseek.com` (CORS 瀹炴祴鍙嶅皠 Origin + 鍏佽 Authorization), 鏃犻渶 vite/nginx proxy 鈥?v1.1.25 宸插垹 /api/ark 浠ｇ悊
+- **jsonMode**: 绗竴鐗堜笉浼?`text.format` (11 task 鐨?json_schema 宸ョ▼閲忓ぇ), 闈?prompt 绾︽潫 + 瀹㈡埛绔?parseJSON (markdown 鍓ョ) + sanitize + 瀹芥澗閲嶈瘯 (v1.1.24) 鍏滃簳; schema 鍖栧緟鍔?- **鎼滅储鏃犵姸鎬?*: 姣忔 search 璋?POST /v1/responses (input 鍙惈 web_search_call), 鏈嶅姟绔墽琛屾悳绱? 涓嶄繚鐣欎細璇?- **閿欒鐮佸悓鏋?*: AUTH/RATE_LIMIT/SERVER/NETWORK 涓庢棫 ArkError 涓€鑷? llm-client isRetryable (code+retryAfter) 闆舵敼鍔ㄥ吋瀹?- **妯″瀷**: deepseek-v4-flash (2026-07-31 姝ｅ紡鐗? 1M ctx / 384K 杈撳嚭); v4-pro 8 鏈堝垵鏀寔鍚?ROUTE_TABLE 鏀?model 鍗冲彲
+- **涓嶅紩鍏ユ柊渚濊禆** (M0 閿佸寘)
 
-## 2. 依赖链
+## 2. 渚濊禆閾?
+- 涓婃父: `llm-router.ts` ROUTE_TABLE 11 task 鈫?deepseek/deepseek-v4-flash (embedding entry 宸插垹)
+- 鎼滅储娑堣垂鏂? `llm-client.ts` 鍛ㄦ姤 (llm.search), `sources-ranking-llm.ts` searchAll 涓夋簮铻嶅悎 (DeepSeek+鍗氭煡+Tavily), `sources-llm-search.ts` searchIntel (璧拌矾鐢?
+- 鏈嶅姟绔? `scripts/prefetch.mjs` 鐢?Chat Completions (json_object, 闈?Responses) 鈥?鏈嶅姟绔壒閲?JSON 娴佹按绾夸笉闇€瑕?agentic/鎼滅储
 
-- 上游: `llm-router.ts` ROUTE_TABLE 11 task → deepseek/deepseek-v4-flash (embedding entry 已删)
-- 搜索消费方: `llm-client.ts` 周报 (llm.search), `sources-ranking-llm.ts` searchAll 三源融合 (DeepSeek+博查+Tavily), `sources-llm-search.ts` searchIntel (走路由)
-- 服务端: `scripts/prefetch.mjs` 用 Chat Completions (json_object, 非 Responses) — 服务端批量 JSON 流水线不需要 agentic/搜索
+## 3. 宸茬煡鍧?
+- **web_search_call results 瀛楁缁撴瀯**瀹樻柟鏂囨。鏈粰瀹屾暣绀轰緥 鈥?response.ts 闃插尽瑙ｆ瀽 (title/url 蹇呭彇, snippet 灏濊瘯 content/snippet/summary/description), 鐢熶骇瀹炴祴鍚庢牎鍑?- **Responses API 浠?flash**: v4-pro 8 鏈堝垵; 褰撳墠涓诲姏 flash 澶熺敤
+- **宄拌胺 2x 瀹氫环** (鍖椾含 9-12/14-18) 瀹樻柟鍏憡鐢熸晥鏃ユ湡寰呭畾 鈥?棰勭畻棰勭暀
+- **DeepSeek key**: .env `VITE_DEEPSEEK_API_KEY` (鐣欑┖寰呯敤鎴峰～), 鍚?key 鍏肩敤 chat + 鎼滅储
+- **jsonMode 閫€鍖栭闄?*: 鏈紶 text.format 鏃?JSON 鍙潬鎬ч潬 prompt 鈥?鐜版湁 parseJSON + 瀹芥澗閲嶈瘯 (v1.1.24) 宸茶鐩栫┖杈撳嚭/鎴柇鍦烘櫙
 
-## 3. 已知坑
+## 4. 璋冭瘯鍏ュ彛
 
-- **web_search_call results 字段结构**官方文档未给完整示例 — response.ts 防御解析 (title/url 必取, snippet 尝试 content/snippet/summary/description), 生产实测后校准
-- **Responses API 仅 flash**: v4-pro 8 月初; 当前主力 flash 够用
-- **峰谷 2x 定价** (北京 9-12/14-18) 官方公告生效日期待定 — 预算预留
-- **DeepSeek key**: .env `VITE_DEEPSEEK_API_KEY` (留空待用户填), 同 key 兼用 chat + 搜索
-- **jsonMode 退化风险**: 未传 text.format 时 JSON 可靠性靠 prompt — 现有 parseJSON + 宽松重试 (v1.1.24) 已覆盖空输出/截断场景
+- `?debug=*` / `?debug=M1e` 鈫?deepseek chat/search 鏃ュ織 (鍚?model/input/output tokens)
+- 鍗曞厓娴嬭瘯: `npx vitest run tests/unit/lib/llm-deepseek`
+- 鎵嬪姩楠岃瘉: `curl https://api.deepseek.com/v1/responses -H "Authorization: Bearer $KEY" ...`
 
-## 4. 调试入口
+## 5. AI 淇敼璁板綍
 
-- `?debug=*` / `?debug=M1e` → deepseek chat/search 日志 (含 model/input/output tokens)
-- 单元测试: `npx vitest run tests/unit/lib/llm-deepseek`
-- 手动验证: `curl https://api.deepseek.com/v1/responses -H "Authorization: Bearer $KEY" ...`
-
-## 5. AI 修改记录
-
-| 日期 | AI 模型 | 改动摘要 | 原因/背景 | 验证方式 | 是否破坏接口 |
+| 鏃ユ湡 | AI 妯″瀷 | 鏀瑰姩鎽樿 | 鍘熷洜/鑳屾櫙 | 楠岃瘉鏂瑰紡 | 鏄惁鐮村潖鎺ュ彛 |
 |---|---|---|---|---|---|
-| 2026-08-01 | DeepSeek V4 Flash | 初版完成: llm-deepseek 模块 (7 文件, Responses API chat + web_search_call search) + llm-router 全切 deepseek-v4-flash + llm-client/sources-ranking-llm 搜索换腿 + event-cluster embedding 降级 + prefetch 换 DeepSeek chat + 删 llm-ark/llm-minimax/llm-embedding/sources-pricing-ark + vite/.env/nginx 配置 + 测试 (llm-deepseek 24 case, router/client/ranking/AboutView 更新). | 用户拍板 R2: 火山方舟+Minimax 全量迁移 → DeepSeek V4-Flash 正式版 + Responses API (内置 web_search 替代豆包); 评估确认 CORS 直连可行 | vitest 748 passed + typecheck + lint + build 全绿 (bundle -16kB) | 是 (L3 全量迁移, 走 §10.11: Provider union 'ark'\|'minimax' → 'deepseek', LLMTask 删 'embedding', llm-ark/llm-minimax/llm-embedding/sources-pricing-ark 模块删除; LLMProvider 接口不变, 上层 parser/stores 零改动) |
-| 2026-08-01 | DeepSeek V4 Flash | **v1.1.26: max_output_tokens 量级提升 (用户拍板)**: 生产日志实测 deepseek-v4-flash **thinking 模式默认开启** — reasoning_tokens 计入 output, 旧上限 (4000/6000/6144) 被思考吃光 → content 空 → 事件层 entity_extract 全挂 (candidateCount 0) + pricing 兜底。**不关闭 thinking** (保留推理质量), 全部 chat 任务 maxTokens 统一 → **60000** (V4-Flash 384K 上限内; cap 非预付费, 按实际使用计费): entity_extract/event_rank 4000→60000, ranking/campaigns/pricing 6000→60000, summary/score/weekly 500/800/6144→60000, prefetch 4000→60000. 确认 request.ts 不传 reasoning 参数 (thinking 保持默认). 另记录: OpenRouter 生产 nginx 缺 location (HTML 响应) + DeepSeek 官方定价页结构变化 (EMBEDDED 兜底正确). | 用户提供生产日志: M1e output 4000 打满 + M1d JSON parse failed raw:'' + clusterEvents candidateCount 0 | vitest 748 passed + typecheck + lint + prefetch node --check | 否 (L1 内部参数: maxTokens 常量提升, 接口不变) |
+| 2026-08-01 | DeepSeek V4 Flash | 鍒濈増瀹屾垚: llm-deepseek 妯″潡 (7 鏂囦欢, Responses API chat + web_search_call search) + llm-router 鍏ㄥ垏 deepseek-v4-flash + llm-client/sources-ranking-llm 鎼滅储鎹㈣吙 + event-cluster embedding 闄嶇骇 + prefetch 鎹?DeepSeek chat + 鍒?llm-ark/llm-minimax/llm-embedding/sources-pricing-ark + vite/.env/nginx 閰嶇疆 + 娴嬭瘯 (llm-deepseek 24 case, router/client/ranking/AboutView 鏇存柊). | 鐢ㄦ埛鎷嶆澘 R2: 鐏北鏂硅垷+Minimax 鍏ㄩ噺杩佺Щ 鈫?DeepSeek V4-Flash 姝ｅ紡鐗?+ Responses API (鍐呯疆 web_search 鏇夸唬璞嗗寘); 璇勪及纭 CORS 鐩磋繛鍙 | vitest 748 passed + typecheck + lint + build 鍏ㄧ豢 (bundle -16kB) | 鏄?(L3 鍏ㄩ噺杩佺Щ, 璧?搂10.11: Provider union 'ark'\|'minimax' 鈫?'deepseek', LLMTask 鍒?'embedding', llm-ark/llm-minimax/llm-embedding/sources-pricing-ark 妯″潡鍒犻櫎; LLMProvider 鎺ュ彛涓嶅彉, 涓婂眰 parser/stores 闆舵敼鍔? |
+| 2026-08-01 | DeepSeek V4 Flash | **v1.1.26: max_output_tokens 閲忕骇鎻愬崌 (鐢ㄦ埛鎷嶆澘)**: 鐢熶骇鏃ュ織瀹炴祴 deepseek-v4-flash **thinking 妯″紡榛樿寮€鍚?* 鈥?reasoning_tokens 璁″叆 output, 鏃т笂闄?(4000/6000/6144) 琚€濊€冨悆鍏?鈫?content 绌?鈫?浜嬩欢灞?entity_extract 鍏ㄦ寕 (candidateCount 0) + pricing 鍏滃簳銆?*涓嶅叧闂?thinking** (淇濈暀鎺ㄧ悊璐ㄩ噺), 鍏ㄩ儴 chat 浠诲姟 maxTokens 缁熶竴 鈫?**60000** (V4-Flash 384K 涓婇檺鍐? cap 闈為浠樿垂, 鎸夊疄闄呬娇鐢ㄨ璐?: entity_extract/event_rank 4000鈫?0000, ranking/campaigns/pricing 6000鈫?0000, summary/score/weekly 500/800/6144鈫?0000, prefetch 4000鈫?0000. 纭 request.ts 涓嶄紶 reasoning 鍙傛暟 (thinking 淇濇寔榛樿). 鍙﹁褰? OpenRouter 鐢熶骇 nginx 缂?location (HTML 鍝嶅簲) + DeepSeek 瀹樻柟瀹氫环椤电粨鏋勫彉鍖?(EMBEDDED 鍏滃簳姝ｇ‘). | 鐢ㄦ埛鎻愪緵鐢熶骇鏃ュ織: M1e output 4000 鎵撴弧 + M1d JSON parse failed raw:'' + clusterEvents candidateCount 0 | vitest 748 passed + typecheck + lint + prefetch node --check | 鍚?(L1 鍐呴儴鍙傛暟: maxTokens 甯搁噺鎻愬崌, 鎺ュ彛涓嶅彉) |
 
-## 6. 待办
+| 2026-08-01 | DeepSeek V4 Flash | **v1.1.27: 响应结构异常改 SERVER 可重试**: 生产实测 DeepSeek 偶发 2xx 但 body 无 output ("missing output array") — 旧抛 PARSE (isRetryable 不重试) → 整批 5 条丢失; 改抛 SERVER (chatWithRetry 自动重试恢复). 测试: adapters.test.ts missing output → SERVER case. | 用户提供第二轮生产日志 (07:03 batch 失败) | vitest 749 passed + typecheck + lint | 否 (L1 内部错误码: PARSE→SERVER, 上层 isRetryable 行为增强) |
+## 6. 寰呭姙
 
-- [ ] 生产实测 web_search_call results 字段结构, 校准 response.ts 解析
-- [ ] DeepSeek 峰谷定价生效后评估成本 (v2 加 cost-aware 提示)
-- [ ] jsonMode schema 化 (text.format) — 若生产 JSON 退化明显再做
-- [ ] v4-pro 支持后评估是否部分 task 切 pro (长输出周报)
-- [ ] 未来第三方 embedding (硅基流动 BGE 等) 恢复事件语义聚类
+- [ ] 鐢熶骇瀹炴祴 web_search_call results 瀛楁缁撴瀯, 鏍″噯 response.ts 瑙ｆ瀽
+- [ ] DeepSeek 宄拌胺瀹氫环鐢熸晥鍚庤瘎浼版垚鏈?(v2 鍔?cost-aware 鎻愮ず)
+- [ ] jsonMode schema 鍖?(text.format) 鈥?鑻ョ敓浜?JSON 閫€鍖栨槑鏄惧啀鍋?- [ ] v4-pro 鏀寔鍚庤瘎浼版槸鍚﹂儴鍒?task 鍒?pro (闀胯緭鍑哄懆鎶?
+- [ ] 鏈潵绗笁鏂?embedding (纭呭熀娴佸姩 BGE 绛? 鎭㈠浜嬩欢璇箟鑱氱被

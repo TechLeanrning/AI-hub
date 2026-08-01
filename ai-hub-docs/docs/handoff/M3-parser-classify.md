@@ -3,8 +3,8 @@ module: M3
 name: Parser (分类 + 评分 + 摘要)
 status: done
 completed_at: 2026-07-06
-version: 1.1.2
-ai_modified_count: 6
+version: 1.1.3
+ai_modified_count: 7
 last_ai_modified_at: 2026-08-01
 last_modified_by: DeepSeek V4 Flash
 ---
@@ -159,6 +159,7 @@ export async function summarize(
 | 2026-08-01 | DeepSeek V4 Flash | **v1.1.21 日志分析修复 (用户提供完整 debug 日志)**: ① `event-cluster.ts` extractEntities batch 10→5 + maxTokens 3000→4000 (日志实测 batch=10 输出被 maxTokens 截断: 20/36 提取成功, 16 条 JSON parse failed 聚类降级); ② `event-ranker.ts` rankCandidates 同款 (日志实测 2 条候选即达 3000 上限截断) — 5 条/批输出空间翻倍, 截断率大幅下降. handoff frontmatter v1.1.0 → v1.1.1, ai_modified_count 4→5, §6 加本行 | 2026-08-01 生产日志: 事件层 entity_extract/event_rank 大量 JSON parse failed 与截断, 定位 maxTokens 不足 (batch 10 × 长决策字段 > 3000 tokens), 属参数配置问题非逻辑 bug | vitest 18 case (event-cluster 相关 + event-ranker 12) 全绿 + 全套 81 files passed + typecheck + lint 全绿 | 否 (L1 内部参数: BATCH_SIZE/maxTokens 常量, 接口不变) |
 | 2026-08-01 | DeepSeek V4 Flash | **v1.1.22 营销号防晋升 (event-cluster, 用户反馈 "豆包搜索返回营销号被聚类晋升")**: 1) 新增导出 `isPromotable(group)`: 含官方/论文源 (official/paper, HIGH_TRUST_TYPES) ≥2 源晋升, 纯低信任源 (media/social/aggregator/repo) **≥3 源才晋升** — 营销号/媒体通稿常 2 源互转 (豆包搜索 + 国内 blog 同为 media, 2 源即晋升, confidence 0.67), 2 源不足证伪; 2) clusterEvents Step 5 过滤改 `!isPromotable(group) continue` (单源一律不晋升, 多源验证原则不变); 3) 新建 event-cluster.test.ts (12 case: isPromotable 8 — 纯 media 1/2/3 源 + official/media + paper/media + media/social + repo 2 源 + meta 缺失默认 media; computeConfidence 回归 4 — 注意 source_types 是 buildCandidate 去重后数组, 2 同类型源无 typeBonus). handoff frontmatter v1.1.1 → v1.1.2, ai_modified_count 5→6, §6 加本行. **服务端 prefetch.mjs 聚类门槛同步** (纯 media ≥3 / 含官方论文 ≥2, 复刻一致性, 重新部署生效) | 2026-08-01 观察: 事件层 Top 1 常为营销号/通稿 (豆包搜索 + 36氪/雷锋 转发同一篇), 单日事件质量投诉; 方案按 session §37 记录 "media 源 source_count ≥3 或官方/论文源加权" | vitest event-cluster 12 case 全绿 + typecheck + lint (全套待跑) | 否 (L2 模块内: 新增导出 isPromotable, clusterEvents 行为变化 — 纯 media 2 源事件不再晋升, 低信任事件减少; 接口签名不变) |
 
+| 2026-08-01 | DeepSeek V4 Flash | **v1.1.27: 单源降级候选 (修复 Today's Pick 永远空白)**: 生产实测数据源 (github/tavily/blog) 抓取内容不同 → signature 分组全单源 → v1.1.22 晋升门槛 (`if (!isPromotable(group)) continue`) 全滤 → candidateCount 0 → 页面空白. 改: Step 5 单源组不再丢弃, 降级为候选 (confidence = min(confidence, 0.3)) — Top 1 优先多源验证事件, 无则单源最高分; v1.1.22 防营销号意图保留 (单源低置信, event_rank 仍评估真实价值). 测试: event-cluster.test.ts + clusterEvents 集成测试 (3 单源 → 3 候选 confidence ≤0.3, mock llm-client). handoff frontmatter v1.1.2 → v1.1.3, ai_modified_count 6→7, §6 加本行 | 用户提供第二轮生产日志: entity_extract 17/22 成功但 clusterEvents candidateCount 0 (signature 22 组全单源) | vitest 749 passed + typecheck + lint | 否 (L2 模块内: clusterEvents 行为变化 — 单源 raw 也产出候选 (低置信), 接口签名不变; 候选数量增加 → event_rank LLM 调用量上升 (单源 22 条 ≈ 5 批) |
 ## 7. 待办
 
 - [ ] M3b 实施时: 验证 `summarize` 与 M3b `generateWeeklyInsight` 串联 (M3b 用 `generateWeekly` 直调, 不走 `summarize` — 两者独立, summarize 是给 M3b 之外的 future research 用)
