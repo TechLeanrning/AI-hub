@@ -44,15 +44,13 @@ export interface RssMirrorFeed {
 }
 
 /**
- * 4 个官方 RSS 镜像源 (proposal §2.2.4 列 5 个, 但 anthropic RSS 已下线)
+ * 2 个官方 RSS 镜像源 (v1.1.20 修订: 剔除 arxiv + hf)
+ * - arxiv: export.arxiv.org 重定向无 CORS 头, 浏览器直连/代理均被拦截 (用户 2026-08-01 拍板剔除)
+ * - hf-trending: huggingface.co 访问 500 (网络不可达), 同轮剔除
  *
- | id           | vendor      | sourceType | weight | upstream                              |
- | openai       | openai      | official   | 10     | https://openai.com/blog/rss.xml       |
- | deepmind     | deepmind    | official   | 10     | https://deepmind.google/blog/rss.xml  |
- | arxiv-cs.AI  | arxiv       | paper      | 9      | http://export.arxiv.org/rss/cs.AI     |
- | hf-trending  | huggingface | repo       | 8      | https://huggingface.co/blog/feed.xml  |
+ * 保留: openai + deepmind (GFW 屏蔽但 nginx 反代可达, 官方一手信息价值高)
  *
- * Anthropic 官方动态改用 Tavily 抓 (sources-tavily.ts)
+ * 注: Anthropic RSS 已下线 (v1.5 移除), 改用 Tavily 抓 anthropic 官方动态
  */
 export const RSS_MIRROR_FEEDS: readonly RssMirrorFeed[] = [
   {
@@ -72,24 +70,6 @@ export const RSS_MIRROR_FEEDS: readonly RssMirrorFeed[] = [
     weight: 10,
     proxyUpstream: 'https://deepmind.google/blog/rss.xml',
     description: 'DeepMind 官方博客 (GFW 屏蔽, dev vite proxy 已配)'
-  },
-  {
-    id: 'arxiv-cs.AI',
-    url: '/api/rss/arxiv-cs.AI',
-    vendor: 'arxiv',
-    sourceType: 'paper',
-    weight: 9,
-    proxyUpstream: 'http://export.arxiv.org/rss/cs.AI',
-    description: 'arXiv cs.AI 最新论文 (国内可达)'
-  },
-  {
-    id: 'hf-trending',
-    url: '/api/rss/hf-trending',
-    vendor: 'huggingface',
-    sourceType: 'repo',
-    weight: 8,
-    proxyUpstream: 'https://huggingface.co/blog/feed.xml',
-    description: 'HuggingFace 官方博客 (国内可达, 有镜像)'
   }
 ] as const
 
@@ -99,7 +79,7 @@ export const rssMirrorSourceConfig: SourceConfig = {
   id: 'rss-mirror',
   interval: { hours: 6 }, // 与 tavily 同频, 6h 一次
   enabled: () => true, // RSS 镜像无 API key 依赖, 永远启用
-  maxItems: 8, // 4 源 × 2 条/源
+  maxItems: 8, // 2 源 × 4 条/源 (v1.1.20: 剔除 arxiv/hf 后 4→2 源)
   mockPath: '/tests/mocks/sources/rss-mirror-mock.json'
 }
 

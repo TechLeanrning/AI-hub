@@ -75,6 +75,7 @@ export default defineConfig({
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/api\/official\/deepseek/, '/zh-cn/quick_start/pricing')
       },
+      // v1.1.20: 剔除 arxiv/hf (CORS 重定向拦截 / 500 不可达, 用户拍板) — 保留 openai + deepmind
       '/api/rss/openai': {
         target: 'https://openai.com',
         changeOrigin: true,
@@ -84,16 +85,6 @@ export default defineConfig({
         target: 'https://deepmind.google',
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/api\/rss\/deepmind/, '/blog/rss.xml')
-      },
-      '/api/rss/arxiv-cs.AI': {
-        target: 'http://export.arxiv.org',
-        changeOrigin: true,
-        rewrite: (path) => path.replace(/^\/api\/rss\/arxiv-cs\.AI/, '/rss/cs.AI')
-      },
-      '/api/rss/hf-trending': {
-        target: 'https://huggingface.co',
-        changeOrigin: true,
-        rewrite: (path) => path.replace(/^\/api\/rss\/hf-trending/, '/blog/feed.xml')
       }
     }
   }
