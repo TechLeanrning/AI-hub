@@ -135,15 +135,18 @@ export const EMBEDDED_DEEPSEEK_PRICING: readonly PricingRecord[] = [
  * v1.1.31: 国产 4 家内置参考价 (智谱/Kimi/火山方舟/阿里百炼)
  * - 背景: 4 家官方定价页均 JS 渲染/登录墙, HTML 直连解析不可行 (2026-08-01 实测:
  *   zhipu/volc 空壳, kimi Mintlify JS, 阿里价格 JS 注入)
- * - 数据: 项目内人工核对的公开行情参考价 (2026-07, 与 FALLBACK_PRICING 同源估值)
  * - v1.1.32: source 改 'official-ref' (参考值, 非官方实测) — 优先级低于 OpenRouter 网站真实数据
- *   (OpenRouter 已覆盖 77 条国产模型真实价, 用户拍板"借鉴网站数据优先")
- * - 作用: 仅当 OpenRouter 无该 vendor 模型时兜底, 压掉 LLM 幻觉价 (qwen3.7-max ¥6000)
- * - 前端徽章: 'official-ref' 走兜底色 (与 fallback 同款)
+ * - v1.1.36: 价格修正 — 旧值 (glm-5.2 1000/3000, kimi-k3 1000/3000, doubao 800/2000,
+ *   qwen 400/1200) 是 FALLBACK 时代按"元/千"语义的估值, ×1000 显示后错 100-1000 倍
+ *   (用户反馈 2026-08-01 "一百万 token 怎么这么贵, 是不是单位问题").
+ *   修正为 2025 各厂商旗舰公开价参考量级 (元/百万 tokens):
+ *   glm 旗舰 ~20/100 (glm-4.5 公开价 20/100), kimi ~4/16 (kimi-k2 公开价 4/16),
+ *   doubao ~0.8/2.0 (seed 系列一贯低价), qwen max ~2.4/9.6 (qwen3-max 公开价)
+ * - 作用: 仅当 OpenRouter 无该 vendor 模型时兜底, 压掉 LLM 幻觉价
  */
 export const EMBEDDED_DOMESTIC_PRICING: readonly PricingRecord[] = [
-  { vendor: 'glm', model: 'glm-5.2', inputPrice: 1000, outputPrice: 3000, currency: 'CNY', contextWindow: 1000000, changedAt: new Date().toISOString(), meta: { source: 'official-ref' } },
-  { vendor: 'kimi', model: 'kimi-k3', inputPrice: 1000, outputPrice: 3000, currency: 'CNY', contextWindow: 128000, changedAt: new Date().toISOString(), meta: { source: 'official-ref' } },
-  { vendor: 'doubao', model: 'doubao-seed-2-0-pro', inputPrice: 800, outputPrice: 2000, currency: 'CNY', contextWindow: 128000, changedAt: new Date().toISOString(), meta: { source: 'official-ref' } },
-  { vendor: 'qwen', model: 'qwen3.8-max-preview', inputPrice: 400, outputPrice: 1200, currency: 'CNY', contextWindow: 128000, changedAt: new Date().toISOString(), meta: { source: 'official-ref' } }
+  { vendor: 'glm', model: 'glm-5.2', inputPrice: 20, outputPrice: 100, currency: 'CNY', contextWindow: 1000000, changedAt: new Date().toISOString(), meta: { source: 'official-ref' } },
+  { vendor: 'kimi', model: 'kimi-k3', inputPrice: 4, outputPrice: 16, currency: 'CNY', contextWindow: 128000, changedAt: new Date().toISOString(), meta: { source: 'official-ref' } },
+  { vendor: 'doubao', model: 'doubao-seed-2-0-pro', inputPrice: 0.8, outputPrice: 2.0, currency: 'CNY', contextWindow: 128000, changedAt: new Date().toISOString(), meta: { source: 'official-ref' } },
+  { vendor: 'qwen', model: 'qwen3.8-max-preview', inputPrice: 2.4, outputPrice: 9.6, currency: 'CNY', contextWindow: 128000, changedAt: new Date().toISOString(), meta: { source: 'official-ref' } }
 ]

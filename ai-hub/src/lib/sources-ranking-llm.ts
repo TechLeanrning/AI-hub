@@ -358,7 +358,10 @@ const NON_FLAGSHIP_PATTERNS = [
   /\bmini\b/i, /\bflash\b/i, /\blite\b/i, /\bhaiku\b/i, /\bnano\b/i,
   /\bsmall\b/i, /\bair\b/i, /\bswift\b/i, /\blight\b/i,
   /\bedge\b/i, /\bdistill\b/i, /\bpreview\b/i, /\bbeta\b/i,
-  /\bfast\b/i, /\bquick\b/i, /\binstant\b/i
+  /\bfast\b/i, /\bquick\b/i, /\binstant\b/i,
+  // v1.1.36: 小版本变体/专项模型 (用户反馈 2026-08-01 "hunyuan-a13b-instruct /
+  //   ernie-4.5-vl-424b-a47b 非旗舰被误选")
+  /\binstruct\b/i, /\bvl\b/i, /\bimage\b/i, /\bvision\b/i, /\bchat\b/i, /\breasoner\b/i
 ]
 
 function isNonFlagship(model: string): boolean {
@@ -474,15 +477,38 @@ function filterFlagshipPerVendor(records: PricingRecord[], latestModels?: Set<st
 
   const out: PricingRecord[] = []
   for (const [, group] of byVendor) {
+    // v1.1.36: official-ref (人工核对参考价) 不受非旗舰过滤 — 名字含 preview 等但就是主推旗舰
+    //   (qwen3.8-max-preview); 过滤只针对 OpenRouter/LLM 抓取的变体
+    const isOfficialRef = (r: PricingRecord): boolean =>
+      String((r.meta as { source?: unknown } | undefined)?.source ?? '') === 'official-ref'
+
     if (group.length <= 1) {
-      // v1.1.10: vendor 只有 1 模型全保留 (Q3 决策)
-      out.push(...group)
+      // v1.1.10: vendor 只有 1 模型全保留 (Q3 决策, 保证 vendor 不消失)
+      // v1.1.36: 但单条也要过非旗舰过滤 — OR 常只有非旗舰变体 (hunyuan-a13b-instruct /
+      //   ernie-4.5-vl-424b-a47b / gemini-3-pro-image), 旧逻辑直接保留 → 非旗舰误选
+      const only = group[0]!
+      if (!isOfficialRef(only) && isNonFlagship(only.model)) {
+        log.warn('pricing: single model is non-flagship, dropped', {
+          fn: 'filterFlagshipPerVendor',
+          meta: { vendor: only.vendor, model: only.model }
+        })
+        continue
+      }
+      out.push(only)
       continue
     }
     // v1.1.11: 先过滤掉非旗舰 (mini/flash/lite/haiku/nano/air/fast 等), 避免性价比模型被误选为旗舰
-    const candidates = group.filter((r) => !isNonFlagship(r.model))
-    // 极端情况: 全被过滤掉 (vendor 全是 mini/flash) -> 保留原组走 fallback, 不丢 vendor
-    const pool = candidates.length > 0 ? candidates : group
+    const candidates = group.filter((r) => isOfficialRef(r) || !isNonFlagship(r.model))
+    // v1.1.36: 全非旗舰 → 丢弃该 vendor (用户反馈 2026-08-01: hunyuan-a13b-instruct /
+    //   ernie-4.5-vl-424b-a47b 等非旗舰被误选; 旧 fallback "保留原组" 会让非旗舰继续显示)
+    if (candidates.length === 0) {
+      log.warn('pricing: vendor only has non-flagship models, dropped', {
+        fn: 'filterFlagshipPerVendor',
+        meta: { vendor: group[0]?.vendor, models: group.map((r) => r.model) }
+      })
+      continue
+    }
+    const pool = candidates
 
     // v1.1.31: 按 source 可信度分层 (官方 → OpenRouter → LLM), 高可信层的候选优先
     const bySource = new Map<number, PricingRecord[]>()
@@ -1440,11 +1466,9 @@ async function fetchPricingInternal(traceId: string): Promise<{ records: Pricing
     { vendor: 'doubao', model: 'doubao-seed-2-0-pro', inputPrice: 800, outputPrice: 2000, currency: 'CNY', contextWindow: 128000, changedAt: new Date().toISOString(), meta: { source: 'fallback' } },
     { vendor: 'kimi', model: 'kimi-k3', inputPrice: 1000, outputPrice: 3000, currency: 'CNY', contextWindow: 128000, changedAt: new Date().toISOString(), meta: { source: 'fallback' } },
     { vendor: 'minimax', model: 'minimax-M3', inputPrice: 1000, outputPrice: 3000, currency: 'CNY', contextWindow: 128000, changedAt: new Date().toISOString(), meta: { source: 'fallback' } },
-    // v1.1.7: 国产 top 10 补齐 (百度/讯飞/腾讯/华为, 近似价, LLM 搜到实际价会覆盖)
-    { vendor: 'baidu', model: 'ernie-4.5', inputPrice: 2000, outputPrice: 6000, currency: 'CNY', contextWindow: 128000, changedAt: new Date().toISOString(), meta: { source: 'fallback' } },
-    { vendor: 'iflytek', model: 'spark-4.0', inputPrice: 1500, outputPrice: 5000, currency: 'CNY', contextWindow: 128000, changedAt: new Date().toISOString(), meta: { source: 'fallback' } },
-    { vendor: 'tencent', model: 'hunyuan-turbo', inputPrice: 1500, outputPrice: 5000, currency: 'CNY', contextWindow: 256000, changedAt: new Date().toISOString(), meta: { source: 'fallback' } },
-    { vendor: 'huawei', model: 'pangu-5', inputPrice: 3000, outputPrice: 8000, currency: 'CNY', contextWindow: 32000, changedAt: new Date().toISOString(), meta: { source: 'fallback' } },
+    // v1.1.36: 移除 huawei/iflytek 兜底 (用户反馈 2026-08-01 "非主流模型, 可以去掉"); baidu/tencent 保留
+    { vendor: 'baidu', model: 'ernie-5.0', inputPrice: 20, outputPrice: 60, currency: 'CNY', contextWindow: 128000, changedAt: new Date().toISOString(), meta: { source: 'fallback' } },
+    { vendor: 'tencent', model: 'hunyuan-turbo', inputPrice: 15, outputPrice: 50, currency: 'CNY', contextWindow: 256000, changedAt: new Date().toISOString(), meta: { source: 'fallback' } },
     // 海外 (USD 美元/百万tokens)
     { vendor: 'openai', model: 'gpt-5.6', inputPrice: 1.11, outputPrice: 3.33, currency: 'USD', contextWindow: 256000, changedAt: new Date().toISOString(), meta: { source: 'fallback' } },
     { vendor: 'anthropic', model: 'claude-opus-4.8', inputPrice: 2.5, outputPrice: 12.5, currency: 'USD', contextWindow: 200000, changedAt: new Date().toISOString(), meta: { source: 'fallback' } },

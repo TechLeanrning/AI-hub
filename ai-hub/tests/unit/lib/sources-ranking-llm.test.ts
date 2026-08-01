@@ -68,14 +68,20 @@ vi.mock('@/lib/sources-tavily', () => ({
 
 // v1.1.20: mock 官方定价页 (默认返 [], 不干扰既有断言)
 // v1.1.23: 补 EMBEDDED_DEEPSEEK_PRICING export (getLlmPricing 官方失败 catch 分支引用)
-// v1.1.31: 补 EMBEDDED_DOMESTIC_PRICING (默认空, 避免影响既有 merge 断言; 优先级测试单独注入)
+// v1.1.31: 补 EMBEDDED_DOMESTIC_PRICING
+// v1.1.36: 用真实 4 家 (official-ref 不受非旗舰过滤, 测试断言与生产一致)
 vi.mock('@/lib/sources-pricing-official', () => ({
   fetchOfficialPricingDeepseek: (() => mockOfficialFetch()) as typeof import('@/lib/sources-pricing-official').fetchOfficialPricingDeepseek,
   EMBEDDED_DEEPSEEK_PRICING: [
     { vendor: 'deepseek', model: 'deepseek-v4-flash', inputPrice: 1, outputPrice: 2, currency: 'CNY', contextWindow: 1000000, changedAt: new Date().toISOString(), meta: { source: 'official-embedded' } },
     { vendor: 'deepseek', model: 'deepseek-v4-pro', inputPrice: 3, outputPrice: 6, currency: 'CNY', contextWindow: 1000000, changedAt: new Date().toISOString(), meta: { source: 'official-embedded' } }
   ],
-  EMBEDDED_DOMESTIC_PRICING: []
+  EMBEDDED_DOMESTIC_PRICING: [
+    { vendor: 'glm', model: 'glm-5.2', inputPrice: 20, outputPrice: 100, currency: 'CNY', contextWindow: 1000000, changedAt: new Date().toISOString(), meta: { source: 'official-ref' } },
+    { vendor: 'kimi', model: 'kimi-k3', inputPrice: 4, outputPrice: 16, currency: 'CNY', contextWindow: 128000, changedAt: new Date().toISOString(), meta: { source: 'official-ref' } },
+    { vendor: 'doubao', model: 'doubao-seed-2-0-pro', inputPrice: 0.8, outputPrice: 2, currency: 'CNY', contextWindow: 128000, changedAt: new Date().toISOString(), meta: { source: 'official-ref' } },
+    { vendor: 'qwen', model: 'qwen3.8-max-preview', inputPrice: 2.4, outputPrice: 9.6, currency: 'CNY', contextWindow: 128000, changedAt: new Date().toISOString(), meta: { source: 'official-ref' } }
+  ]
 }))
 
 import { getLlmRanking, getLlmCampaigns, getLlmPricing, llmRankingSource, llmCampaignsSource, llmPricingSource, EXPECTED_RANKING_COUNT, DOMESTIC_RATIO, OVERSEAS_RATIO, PRICING_DOMESTIC_TOP, PRICING_OVERSEAS_TOP, DAILY_LLM_CALL_LIMIT, __test } from '@/lib/sources-ranking-llm'
@@ -406,15 +412,16 @@ describe('getLlmPricing', () => {
     })
 
     const result = await getLlmPricing()
-    // v1.1.35: 官方直连返空 → EMBEDDED 兜底 (deepseek 官方价 1 条) + LLM qwen 1 条 = 2
-    expect(result).toHaveLength(2)
+    // v1.1.35/36: deepseek EMBEDDED + official-ref 4 家 + LLM qwen (同 key 被 ref 覆盖) = 5
+    //   官方参考价 (qwen 2.4/9.6) 优先于 LLM 价 (0.004/0.012)
+    expect(result).toHaveLength(5)
     const qwen = result.find((r) => r.vendor === 'qwen')!
     expect(qwen.model).toBe('qwen3.8-max-preview')
-    expect(qwen.inputPrice).toBe(0.004)
-    expect(qwen.outputPrice).toBe(0.012)
+    expect(qwen.inputPrice).toBe(2.4)   // official-ref 优先
+    expect(qwen.outputPrice).toBe(9.6)
     expect(qwen.currency).toBe('CNY')
     expect(qwen.contextWindow).toBe(128000)
-    expect(qwen.meta?.source).toBe('llm-fetched-v1.1.8')  // v1.1.8 标识
+    expect(qwen.meta?.source).toBe('official-ref')
     const ds = result.find((r) => r.vendor === 'deepseek')!
     expect(ds.model).toBe('deepseek-v4-pro')
     expect(ds.meta?.source).toBe('official-embedded')
@@ -435,10 +442,14 @@ describe('getLlmPricing', () => {
     })
 
     const result = await getLlmPricing()
-    // v1.1.35: deepseek EMBEDDED 兜底 1 条 + kimi-v1 = 2
-    expect(result).toHaveLength(2)
-    const kimi = result.find((r) => r.model === 'kimi-v1')!
-    expect(kimi.meta?.source).toBe('llm-fetched-v1.1.8')
+    // v1.1.35/36: deepseek EMBEDDED + official-ref 4 家 = 5 (bad/bad2 丢弃; kimi-v1 被
+    //   official-ref kimi-k3 同 vendor 挤掉 — 参考价优先于 LLM)
+    expect(result).toHaveLength(5)
+    expect(result.find((r) => r.model === 'bad')).toBeUndefined()
+    expect(result.find((r) => r.model === 'bad2')).toBeUndefined()
+    const kimiRow = result.find((r) => r.vendor === 'kimi')!
+    expect(kimiRow.model).toBe('kimi-k3')
+    expect(kimiRow.meta?.source).toBe('official-ref')
   })
 
   // v1.1.5: 放宽 - 只有一个价格也保留 (旧版要求两者都有, 太严)
@@ -451,31 +462,32 @@ describe('getLlmPricing', () => {
     })
 
     const result = await getLlmPricing()
-    // v1.1.35: deepseek EMBEDDED 兜底 1 条 + qwen = 2
-    expect(result).toHaveLength(2)
-    const qwenOnly = result.find((r) => r.model === 'qwen3.8-max-preview')!
-    expect(qwenOnly.inputPrice).toBe(0.4)
-    expect(qwenOnly.outputPrice).toBeUndefined()
+    // v1.1.35/36: deepseek EMBEDDED + official-ref 4 家 = 5 (LLM qwen 0.4 被 official-ref 2.4 覆盖)
+    expect(result).toHaveLength(5)
+    const qwenOnly = result.find((r) => r.vendor === 'qwen')!
+    expect(qwenOnly.inputPrice).toBe(2.4)
+    expect(qwenOnly.meta?.source).toBe('official-ref')
   })
 
   // v1.1.5: LLM 完全没返 -> fallback 默认价格
   // v1.1.10: enforcePricingRatio 截断到 13 (10 国内 + 3 海外)
   // v1.1.11: 海外 top 3 改按 OVERSEAS_PRIORITY (openai/anthropic/google 优先), 不再按价格
+  // v1.1.36: 移除 iflytek/huawei 兜底 + qwen3.8-max-preview (preview 非旗舰) 丢弃 → 9
   it('v1.1.5: LLM 返回空数组 -> fallback 默认价格 (v1.1.11: 海外按厂商优先)', async () => {
     mockArkSearch.mockResolvedValue([])
     // v1.1.24: 宽松重试二次调用也返空 (mockResolvedValue 常驻)
     mockChat.mockResolvedValue({ content: JSON.stringify([]) })  // 空数组
     const result = await getLlmPricing()
-    // v1.1.10: fallback 16 个 -> filterFlagshipPerVendor (每 vendor 1 模型全保留) -> enforcePricingRatio (国内 top 10 + 海外 top 3) = 13
-    expect(result).toHaveLength(13)
-    // 国内 top 10: 全保留 (FALLBACK 正好 10 个国内 vendor)
+    // v1.1.36: 官方/参考 5 条 (deepseek×2 选 1 + glm/kimi/doubao/qwen) + FALLBACK 剩余 8 条
+    //   (minimax/baidu/tencent + 海外 5) → filterFlagship 后 13 → enforce 国内 8 + 海外 3 = 11
+    expect(result).toHaveLength(11)
     expect(result.map((r) => r.vendor)).toContain('deepseek')
     expect(result.map((r) => r.model)).toContain('glm-5.2')
-    // v1.1.7: 国产 top 10 补齐
+    // v1.1.36: iflytek/huawei 兜底已移除
+    expect(result.map((r) => r.vendor)).not.toContain('iflytek')
+    expect(result.map((r) => r.vendor)).not.toContain('huawei')
     expect(result.map((r) => r.vendor)).toContain('baidu')
-    expect(result.map((r) => r.vendor)).toContain('iflytek')
     expect(result.map((r) => r.vendor)).toContain('tencent')
-    expect(result.map((r) => r.vendor)).toContain('huawei')
     // v1.1.11: 海外 top 3 按 OVERSEAS_PRIORITY: openai + anthropic + google (三大厂优先, 不按价格)
     expect(result.map((r) => r.vendor)).toContain('openai')
     expect(result.map((r) => r.vendor)).toContain('anthropic')
@@ -506,8 +518,9 @@ describe('getLlmPricing', () => {
       ])
     })
     const result = await getLlmPricing()
-    // v1.1.35: 4 个老模型被 hard filter 丢 + 3 个 2026 最新保留 + deepseek EMBEDDED 兜底 = 4
-    expect(result).toHaveLength(4)
+    // v1.1.35/36: 老模型被 hard filter 丢 + 2026 最新保留 + EMBEDDED deepseek + official-ref 4 家
+    //   = deepseek-v4-pro, qwen3.8-max-preview, glm-5.2, gpt-5.6, kimi-k3, doubao = 6
+    expect(result).toHaveLength(6)
     expect(result.map((r) => r.model)).toEqual(expect.arrayContaining(['qwen3.8-max-preview', 'glm-5.2', 'gpt-5.6', 'deepseek-v4-pro']))
     expect(result.find((r) => r.model === 'gpt-4')).toBeUndefined()
     expect(result.find((r) => r.model === 'claude-3-opus')).toBeUndefined()
@@ -540,17 +553,17 @@ describe('getLlmPricing', () => {
     })
 
     const result = await getLlmPricing()
-    // v1.1.35: 去重后 4 条: openai/gpt-5.6 (OpenRouter) + anthropic/claude-opus-4.8 (OpenRouter)
-    //   + qwen/qwen3.8-max-preview (LLM 补缺) + deepseek (EMBEDDED 兜底)
-    expect(result).toHaveLength(4)
+    // v1.1.36: 去重后 7 条: openai/gpt-5.6 (OpenRouter) + anthropic/claude-opus-4.8 (OpenRouter)
+    //   + qwen (official-ref) + deepseek (EMBEDDED) + glm/kimi/doubao (official-ref 无 OR 冲突)
+    expect(result).toHaveLength(7)
     // OpenRouter 优先: openai/gpt-5.6 用 OpenRouter 的价 (1.11, 不是 LLM 的 99.9)
     const openai = result.find((r) => r.vendor === 'openai' && r.model === 'gpt-5.6')
     expect(openai!.inputPrice).toBe(1.11)
     expect(openai!.meta?.source).toBe('openrouter')
-    // LLM 补缺: qwen3.8-max-preview 来自 LLM
+    // official-ref: qwen3.8-max-preview (人工核对参考价)
     const qwen = result.find((r) => r.vendor === 'qwen' && r.model === 'qwen3.8-max-preview')
-    expect(qwen!.inputPrice).toBe(0.4)
-    expect(qwen!.meta?.source).toBe('llm-fetched-v1.1.8')
+    expect(qwen!.inputPrice).toBe(2.4)
+    expect(qwen!.meta?.source).toBe('official-ref')
     expect(qwen!.currency).toBe('CNY')
   })
 })
@@ -1048,17 +1061,37 @@ describe('filterFlagshipPerVendor 黑名单过滤 (v1.1.11)', () => {
     expect(result[0].outputPrice).toBe(12)
   })
 
-  it('vendor 全是非旗舰 (全是 mini/flash) -> fallback 保留原组取最新版本号 (不丢 vendor)', () => {
-    // 极端情况: vendor 全是 mini/flash, candidates 为空 -> pool = group -> pickLatestVersion
+  it('v1.1.36: vendor 全是非旗舰 (mini/flash) -> 丢弃该 vendor (不再 fallback 保留)', () => {
+    // 旧 v1.1.11 行为: 全非旗舰 fallback 保留原组 — 导致 hunyuan-a13b-instruct 等非旗舰误选
+    // v1.1.36 (用户反馈): 全非旗舰 → 丢弃 vendor
     const input = [
-      mkPricing('somemodel', 'somemodel-mini-v1', 2),   // version 1
-      mkPricing('somemodel', 'somemodel-flash-v3', 3),   // version 3
-      mkPricing('somemodel', 'somemodel-nano-v2', 1)     // version 2
+      mkPricing('somemodel', 'somemodel-mini-v1', 2),
+      mkPricing('somemodel', 'somemodel-flash-v3', 3),
+      mkPricing('somemodel', 'somemodel-nano-v2', 1)
+    ]
+    const result = __test.filterFlagshipPerVendor(input)
+    expect(result).toHaveLength(0)
+  })
+
+  it('v1.1.36: 非旗舰变体过滤 (instruct/vl/image 不选为旗舰)', () => {
+    const input = [
+      mkPricing('tencent', 'hunyuan-a13b-instruct', 0.14),
+      mkPricing('baidu', 'ernie-4.5-vl-424b-a47b', 0.42),
+      mkPricing('google', 'gemini-3-pro-image', 2.0)
+    ]
+    // 全是非旗舰变体 → 全部丢弃 (每 vendor 独立判断)
+    const result = __test.filterFlagshipPerVendor(input)
+    expect(result).toHaveLength(0)
+  })
+
+  it('v1.1.36: 非旗舰 + 旗舰混合 → 选旗舰', () => {
+    const input = [
+      mkPricing('tencent', 'hunyuan-a13b-instruct', 0.14),
+      mkPricing('tencent', 'hunyuan-turbo', 1.5)
     ]
     const result = __test.filterFlagshipPerVendor(input)
     expect(result).toHaveLength(1)
-    // candidates 全被过滤 -> fallback pool = group -> pickLatestVersion -> flash-v3 (version 3)
-    expect(result[0].model).toBe('somemodel-flash-v3')
+    expect(result[0]!.model).toBe('hunyuan-turbo')
   })
 
   it('vendor 有 m1 + M3 (无 flagship pattern) -> 选 M3 (最新版本, 不是最贵)', () => {

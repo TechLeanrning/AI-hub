@@ -59,8 +59,12 @@ function sourceLabel(record: PricingRecord): { text: string; cls: string } {
   if (src === 'openrouter') return { text: 'OpenRouter', cls: 'bg-emerald-200 text-emerald-900 dark:bg-emerald-900/40 dark:text-emerald-200' }
   if (src === 'llm-fetched-v1.1.8' || src === 'llm-fetched-v1.1.5' || src === 'llm-fetched-v1.1.3' || src === 'llm-fetched-v1.1.2') return { text: 'LLM 抓取', cls: 'bg-blue-200 text-blue-900 dark:bg-blue-900/40 dark:text-blue-200' }
   if (src === 'hardcoded-v1') return { text: '硬编码', cls: 'bg-gray-200 text-gray-700 dark:bg-gray-700 dark:text-gray-300' }
-  // v1.1.23: 兜底数据 (联网全失败) / 内置官方价 (官方页直连失败) — 醒目标识, 与 LLM 抓取区分
-  if (src === 'fallback' || src === 'official-embedded') return { text: '兜底', cls: 'bg-amber-200 text-amber-900 dark:bg-amber-900/40 dark:text-amber-200' }
+  // v1.1.36: 官方实测 (官方页直连/内置实测) 与"参考值/兜底"分标签 — 旧版全显示"兜底"误导
+  //   (deepseek ¥3/¥6 是官方实测, 却和 FALLBACK 估值一样显示"兜底" → 用户误判)
+  if (src === 'official-deepseek' || src === 'official-embedded') return { text: '官方', cls: 'bg-green-200 text-green-900 dark:bg-green-900/40 dark:text-green-200' }
+  // v1.1.32: 人工核对参考价 (OR 未覆盖时兜底) — 区别于官方实测与 FALLBACK
+  if (src === 'official-ref') return { text: '参考', cls: 'bg-indigo-200 text-indigo-900 dark:bg-indigo-900/40 dark:text-indigo-200' }
+  if (src === 'fallback') return { text: '兜底', cls: 'bg-amber-200 text-amber-900 dark:bg-amber-900/40 dark:text-amber-200' }
   return { text: src, cls: 'bg-gray-200 text-gray-700 dark:bg-gray-700 dark:text-gray-300' }
 }
 </script>

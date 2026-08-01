@@ -133,8 +133,9 @@ describe('M7 PricingBoard (v1.1.3)', () => {
     expect(w.text()).toContain('兜底')
   })
 
-  // v1.1.23: official-embedded (官方页直连失败时的内置官方价) 同兜底标识
-  it('v1.1.23: official-embedded 内置官方价 → chip 标 "兜底" + 原生单位', () => {
+  // v1.1.36: official-embedded (官方页直连/内置实测) → chip 标 "官方" (旧版"兜底"误导用户
+  //   把官方实测价当成估值; fallback 才标"兜底")
+  it('v1.1.36: official-embedded 内置官方价 → chip 标 "官方" + 原生单位', () => {
     const w = mount(PricingBoard, {
       props: {
         llmPricing: [
@@ -148,7 +149,26 @@ describe('M7 PricingBoard (v1.1.3)', () => {
     })
     expect(w.text()).toContain('¥3/百万')
     expect(w.text()).toContain('¥6/百万')
-    expect(w.text()).toContain('兜底')
+    expect(w.text()).toContain('官方')
+    expect(w.text()).not.toContain('兜底')
+  })
+
+  // v1.1.36: official-ref (人工核对参考价) → chip 标 "参考"
+  it('v1.1.36: official-ref 参考价 → chip 标 "参考"', () => {
+    const w = mount(PricingBoard, {
+      props: {
+        llmPricing: [
+          makeLlmRecord({
+            vendor: 'glm', model: 'glm-5.2',
+            inputPrice: 20, outputPrice: 100,
+            meta: { source: 'official-ref' }
+          })
+        ]
+      }
+    })
+    expect(w.text()).toContain('¥20/百万')
+    expect(w.text()).toContain('参考')
+    expect(w.text()).not.toContain('兜底')
   })
 
   // v1.1.5: PricingBoard 加 refresh 按钮 (之前没有, 解决 user 反馈 "LLM 价格市场没有同步刷新")
