@@ -414,18 +414,22 @@ function extractLatestModelsFromSearch(results: SearchResult[], year: string): S
  *   - 同源内: 优先搜索证实最新 (latestModels), 否则旗舰 pattern 最新版本
  *   - 砍掉所有性价比/小版本变体 (不再保留 mini/flash/lite/fast 等)
  */
-/** v1.1.31: source 可信度优先级 (数字小 = 优先) */
+/** v1.1.31: source 可信度优先级 (数字小 = 优先)
+ *  v1.1.32: OpenRouter 网站真实数据 (1) > 内置人工估值 official-ref (2) — 用户拍板"借鉴网站数据优先"
+ *  官方实测 (official-deepseek/official-embedded, deepseek 官方页直连) 仍最高 (0)
+ */
 const SOURCE_PRIORITY: Record<string, number> = {
   'official-deepseek': 0,
   'official-embedded': 0,
   'official': 0,
   'openrouter': 1,
-  'llm-fetched-v1.1.8': 2,
-  'llm-fetched-v1.1.5': 2,
-  'llm-fetched-v1.1.3': 2,
-  'llm-fetched-v1.1.2': 2,
-  'llm-fetched': 2,
-  'fallback': 3
+  'official-ref': 2,
+  'llm-fetched-v1.1.8': 3,
+  'llm-fetched-v1.1.5': 3,
+  'llm-fetched-v1.1.3': 3,
+  'llm-fetched-v1.1.2': 3,
+  'llm-fetched': 3,
+  'fallback': 4
 }
 
 function sourcePriorityOf(r: PricingRecord): number {
@@ -1499,8 +1503,9 @@ export async function getLlmPricing(): Promise<PricingRecord[]> {
         // v1.1.8: 并发拉 OpenRouter + LLM 搜 (OpenRouter 免费, 不消耗 LLM 配额)
         // v1.1.12: fetchPricingInternal 返 { records, latestModels } 传搜索信号
         // v1.1.20: 加官方定价页直连 (L1 可信: 真实旗舰 + 真实价格 + 元/百万)
-        // v1.1.31: 官方源 = deepseek 直连 (失败→内置官方价) + 4 家内置官方参考价 (智谱/Kimi/火山/阿里,
-        //   官方页 JS 渲染不可直连, 内置参考价 priority 0 压掉 LLM 幻觉价)
+        // v1.1.31: 官方源 = deepseek 直连 (失败→内置官方实测兜底)
+        // v1.1.32: EMBEDDED_DOMESTIC_PRICING (人工估值) 不再并入 official 数组 —
+        //   改在 OpenRouter 之后 merge (OR 网站真实数据优先, 估值仅补 OR 未覆盖的 vendor)
         const [deepseekOfficial, openRouterPricing, llmResult] = await Promise.all([
           fetchOfficialPricingDeepseek().catch((err) => {
             // v1.1.23: 官方页直连失败 → 用内置官方价兜底 (2026-08-01 官方实测), 不落入过时 FALLBACK
@@ -1513,7 +1518,7 @@ export async function getLlmPricing(): Promise<PricingRecord[]> {
           }),
           fetchPricingInternal(traceId)
         ])
-        const officialPricing = [...deepseekOfficial, ...EMBEDDED_DOMESTIC_PRICING]
+        const officialPricing = [...deepseekOfficial]
         const llmPricing = llmResult.records
         const latestModels = llmResult.latestModels
 
@@ -1544,6 +1549,13 @@ export async function getLlmPricing(): Promise<PricingRecord[]> {
             seen.add(key)
             merged.push(r)
           }
+        }
+        // v1.1.32: 内置人工估值 (official-ref) 在 OR 之后 merge — OR 网站真实数据优先
+        for (const r of EMBEDDED_DOMESTIC_PRICING) {
+          const key = `${r.vendor}|${r.model}`.toLowerCase()
+          if (seen.has(key)) continue
+          seen.add(key)
+          merged.push(r)
         }
         for (const r of llmPricing) {
           const key = `${r.vendor}|${r.model}`.toLowerCase()

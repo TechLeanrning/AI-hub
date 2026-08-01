@@ -1412,4 +1412,28 @@ describe('filterFlagshipPerVendor source 优先级 (v1.1.31)', () => {
     expect(result[0].model).toBe('qwen3-max')
     expect(result[0].meta?.source).toBe('openrouter')
   })
+
+  it('v1.1.32: OpenRouter 网站真实数据优先于内置估值 (official-ref)', () => {
+    // 用户质疑 "数据哪来的, 让网站借鉴" — OR 有 qwen3.7-plus 真实价, 估值 qwen3.8-max-preview 不应抢占
+    const input = [
+      mkPricing('qwen', 'qwen3.7-plus', 2.4, 'openrouter'),
+      mkPricing('qwen', 'qwen3.8-max-preview', 1200, 'official-ref')
+    ]
+    const result = __test.filterFlagshipPerVendor(input, new Set(['qwen3.8-max-preview']))
+    expect(result).toHaveLength(1)
+    expect(result[0].model).toBe('qwen3.7-plus')   // 网站真实数据优先
+    expect(result[0].meta?.source).toBe('openrouter')
+  })
+
+  it('v1.1.32: 内置估值仅兜底 OR 未覆盖的 vendor (压 LLM 幻觉)', () => {
+    // glm OR 无覆盖 (2026-08: OR 无 glm 真实条目) → 估值兜底, 仍压掉 LLM 幻觉
+    const input = [
+      mkPricing('glm', 'glm-5.2', 3000, 'official-ref'),
+      mkPricing('glm', 'glm-5.9', 99999, 'llm-fetched-v1.1.8')
+    ]
+    const result = __test.filterFlagshipPerVendor(input, new Set(['glm-5.9']))
+    expect(result).toHaveLength(1)
+    expect(result[0].model).toBe('glm-5.2')
+    expect(result[0].meta?.source).toBe('official-ref')
+  })
 })
