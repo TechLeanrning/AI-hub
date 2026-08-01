@@ -29,8 +29,8 @@ describe('searchWeb (v1.1.29 双源搜索)', () => {
       { title: 'A', url: 'https://x.com/a', snippet: 'bocha' }
     ])
     mockTavily.mockResolvedValue([
-      { title: 'A 重复', url: 'https://x.com/a', snippet: 'tavily 同 URL' },
-      { title: 'B', url: 'https://x.com/b', snippet: 'tavily 独家' }
+      { title: 'A 重复', url: 'https://x.com/a', content: 'tavily 同 URL', score: 0.9 },
+      { title: 'B', url: 'https://x.com/b', content: 'tavily 独家', score: 0.8 }
     ])
     const res = await searchWeb('AI 新闻', 5, 'tr-1')
     expect(res).toHaveLength(2)
@@ -41,7 +41,7 @@ describe('searchWeb (v1.1.29 双源搜索)', () => {
   it('博查失败 → 只用 Tavily (失败隔离)', async () => {
     mockBocha.mockRejectedValue(new Error('bocha down'))
     mockTavily.mockResolvedValue([
-      { title: 'T', url: 'https://t.com/x', snippet: 's' }
+      { title: 'T', url: 'https://t.com/x', content: 's', score: 0.5 }
     ])
     const res = await searchWeb('q', 5, 'tr-1')
     expect(res).toHaveLength(1)
