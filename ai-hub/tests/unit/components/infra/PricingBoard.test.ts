@@ -115,6 +115,42 @@ describe('M7 PricingBoard (v1.1.3)', () => {
     expect(w.text()).toContain('LLM 抓取')
   })
 
+  // v1.1.23: fallback 兜底数据 — 原生 /百万 不换算 + 来源 chip 标 "兜底"
+  it('v1.1.23: fallback 兜底价 (元/百万 原生) 不 ×1000 + chip 标 "兜底"', () => {
+    const w = mount(PricingBoard, {
+      props: {
+        llmPricing: [
+          makeLlmRecord({
+            vendor: 'deepseek', model: 'deepseek-v4-flash',
+            inputPrice: 1, outputPrice: 2,
+            meta: { source: 'fallback' }
+          })
+        ]
+      }
+    })
+    expect(w.text()).toContain('¥1/百万')   // 不换算 (旧 bug: 0.27/千 ×1000 = 270)
+    expect(w.text()).toContain('¥2/百万')
+    expect(w.text()).toContain('兜底')
+  })
+
+  // v1.1.23: official-embedded (官方页直连失败时的内置官方价) 同兜底标识
+  it('v1.1.23: official-embedded 内置官方价 → chip 标 "兜底" + 原生单位', () => {
+    const w = mount(PricingBoard, {
+      props: {
+        llmPricing: [
+          makeLlmRecord({
+            vendor: 'deepseek', model: 'deepseek-v4-pro',
+            inputPrice: 3, outputPrice: 6,
+            meta: { source: 'official-embedded' }
+          })
+        ]
+      }
+    })
+    expect(w.text()).toContain('¥3/百万')
+    expect(w.text()).toContain('¥6/百万')
+    expect(w.text()).toContain('兜底')
+  })
+
   // v1.1.5: PricingBoard 加 refresh 按钮 (之前没有, 解决 user 反馈 "LLM 价格市场没有同步刷新")
   it('v1.1.5: 渲染 refresh 按钮', () => {
     const w = mount(PricingBoard, { props: { llmPricing: [] } })

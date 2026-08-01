@@ -66,8 +66,13 @@ vi.mock('@/lib/sources-tavily', () => ({
 }))
 
 // v1.1.20: mock 官方定价页 (默认返 [], 不干扰既有断言)
+// v1.1.23: 补 EMBEDDED_DEEPSEEK_PRICING export (getLlmPricing 官方失败 catch 分支引用)
 vi.mock('@/lib/sources-pricing-official', () => ({
-  fetchOfficialPricingDeepseek: () => Promise.resolve([])
+  fetchOfficialPricingDeepseek: () => Promise.resolve([]),
+  EMBEDDED_DEEPSEEK_PRICING: [
+    { vendor: 'deepseek', model: 'deepseek-v4-flash', inputPrice: 1, outputPrice: 2, currency: 'CNY', contextWindow: 1000000, changedAt: new Date().toISOString(), meta: { source: 'official-embedded' } },
+    { vendor: 'deepseek', model: 'deepseek-v4-pro', inputPrice: 3, outputPrice: 6, currency: 'CNY', contextWindow: 1000000, changedAt: new Date().toISOString(), meta: { source: 'official-embedded' } }
+  ]
 }))
 
 import { getLlmRanking, getLlmCampaigns, getLlmPricing, llmRankingSource, llmCampaignsSource, llmPricingSource, EXPECTED_RANKING_COUNT, DOMESTIC_RATIO, OVERSEAS_RATIO, PRICING_DOMESTIC_TOP, PRICING_OVERSEAS_TOP, DAILY_LLM_CALL_LIMIT, __test } from '@/lib/sources-ranking-llm'
@@ -106,7 +111,7 @@ describe('getLlmRanking', () => {
     mockGetMeta.mockImplementation((key: string) => {
       if (key === 'dailyLlmCallCount') return Promise.resolve(0)
       if (key === 'lastDailyReset') return Promise.resolve(new Date().toISOString())
-      if (key === 'last-known-ranking') return Promise.resolve(null)
+      if (key === 'last-known-ranking-v3') return Promise.resolve(null)
       return Promise.resolve(null)
     })
     mockSetMeta.mockResolvedValue(undefined)
@@ -167,14 +172,14 @@ describe('getLlmRanking', () => {
     expect(coding[1]!.model).toBe('claude-opus-4.8')  // v1.1.5: 最新模型
     expect(coding[0]!.source).toBe('llm')
     // 写 cache
-    expect(mockSetMeta).toHaveBeenCalledWith('last-known-ranking', expect.objectContaining({ value: expect.any(Array) }))
+    expect(mockSetMeta).toHaveBeenCalledWith('last-known-ranking-v3', expect.objectContaining({ value: expect.any(Array) }))
   })
 
   it('quota 超限 (dailyLlmCallCount=60) -> fallback 到 stale cache', async () => {
     const cached = [{ vendor: 'qwen', model: 'qwen3-max', dimension: 'coding', score: 9, confidence: 0.8, source: 'llm', generated_at: '2026-07-12T00:00:00Z', reason: 'cache' }]
     mockGetMeta.mockImplementation((key: string) => {
       if (key === 'dailyLlmCallCount') return Promise.resolve(60)
-      if (key === 'last-known-ranking') return Promise.resolve({ value: cached, updatedAt: '2026-07-12T00:00:00Z' })
+      if (key === 'last-known-ranking-v3') return Promise.resolve({ value: cached, updatedAt: '2026-07-12T00:00:00Z' })
       return Promise.resolve(null)
     })
 
@@ -188,7 +193,7 @@ describe('getLlmRanking', () => {
     const staleCache = [{ vendor: 'kimi', model: 'kimi-k2', dimension: 'coding', score: 8, confidence: 0.7, source: 'llm', generated_at: '2025-01-01T00:00:00Z', reason: 'stale' }]
     mockGetMeta.mockImplementation((key: string) => {
       if (key === 'dailyLlmCallCount') return Promise.resolve(0)
-      if (key === 'last-known-ranking') return Promise.resolve({ value: staleCache, updatedAt: '2025-01-01T00:00:00Z' })
+      if (key === 'last-known-ranking-v3') return Promise.resolve({ value: staleCache, updatedAt: '2025-01-01T00:00:00Z' })
       return Promise.resolve(null)
     })
     mockArkSearch.mockRejectedValueOnce(new Error('network down'))
@@ -235,20 +240,44 @@ describe('getLlmCampaigns', () => {
     expect(mockArkSearch).toHaveBeenCalledTimes(5)
   })
 
-  it('v1.1.20: link 不在白名单 (LLM 编造) -> 整条丢弃', async () => {
+  // v1.1.23: 白名单取消硬校验 — https 合法 + 置信分级 (搜索内 0.7 / 同域 0.6 / 其他 0.5)
+  it('v1.1.23: 编造链接 (白名单外) -> 保留但 confidence 0.5 (不再整条丢弃)', async () => {
     mockArkSearch.mockResolvedValue([
       { title: 'real result', url: 'https://real.com/page', snippet: '...' }
     ])
     mockChat.mockResolvedValueOnce({
       content: JSON.stringify([
-        { vendor: 'deepseek', title: 'A', summary: '', audience: 'developer', type: 'credits', group: 'pricing', deadline: '2026-08-31', link: 'https://real.com/page', reason: '白名单内 -> 保留' },
-        { vendor: 'qwen', title: 'B', summary: '', audience: 'developer', type: 'plan', group: 'plan', link: 'https://fabricated.com/xxx', reason: '编造链接 -> 丢弃' }
+        { vendor: 'deepseek', title: 'A', summary: '', audience: 'developer', type: 'credits', group: 'pricing', deadline: '2026-08-31', link: 'https://real.com/page', reason: '白名单内 -> 0.7' },
+        { vendor: 'qwen', title: 'B', summary: '', audience: 'developer', type: 'plan', group: 'plan', link: 'https://fabricated.com/xxx', reason: '白名单外但 https 合法 -> 保留 0.5' }
       ])
     })
     const result = await getLlmCampaigns()
-    expect(result).toHaveLength(1)
-    expect(result[0]!.link).toBe('https://real.com/page')
-    expect(result[0]!.confidence).toBe(0.7)
+    expect(result).toHaveLength(2)
+    const inList = result.find((c) => c.vendor === 'deepseek')
+    expect(inList!.link).toBe('https://real.com/page')
+    expect(inList!.confidence).toBe(0.7)
+    const fabricated = result.find((c) => c.vendor === 'qwen')
+    expect(fabricated!.link).toBe('https://fabricated.com/xxx')
+    expect(fabricated!.confidence).toBe(0.5)  // 低置信, UI ⚠️ 徽章展示
+  })
+
+  // v1.1.23: 同域 (host ∈ 搜索结果 host 集合) → 0.6; URL 格式差异 (trailing slash) 容忍
+  it('v1.1.23: 同域不同路径 -> confidence 0.6; trailing slash 差异按精确匹配 0.7', async () => {
+    mockArkSearch.mockResolvedValue([
+      { title: 'deepseek official', url: 'https://platform.deepseek.com', snippet: '...' }
+    ])
+    mockChat.mockResolvedValueOnce({
+      content: JSON.stringify([
+        { vendor: 'deepseek', title: '同域活动', summary: '', audience: 'developer', type: 'credits', group: 'pricing', deadline: '2026-08-31', link: 'https://platform.deepseek.com/promo', reason: '同域不同路径' },
+        { vendor: 'qwen', title: '带斜杠', summary: '', audience: 'developer', type: 'plan', group: 'plan', link: 'https://platform.deepseek.com/', reason: 'trailing slash 差异' }
+      ])
+    })
+    const result = await getLlmCampaigns()
+    expect(result).toHaveLength(2)
+    const sameHost = result.find((c) => c.vendor === 'deepseek')
+    expect(sameHost!.confidence).toBe(0.6)
+    const trailing = result.find((c) => c.vendor === 'qwen')
+    expect(trailing!.confidence).toBe(0.7)  // 规范化后与搜索结果 URL 完全一致
   })
 
   it('group 非法 -> 过滤掉 (降级到 other); chat 返空数组 -> 返 []', async () => {
@@ -353,14 +382,14 @@ describe('getLlmPricing', () => {
     ])
     mockChat.mockResolvedValueOnce({
       content: JSON.stringify([
-        { vendor: 'qwen', model: 'qwen3-max', inputPrice: 0.004, outputPrice: 0.012, currency: 'CNY', contextWindow: 128000, reason: '阿里云官方' }
+        { vendor: 'qwen', model: 'qwen3.8-max-preview', inputPrice: 0.004, outputPrice: 0.012, currency: 'CNY', contextWindow: 128000, reason: '阿里云官方' }
       ])
     })
 
     const result = await getLlmPricing()
     expect(result).toHaveLength(1)
     expect(result[0]!.vendor).toBe('qwen')
-    expect(result[0]!.model).toBe('qwen3-max')
+    expect(result[0]!.model).toBe('qwen3.8-max-preview')
     expect(result[0]!.inputPrice).toBe(0.004)
     expect(result[0]!.outputPrice).toBe(0.012)
     expect(result[0]!.currency).toBe('CNY')
@@ -392,13 +421,13 @@ describe('getLlmPricing', () => {
     mockArkSearch.mockResolvedValue([])
     mockChat.mockResolvedValueOnce({
       content: JSON.stringify([
-        { vendor: 'qwen', model: 'qwen3-max', inputPrice: 0.4, currency: 'CNY', contextWindow: 128000, reason: '只返 inputPrice (LLM 经常这样)' }
+        { vendor: 'qwen', model: 'qwen3.8-max-preview', inputPrice: 0.4, currency: 'CNY', contextWindow: 128000, reason: '只返 inputPrice (LLM 经常这样)' }
       ])
     })
 
     const result = await getLlmPricing()
     expect(result).toHaveLength(1)
-    expect(result[0]!.model).toBe('qwen3-max')
+    expect(result[0]!.model).toBe('qwen3.8-max-preview')
     expect(result[0]!.inputPrice).toBe(0.4)
     expect(result[0]!.outputPrice).toBeUndefined()
   })
@@ -446,7 +475,7 @@ describe('getLlmPricing', () => {
         { vendor: 'anthropic', model: 'claude-3-opus', inputPrice: 0.075, outputPrice: 0.225, currency: 'USD', contextWindow: 200000, reason: '老模型 -> 丢' },
         { vendor: 'deepseek', model: 'deepseek-v3', inputPrice: 0.001, outputPrice: 0.002, currency: 'CNY', contextWindow: 64000, reason: '老模型 -> 丢' },
         { vendor: 'stepfun', model: 'step-1v', inputPrice: 0.005, outputPrice: 0.015, currency: 'CNY', contextWindow: 32000, reason: '已淘汰 -> 丢' },
-        { vendor: 'qwen', model: 'qwen3-max', inputPrice: 0.4, outputPrice: 1.2, currency: 'CNY', contextWindow: 128000, reason: '2026 最新 -> 保留' },
+        { vendor: 'qwen', model: 'qwen3.8-max-preview', inputPrice: 0.4, outputPrice: 1.2, currency: 'CNY', contextWindow: 128000, reason: '2026 最新 -> 保留' },
         { vendor: 'glm', model: 'glm-5.2', inputPrice: 1.0, outputPrice: 3.0, currency: 'CNY', contextWindow: 128000, reason: '2026 最新 -> 保留' },
         { vendor: 'openai', model: 'gpt-5.6', inputPrice: 1.11, outputPrice: 3.33, currency: 'USD', contextWindow: 256000, reason: '2026 最新 -> 保留' }
       ])
@@ -454,11 +483,19 @@ describe('getLlmPricing', () => {
     const result = await getLlmPricing()
     // 4 个老模型被 hard filter 丢, 3 个 2026 最新保留
     expect(result).toHaveLength(3)
-    expect(result.map((r) => r.model)).toEqual(expect.arrayContaining(['qwen3-max', 'glm-5.2', 'gpt-5.6']))
+    expect(result.map((r) => r.model)).toEqual(expect.arrayContaining(['qwen3.8-max-preview', 'glm-5.2', 'gpt-5.6']))
     expect(result.find((r) => r.model === 'gpt-4')).toBeUndefined()
     expect(result.find((r) => r.model === 'claude-3-opus')).toBeUndefined()
     expect(result.find((r) => r.model === 'deepseek-v3')).toBeUndefined()
     expect(result.find((r) => r.vendor === 'stepfun')).toBeUndefined()
+  })
+
+  // v1.1.23: 国产旧旗舰黑名单 (kimi-k1/k2, doubao-seed-1.x, minimax-M1/M2.x, qwen3-max, glm-5.0/5.1)
+  it('v1.1.23: 国产旧旗舰被滤, 最新旗舰保留 (isOldModel)', () => {
+    const old = ['kimi-k2', 'kimi-k1', 'doubao-seed-1.6', 'doubao-seed-1.5', 'minimax-M2.7', 'minimax-M2', 'minimax-M1', 'qwen3-max', 'glm-5.1', 'glm-5.0']
+    const fresh = ['kimi-k3', 'doubao-seed-2-0-pro', 'minimax-M3', 'qwen3.8-max-preview', 'glm-5.2', 'deepseek-v4-pro', 'deepseek-v4-flash']
+    for (const m of old) expect(__test.isOldModel(m), `${m} 应被滤`).toBe(true)
+    for (const m of fresh) expect(__test.isOldModel(m), `${m} 应保留`).toBe(false)
   })
 
   // v1.1.8: OpenRouter + LLM 合并 - OpenRouter 为主, LLM 补缺 (按 vendor+model 去重)
@@ -473,19 +510,19 @@ describe('getLlmPricing', () => {
     mockChat.mockResolvedValueOnce({
       content: JSON.stringify([
         { vendor: 'openai', model: 'gpt-5.6', inputPrice: 99.9, outputPrice: 99.9, currency: 'USD', reason: '重复 (LLM 价离谱, 应被 OpenRouter 覆盖)' },
-        { vendor: 'qwen', model: 'qwen3-max', inputPrice: 0.4, outputPrice: 1.2, currency: 'CNY', contextWindow: 128000, reason: 'OpenRouter 没覆盖的国产模型' }
+        { vendor: 'qwen', model: 'qwen3.8-max-preview', inputPrice: 0.4, outputPrice: 1.2, currency: 'CNY', contextWindow: 128000, reason: 'OpenRouter 没覆盖的国产模型' }
       ])
     })
 
     const result = await getLlmPricing()
-    // 去重后 3 条: openai/gpt-5.6 (OpenRouter 优先) + anthropic/claude-opus-4.8 (OpenRouter) + qwen/qwen3-max (LLM 补缺)
+    // 去重后 3 条: openai/gpt-5.6 (OpenRouter 优先) + anthropic/claude-opus-4.8 (OpenRouter) + qwen/qwen3.8-max-preview (LLM 补缺)
     expect(result).toHaveLength(3)
     // OpenRouter 优先: openai/gpt-5.6 用 OpenRouter 的价 (1.11, 不是 LLM 的 99.9)
     const openai = result.find((r) => r.vendor === 'openai' && r.model === 'gpt-5.6')
     expect(openai!.inputPrice).toBe(1.11)
     expect(openai!.meta?.source).toBe('openrouter')
-    // LLM 补缺: qwen3-max 来自 LLM
-    const qwen = result.find((r) => r.vendor === 'qwen' && r.model === 'qwen3-max')
+    // LLM 补缺: qwen3.8-max-preview 来自 LLM
+    const qwen = result.find((r) => r.vendor === 'qwen' && r.model === 'qwen3.8-max-preview')
     expect(qwen!.inputPrice).toBe(0.4)
     expect(qwen!.meta?.source).toBe('llm-fetched-v1.1.8')
     expect(qwen!.currency).toBe('CNY')

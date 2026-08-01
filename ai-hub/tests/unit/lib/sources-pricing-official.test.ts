@@ -3,7 +3,7 @@
 // 覆盖: DeepSeek HTML 解析 (模型/价格/上下文) / 结构变化降级 (返 []) / 价格数字提取
 
 import { describe, it, expect } from 'vitest'
-import { parseDeepseekPricing } from '@/lib/sources-pricing-official'
+import { parseDeepseekPricing, EMBEDDED_DEEPSEEK_PRICING } from '@/lib/sources-pricing-official'
 
 // 2026-08-01 实测 DeepSeek 定价页表格结构 (片段)
 const DEEPSEEK_HTML = `
@@ -55,5 +55,20 @@ describe('parseDeepseekPricing (v1.1.20)', () => {
     const flash = records.find((r) => r.model === 'deepseek-v4-flash')!
     expect(flash.inputPrice).toBe(1234.56)
     expect(flash.outputPrice).toBe(0.5)
+  })
+})
+
+// v1.1.23: EMBEDDED_DEEPSEEK_PRICING — 官方页直连失败时的内置官方价 (2026-08-01 官方实测)
+describe('EMBEDDED_DEEPSEEK_PRICING (v1.1.23)', () => {
+  it('含 v4-flash (1/2) + v4-pro (3/6) 元/百万, source=official-embedded', () => {
+    expect(EMBEDDED_DEEPSEEK_PRICING).toHaveLength(2)
+    const flash = EMBEDDED_DEEPSEEK_PRICING.find((r) => r.model === 'deepseek-v4-flash')!
+    expect(flash.inputPrice).toBe(1)
+    expect(flash.outputPrice).toBe(2)
+    expect(flash.currency).toBe('CNY')
+    expect(flash.meta?.source).toBe('official-embedded')
+    const pro = EMBEDDED_DEEPSEEK_PRICING.find((r) => r.model === 'deepseek-v4-pro')!
+    expect(pro.inputPrice).toBe(3)
+    expect(pro.outputPrice).toBe(6)
   })
 })
