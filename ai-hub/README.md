@@ -1,5 +1,85 @@
-# Vue 3 + TypeScript + Vite
+# AI-hub — AI 行业情报聚合
 
-This template should help get you started developing with Vue 3 and TypeScript in Vite. The template uses Vue 3 `<script setup>` SFCs, check out the [script setup docs](https://v3.vuejs.org/api/sfc-script-setup.html#sfc-script-setup) to learn more.
+基于 **DeepSeek V4-Flash (Responses API + 联网搜索)** 的 AI 行业情报聚合应用。每日自动抓取多源信息 → 事件聚类 → LLM 评估排名 → 生成 Today's Pick / 周报 / 模型市场。
 
-Learn more about the recommended Project Setup and IDE Support in the [Vue Docs TypeScript Guide](https://vuejs.org/guide/typescript/overview.html#project-setup).
+## 功能
+
+| 模块 | 说明 |
+|---|---|
+| **Today's Pick** | 每日事件流: 抓取 → 实体抽取 → signature 聚类 → LLM 评估 (final_score) → 显示今日高于重要性阈值的全部事件 |
+| **Weekly Insight** | 周报: 基于本周情报 + 联网搜索,LLM 生成 800-1500 字 markdown |
+| **Infra 模型市场** | 三区块: 模型多维排名 (8 维评分, 国内 7:3 海外) / 厂商活动与计划 / LLM API 价格 |
+| **决策卡** | 每条事件带 AI 建议: recommendation + impact_level + 行动项 + 风险 + 时间窗口 |
+
+## 技术栈
+
+- Vue 3 + TypeScript + Vite + Pinia
+- IndexedDB (idb) 本地存储, 7 天窗口
+- 测试: Vitest (768+ cases)
+
+## LLM 链路 (v1.1.38+)
+
+- **唯一供应商**: DeepSeek V4-Flash — `POST /v1/responses` (浏览器直连, 无 proxy)
+- **chat**: JSON 任务关 thinking (`reasoning: {effort:'none'}`) + 强制 `text.format json_object`; 周报保留 thinking
+- **联网搜索** (`deepseekWebSearch`): `tools: [{type:'web_search'}]` + 普通 user message → 模型自动多轮搜索并一步输出 JSON (非 thinking + json_object)
+- **错误重试**: chatWithRetry (SERVER/NETWORK 退避重试, 2 次)
+
+## 数据源 (v2 事件流)
+
+| 源 | 说明 | 默认 |
+|---|---|---|
+| GitHub | Trending 4 个 AI 主题 (created: 7 天内) | ✅ |
+| LLM 搜索 | 博查 + Tavily 双源搜索 (AI 新闻) | ✅ |
+| Blogs | 雷锋网 / OSChina / 36kr / DeepMind RSS | ✅ |
+| rss-mirror | OpenAI / DeepMind 官方 RSS (GFW 反代, 慢) | ❌ Settings 可开 |
+| Tavily | AI 搜索 (事件补充) | ✅ |
+
+抓取: 默认每天 1 次 (凌晨 3 点, Settings 可改 3/6/12h/manual), 窗口 7 天, 5 源并行拉取。
+
+## Infra 数据链路 (价格市场)
+
+```
+优先级: 官方直连 (deepseek) > DS 联网搜索 (ds-search) > OpenRouter > 内置参考 (official-ref) > LLM 抽取 > 兜底
+```
+
+- DeepSeek 官方定价页直连解析 (v4-flash ¥1/2, v4-pro ¥3/6 元/百万)
+- DS 联网搜索: 搜索旗舰模型 + 价格一步出 JSON (非 thinking)
+- OpenRouter: 100+ 模型真实价 (美元/百万), 补充 DS 未覆盖厂商
+- 单位统一: 元/百万 tokens (前端按 source 区分, USD 行显示 ≈¥ 换算)
+
+## 服务端预抓取 (宝塔计划任务)
+
+`scripts/prefetch.mjs` — 单文件零依赖 Node 脚本, 每天 03:00 服务端跑完整流水线 (采集 → 聚类 → 评估), 输出 `dist/prefetch/events.json`, 浏览器打开页面直接合并 (省 LLM 配额)。部署说明见 `scripts/README.md`。
+
+## 开发
+
+```bash
+npm install
+npm run dev        # 开发 (vite :5173)
+npm test           # Vitest 全套
+npm run typecheck  # vue-tsc
+npm run build      # 产物 dist/
+```
+
+环境变量 (`.env`): `VITE_DEEPSEEK_API_KEY` (必填) / `VITE_BOCHA_API_KEY` / `VITE_TAVILY_API_KEY` / `VITE_GITHUB_TOKEN`。
+
+## 目录结构
+
+```
+src/
+├── lib/
+│   ├── llm-deepseek/       # DeepSeek Responses API provider + 联网搜索 (webSearchJson)
+│   ├── llm-client.ts       # LLM 统一入口 + 重试 + parseJSON (summary/score/weekly)
+│   ├── web-search.ts       # 博查 + Tavily 双源搜索
+│   ├── event-cluster.ts    # 实体抽取 + signature 聚类 + 晋升门槛
+│   ├── event-ranker.ts     # LLM 事件评估 (impact/决策卡/final_score)
+│   ├── sources-ranking-llm.ts  # Infra: ranking/campaigns/pricing + DS 搜索通道
+│   ├── sources-pricing-*.ts    # OpenRouter / 官方定价页 / 内置参考价
+│   ├── scheduler.ts        # 定时调度
+│   └── storage-*.ts        # IndexedDB 缓存
+├── stores/                 # Pinia (intel / infra / config / weekly)
+├── components/             # EventCard / PricingBoard / RankingList / CampaignList...
+└── views/                  # Brief / Weekly / Infra / EventDetail...
+scripts/
+└── prefetch.mjs            # 服务端预抓取 (宝塔计划任务)
+```
