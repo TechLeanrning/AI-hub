@@ -75,6 +75,13 @@ export default defineConfig({
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/api\/official\/deepseek/, '/zh-cn/quick_start/pricing')
       },
+      // v1.1.24: OpenRouter 模型+价格 (免费) — 国内直连 openrouter.ai 常失败, 走 proxy
+      // /api/openrouter/api/v1/models -> openrouter.ai/api/v1/models
+      '/api/openrouter': {
+        target: 'https://openrouter.ai',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/api\/openrouter/, '')
+      },
       // v1.1.20: 剔除 arxiv/hf (CORS 重定向拦截 / 500 不可达, 用户拍板) — 保留 openai + deepmind
       '/api/rss/openai': {
         target: 'https://openai.com',

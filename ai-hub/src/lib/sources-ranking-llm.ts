@@ -1104,6 +1104,36 @@ function normalizeUrlForMatch(raw: string): string | undefined {
   }
 }
 
+/**
+ * v1.1.24: LLM JSON 输出带"宽松重试" — 根因: 搜索上下文不足时 LLM 严守 "真实性>数量" 返空数组,
+ * 直接落入硬编码兜底 (用户反馈 "厂商活动/价格全是兜底数据")。第一次空输出时追加宽松指令重试一次:
+ * 允许基于确定已知的公开事实输出 (数量少但真实, UI 低置信徽章展示), 避免硬编码兜底。
+ * 二次仍空 → 返 [] (调用方走 FALLBACK)。
+ * 诊断: 空输出时 dump raw (前 300 字) — 生产 ?debug=* 可定位截断/格式问题。
+ */
+async function chatJSONWithLenientRetry<T>(
+  task: string,
+  system: string,
+  userContent: string,
+  lenientSuffix: string,
+  traceId: string,
+  opts: { maxTokens: number; temperature: number }
+): Promise<T[]> {
+  const baseReq = { system, jsonMode: true, maxTokens: opts.maxTokens, temperature: opts.temperature }
+  const res = await chatWithRetry(task, { ...baseReq, messages: [{ role: 'user', content: userContent }] }, traceId, { timeoutMs: 90000 })
+  const parsed = parseJSON<T[]>(res.content, [], task)
+  if (parsed.length > 0) return parsed
+
+  log.warn(`${task}: 0 rows, retry with lenient prompt`, {
+    fn: 'chatJSONWithLenientRetry',
+    meta: { raw: res.content.slice(0, 300), rawLength: res.content.length }
+  })
+  const retry = await chatWithRetry(task, { ...baseReq, messages: [{ role: 'user', content: userContent + lenientSuffix }] }, traceId, { timeoutMs: 90000 })
+  const retried = parseJSON<T[]>(retry.content, [], task)
+  log.info(`${task}: lenient retry done`, { fn: 'chatJSONWithLenientRetry', meta: { rowCount: retried.length, rawLength: retry.content.length } })
+  return retried
+}
+
 /** v1.1.5: 5 个 query (vs 之前 4) - 加官方定价/订阅角度, 减少漏数据
  *  quota cost: 5 search + 1 chat = 6 quota
  *  v1.1.5: maxResults 10 -> 15 (Ark API 上限 50, 拉多一点覆盖率更高)
@@ -1136,7 +1166,6 @@ async function fetchCampaignsInternal(traceId: string): Promise<VendorCampaign[]
   const context = top.map((r) => `- [${r.title}](${r.url}) ${r.snippet}`).join('\n')
   const today = new Date().toISOString().slice(0, 10)
   log.info('campaigns: aggregated search results', { fn: 'fetchCampaignsInternal', meta: { queries: queries.length, dedupedCount: top.length } })
-
   // v1.1.20: 真实 URL 白名单注入 prompt (link 必须从搜索结果里选, 根治编造)
   // v1.1.23: 白名单仅作置信分级依据, 不再硬性丢弃 (白名单过严 → 真实活动全滤光 → 兜底)
   const allowedLinks = new Set(top.map((r) => r.url))
@@ -1150,26 +1179,17 @@ async function fetchCampaignsInternal(traceId: string): Promise<VendorCampaign[]
       allowedHosts.add(norm.split('/')[0]!)
     }
   }
-  const res = await chatWithRetry('campaigns', {
-    system: CAMPAIGNS_SYSTEM,
-    messages: [{ role: 'user', content: CAMPAIGNS_USER_TEMPLATE(context, today, [...allowedLinks]) }],
-    // v1.1.8: 改回 jsonMode (glm-5.2 jsonMode 稳定)
-    jsonMode: true,
-    maxTokens: 4000,
-    temperature: 0.2
-  }, traceId, { timeoutMs: 90000 })
 
-  // v1.1.8: 改 parseJSON<LlmCampaignsResult[]> (替代 parseMarkdownTable)
-  const parsed = parseJSON<LlmCampaignsResult[]>(res.content, [], 'campaigns')
+  // v1.1.24: 宽松重试 (第一次空输出 → 追加宽松指令重试, 避免直接兜底) + maxTokens 4000→6000 (防截断, v1.1.21 事件层教训)
+  const parsed = await chatJSONWithLenientRetry<LlmCampaignsResult>(
+    'campaigns',
+    CAMPAIGNS_SYSTEM,
+    CAMPAIGNS_USER_TEMPLATE(context, today, [...allowedLinks]),
+    '\n\n【宽松模式】如果上面的搜索结果不足以上述约束输出, 请改为: 基于你确定真实存在的公开厂商活动输出 2-5 条 (可以是搜索未覆盖但确实存在的官方长期活动, 如各家官网的 credits/订阅计划), 必须真实, 严禁编造不存在的厂商或活动。',
+    traceId,
+    { maxTokens: 6000, temperature: 0.2 }
+  )
   log.info('campaigns: parsed JSON', { fn: 'fetchCampaignsInternal', meta: { rowCount: parsed.length } })
-
-  // v1.1.5: 诊断 - rowCount=0 时 log raw LLM output (前 500 字), 方便排查 LLM 没返 JSON 的原因
-  if (parsed.length === 0) {
-    log.warn('campaigns: LLM returned 0 parseable rows, dumping raw output', {
-      fn: 'fetchCampaignsInternal',
-      meta: { raw: res.content.slice(0, 500), rawLength: res.content.length }
-    })
-  }
 
   // v1.1.5: 兜底默认活动 (LLM 完全没返 / 返了但都被过滤掉时, 给个最小可用集合)
   // 每个 vendor 一个常见活动, 用户至少能看到东西
@@ -1361,26 +1381,16 @@ async function fetchPricingInternal(traceId: string): Promise<{ records: Pricing
   const latestModels = extractLatestModelsFromSearch(allResults, m.year)
   log.info('pricing: aggregated search results', { fn: 'fetchPricingInternal', meta: { queries: queries.length, dedupedCount: top.length, latestModelCount: latestModels.size } })
 
-  const res = await chatWithRetry('pricing', {
-    system: PRICING_SYSTEM,
-    messages: [{ role: 'user', content: PRICING_USER_TEMPLATE(context, [...latestModels]) }],
-    // v1.1.8: 改回 jsonMode (glm-5.2 jsonMode 稳定)
-    jsonMode: true,
-    maxTokens: 3000,
-    temperature: 0.2
-  }, traceId, { timeoutMs: 90000 })
-
-  // v1.1.8: 改 parseJSON<LlmPricingResult[]> (替代 parseMarkdownTable)
-  const parsed = parseJSON<LlmPricingResult[]>(res.content, [], 'pricing')
+  // v1.1.24: 宽松重试 (第一次空输出 → 追加宽松指令重试, 避免直接兜底) + maxTokens 3000→6000 (防截断, v1.1.21 事件层教训)
+  const parsed = await chatJSONWithLenientRetry<LlmPricingResult>(
+    'pricing',
+    PRICING_SYSTEM,
+    PRICING_USER_TEMPLATE(context, [...latestModels]),
+    '\n\n【宽松模式】如果搜索结果不足, 请基于你确定了解的公开 API 定价, 输出 5-13 个主流旗舰模型 (国产为主 7+ 个, 海外 3 个), 价格为官方公开的近似值; 严禁编造模型名或价格。',
+    traceId,
+    { maxTokens: 6000, temperature: 0.2 }
+  )
   log.info('pricing: parsed JSON', { fn: 'fetchPricingInternal', meta: { rowCount: parsed.length } })
-
-  // v1.1.5: 诊断 - 解析行数 = 0 时 log raw LLM output
-  if (parsed.length === 0) {
-    log.warn('pricing: LLM returned 0 parseable rows, dumping raw output', {
-      fn: 'fetchPricingInternal',
-      meta: { raw: res.content.slice(0, 500), rawLength: res.content.length }
-    })
-  }
 
   // v1.1.5: 兜底默认价格 (LLM 完全没返 / 全被 filter 掉时, 给个最小可用集合)
   // 2026-07-14 公开行情的近似价, 仅供参考
