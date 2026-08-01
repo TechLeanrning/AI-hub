@@ -6,8 +6,6 @@
 import type { ChatResponse, LLMTask, SearchRequest, SearchResult } from '@/types/llm'
 import type { IntelItem, RawItem } from '@/types/intel'
 import { llm } from './llm-router'
-// v1.1.1: arkProvider 直接从 llm-ark 模块导入, 拿 search() 方法 (v1.1.1 加, 豆包 bot 真实联网)
-import { arkProvider } from './llm-ark'
 import { createLogger } from './debug-logger'
 import { newTraceId, withTrace } from './debug-trace'
 import { safeCall } from './debug-error-boundary'
@@ -309,12 +307,10 @@ export async function generateWeekly(req: WeeklyRequest): Promise<string> {
 }
 
 /**
- * v1.1.1 重写: 拉 weekly 联网搜索 context
- * - 输入 top items + 时间范围, 动态生成 query (top 5 标题 + 兜底模板)
- * - 优先 Ark 豆包 web_search (真实 URL + citations), Ark 未配置/失败 → 兜底 Minimax
- * - 每 query 走 searchIntel (默认路由 = minimax); 单独尝试 ark.search (绕过路由, 调豆包)
+ * 周报联网上下文
+ * - 每 query 走 llm.search (DeepSeek Responses API web_search, v1.1.25 替代豆包 + 弃用 minimax)
  * - 整体失败 (全部抛错 / 全空) → 返 '' (markdown 段填空, 不阻塞主流程)
- * - 拼装 markdown link 列表, 按 URL 去重 (Ark + Minimax 同源结果合并)
+ * - 拼装 markdown link 列表, 按 URL 去重
  * - 不走 M2b llmSearchSource 的 weekly 配额 (此处是 chat 上下文, 不是 source fetch)
  */
 async function fetchWeeklySearchContext(
@@ -325,31 +321,23 @@ async function fetchWeeklySearchContext(
 ): Promise<string> {
   return safeCall('M1d', 'fetchWeeklySearchContext', async () => {
     const queries = buildWeeklyQueries(items, startDate, endDate)
-    const arkSearch = arkProvider?.search
 
     log.info('weekly search queries', {
       traceId,
       fn: 'fetchWeeklySearchContext',
-      meta: { queryCount: queries.length, hasArkSearch: Boolean(arkSearch) }
+      meta: { queryCount: queries.length }
     })
 
-    // 每 query 并发跑两个 provider, 合并去重
-    // 任一失败用 safeCall 兜底返 [], 不影响其他
-    const perQuery = queries.map(async (q) => {
-      const [arkResults, minimaxResults] = await Promise.all([
-        arkSearch
-          ? safeCall('M1d', 'weeklySearch.ark', () => arkSearch({ query: q, maxResults: 5 }), [])
-          : Promise.resolve([] as SearchResult[]),
-        safeCall('M1d', 'weeklySearch.minimax', () => searchIntel({ query: q, maxResults: 5 }), [])
-      ])
-      return dedupeByUrl([...arkResults, ...minimaxResults])
-    })
+    // 每 query 一次搜索 (v1.1.25: 单源 DeepSeek), 失败 safeCall 兜底返 []
+    const perQuery = queries.map(async (q) =>
+      safeCall('M1d', 'weeklySearch.deepseek', () => llm.search({ query: q, maxResults: 5 }), [])
+    )
 
     const all = (await Promise.all(perQuery)).flat()
     log.info('weekly search context', {
       traceId,
       fn: 'fetchWeeklySearchContext',
-      meta: { queries: queries.length, results: all.length, arkEnabled: Boolean(arkSearch) }
+      meta: { queries: queries.length, results: all.length }
     })
     if (all.length === 0) return ''
     // 截到 15 条避免 prompt 过长
@@ -360,17 +348,7 @@ async function fetchWeeklySearchContext(
   }, '')
 }
 
-/** 按 URL 去重, 同 URL 保留第一个 (Ark 优先, 因 URL 真实) */
-function dedupeByUrl(results: SearchResult[]): SearchResult[] {
-  const seen = new Set<string>()
-  const out: SearchResult[] = []
-  for (const r of results) {
-    if (!r.url || seen.has(r.url)) continue
-    seen.add(r.url)
-    out.push(r)
-  }
-  return out
-}
+// v1.1.25: 周报搜索改单源 (DeepSeek) 后跨源合并函数 dedupeByUrl 已删除 (无调用方)
 
 export async function searchIntel(req: SearchRequest): Promise<SearchResult[]> {
   const traceId = newTraceId()

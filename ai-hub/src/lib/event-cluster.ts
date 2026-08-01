@@ -21,7 +21,6 @@ import type { RawItem } from '@/types/intel'
 import type { EventCandidate, Entity } from '@/types/event'
 import type { SourceType } from './source-weights'
 import { computeSourceWeight } from './source-weights'
-import { embedTexts, findSimilarPairs } from './llm-embedding'
 import { chatWithRetry, parseJSON } from './llm-client'
 import { createLogger } from './debug-logger'
 import { withTrace } from './debug-trace'
@@ -342,87 +341,24 @@ export async function clusterEvents(
  * - 找相似对 (cosine > 0.85), 合并组
  * - signature 已合并的不再拆分
  *
+ * v1.1.25 (proposal 2026-08-01-deepseek-migration.md): **降级为 signature-only**
+ * - DeepSeek 无 embedding API, 火山全量迁移后无 embedding 可用
+ * - 直接返回 signature 分组 (LLM entity 抽取的标题规范化已覆盖多数同事件)
+ * - llm-embedding.ts embedTexts 废弃; 未来接入第三方 embedding 时恢复本函数
+ *
  * @param sigGroups  signature 分组结果
- * @param allItems   所有 items (用于 index -> item 映射)
+ * @param allItems   所有 items (保留签名兼容, 不再使用)
  * @returns 合并后的分组 (key 是代表的 signature)
  */
 async function mergeByEmbedding(
   sigGroups: Map<string, RawWithEntity[]>,
-  allItems: RawWithEntity[],
-  traceId: string
+  _allItems: RawWithEntity[],
+  _traceId: string
 ): Promise<Map<string, RawWithEntity[]>> {
-  // 单组或无数据, 不需要 embedding 聚类
-  if (sigGroups.size <= 1 || allItems.length <= 1) {
-    return sigGroups
-  }
-
-  // 取每组的代表 (第一个 item) 做 embedding
-  const sigKeys = Array.from(sigGroups.keys())
-  const representatives = sigKeys.map((key) => sigGroups.get(key)![0]!)
-  const texts = representatives.map((r) => `${r.canonicalTitle} ${r.raw.snippet ?? ''}`)
-
-  // 调 embedding (失败兜底: 跳过 embedding 聚类, 只用 signature)
-  const embedResponse = await safeCall(
-    'M3-event',
-    'mergeByEmbedding.embedTexts',
-    () => embedTexts({ texts }, traceId),
-    null
-  )
-
-  if (!embedResponse || embedResponse.embeddings.length !== representatives.length) {
-    log.warn('embedding skipped (failed or count mismatch)', {
-      traceId,
-      fn: 'mergeByEmbedding',
-      meta: { expected: representatives.length, got: embedResponse?.embeddings.length ?? 0 }
-    })
-    return sigGroups
-  }
-
-  // 找相似对 (cosine > 0.85)
-  const similarPairs = findSimilarPairs(embedResponse.embeddings, 0.85)
-  if (similarPairs.length === 0) {
-    log.info('embedding no similar pairs', { traceId, fn: 'mergeByEmbedding' })
-    return sigGroups
-  }
-
-  log.info('embedding similar pairs', {
-    traceId,
-    fn: 'mergeByEmbedding',
-    meta: { pairs: similarPairs.length }
-  })
-
-  // 并查集 (Union-Find) 合并相似组
-  const parent = new Map<string, string>()
-  for (const key of sigKeys) parent.set(key, key)
-
-  const find = (x: string): string => {
-    while (parent.get(x) !== x) {
-      x = parent.get(x)!
-    }
-    return x
-  }
-  const union = (a: string, b: string): void => {
-    const ra = find(a)
-    const rb = find(b)
-    if (ra !== rb) parent.set(ra, rb)
-  }
-
-  for (const [i, j] of similarPairs) {
-    const keyA = sigKeys[i]!
-    const keyB = sigKeys[j]!
-    union(keyA, keyB)
-  }
-
-  // 重建分组 (按 root 合并)
-  const merged = new Map<string, RawWithEntity[]>()
-  for (const key of sigKeys) {
-    const root = find(key)
-    const group = merged.get(root) ?? []
-    group.push(...sigGroups.get(key)!)
-    merged.set(root, group)
-  }
-
-  return merged
+  // v1.1.25 降级后参数保留仅为签名兼容 (调用方不变), 实际不使用
+  void _allItems
+  void _traceId
+  return sigGroups
 }
 
 // === 构造 EventCandidate ===

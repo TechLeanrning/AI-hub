@@ -8,13 +8,13 @@
 // - 无浏览器依赖: 定时由宝塔计划任务 (cron) 保证
 //
 // 流水线 (与前端 v2 事件流同语义, prompt 同步源见下):
-//   采集 (github/豆包搜索/blogs RSS/arxiv/hf/tavily, 单源失败不阻塞)
-//   → entity_extract (ark glm-5.2, 同步 src/lib/event-cluster.ts ENTITY_EXTRACT_PROMPT)
+//   采集 (github/博查/blogs RSS/tavily, 单源失败不阻塞; v1.1.25 删除豆包搜索腿)
+//   → entity_extract (deepseek-v4-flash, 同步 src/lib/event-cluster.ts ENTITY_EXTRACT_PROMPT)
 //   → signature 聚类 (canonicalizeTitle + computeSignature, 复刻 event-cluster.ts; 无 embedding 兜底)
-//   → event_rank (ark glm-5.2, 同步 src/lib/event-ranker.ts EVENT_RANK_PROMPT + sanitize)
+//   → event_rank (deepseek-v4-flash, 同步 src/lib/event-ranker.ts EVENT_RANK_PROMPT + sanitize)
 //   → final_score (impact*0.7 + 源权重*0.3) → 写 { generated_at, events } 到 OUTPUT_DIR
 //
-// 运行: node scripts/prefetch.mjs   (需 ARK_API_KEY 等, 自动读项目根 .env)
+// 运行: node scripts/prefetch.mjs   (需 DEEPSEEK_API_KEY 等, 自动读项目根 .env; v1.1.25: 火山方舟 → DeepSeek)
 // 输出: dist/prefetch/events.json   (OUTPUT_DIR 可 env 覆盖)
 
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
@@ -44,10 +44,13 @@ function loadEnv() {
 
 // === 常量 (与前端同步) ===
 
-// 同步源: src/lib/llm-ark/adapters/types.ts ARK_DEFAULTS
-const ARK_CHAT_URL = 'https://ark.cn-beijing.volces.com/api/plan/v3/chat/completions'
-const ARK_SEARCH_URL = 'https://open.feedcoopapi.com/search_api/web_search'
-const ARK_MODEL = 'glm-5.2'
+// v1.1.25 (2026-08-01, proposal 2026-08-01-deepseek-migration.md): 火山方舟 → DeepSeek
+// - chat 走 DeepSeek Chat Completions (服务端无 CORS 问题, json_object 与批量 JSON prompt 兼容;
+//   服务端预抓取是纯批量 JSON 流水线, 不需要 Responses API 的 web_search/agentic 能力)
+// - 搜索: 删除豆包搜索腿, llm-search 采集源由博查 (bochaSearch) 承担
+// - key: .env 的 DEEPSEEK_API_KEY (或 VITE_DEEPSEEK_API_KEY)
+const DEEPSEEK_CHAT_URL = 'https://api.deepseek.com/v1/chat/completions'
+const DEEPSEEK_MODEL = 'deepseek-v4-flash'
 
 // 同步源: src/lib/event-cluster.ts ENTITY_EXTRACT_PROMPT
 const ENTITY_EXTRACT_PROMPT = `你是 AI 行业情报实体抽取器。从给定的 AI 新闻中抽取关键实体 + 生成精炼事件标题。
@@ -147,56 +150,27 @@ function parseJSONStrict(raw, fallback) {
   try { return JSON.parse(stripped) } catch { return fallback }
 }
 
-// === ark LLM 调用 ===
+// === DeepSeek LLM 调用 (v1.1.25: 替代 ark chat, json_object 批量输出) ===
 
-async function arkChat(env, system, userContent, opts = {}) {
-  const res = await fetchWithTimeout(ARK_CHAT_URL, {
+async function deepseekChat(env, system, userContent, opts = {}) {
+  const res = await fetchWithTimeout(DEEPSEEK_CHAT_URL, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      Authorization: `Bearer ${env.ARK_API_KEY || env.VITE_ARK_API_KEY}`
+      Authorization: `Bearer ${env.DEEPSEEK_API_KEY || env.VITE_DEEPSEEK_API_KEY}`
     },
     body: JSON.stringify({
-      model: opts.model || ARK_MODEL,
+      model: opts.model || DEEPSEEK_MODEL,
       messages: [{ role: 'system', content: system }, { role: 'user', content: userContent }],
       max_tokens: opts.maxTokens ?? 4000,
       temperature: 0.3,
       response_format: { type: 'json_object' }
     })
   }, opts.timeoutMs ?? 90000)
-  if (!res.ok) throw new Error(`ark chat ${res.status}`)
+  if (!res.ok) throw new Error(`deepseek chat ${res.status}`)
   const data = await res.json()
   const content = data?.choices?.[0]?.message?.content ?? ''
   return content
-}
-
-async function arkSearch(env, query, count = 8) {
-  const res = await fetchWithTimeout(ARK_SEARCH_URL, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${env.ARK_API_KEY || env.VITE_ARK_API_KEY}`
-    },
-    body: JSON.stringify({
-      Query: query,
-      SearchType: 'web',
-      Count: count,
-      Filter: { NeedContent: true, NeedUrl: true, Sites: '', BlockHosts: '', AuthInfoLevel: 0 },
-      NeedSummary: true,
-      TimeRange: '',
-      QueryControl: { QueryRewrite: false }
-    })
-  }, 60000)
-  if (!res.ok) throw new Error(`ark search ${res.status}`)
-  const data = await res.json()
-  const rows = data?.Result?.WebResults ?? data?.results ?? []
-  return rows
-    .map((r) => ({
-      title: r.Title ?? r.title ?? '',
-      url: r.Url ?? r.url ?? '',
-      snippet: r.Snippet ?? r.snippet ?? r.Summary ?? r.summary ?? ''
-    }))
-    .filter((r) => r.title && r.url)
 }
 
 // v1.1.19: 博查直连 (国内 AI 搜索, 服务端无 CORS 问题) — 返回真实 URL + summary 长文
@@ -319,19 +293,7 @@ async function fetchTavily(env) {
 async function collect(env) {
   const tasks = {
     github: () => fetchGithub(env),
-    'llm-search': async () => {
-      const rows = await arkSearch(env, '2026年 AI 大模型 最新发布 融资 政策 动态')
-      const now = new Date().toISOString()
-      return rows.slice(0, LIMIT_PER_SOURCE).map((r) => ({
-        source: 'llm-search',
-        external_id: `llm-search:${encodeURIComponent(r.url).slice(0, 64)}`,
-        title: r.title,
-        url: r.url,
-        snippet: r.snippet,
-        published_at: now,
-        meta: { source_type: 'media' }
-      }))
-    },
+    // v1.1.25: 删除豆包搜索腿 (火山全量迁移), llm-search 采集由 bocha 承担
     // v1.1.19: 博查源 (国内 AI 搜索, 真实 URL + summary) — 服务端直连, 失败降级
     bocha: async () => {
       const rows = await bochaSearch(env, '2026年 AI 大模型 最新发布 融资 政策 动态')
@@ -403,7 +365,7 @@ async function entityExtract(env, rows) {
     }))
     let results = []
     try {
-      const raw = await arkChat(env, ENTITY_EXTRACT_PROMPT, JSON.stringify(input))
+      const raw = await deepseekChat(env, ENTITY_EXTRACT_PROMPT, JSON.stringify(input))
       results = parseJSONStrict(raw, [])
     } catch (e) {
       console.warn(`[prefetch] entity_extract batch ${i} failed: ${e.message}`)
@@ -507,7 +469,7 @@ async function rank(env, candidates) {
     }))
     let results = []
     try {
-      const raw = await arkChat(env, EVENT_RANK_PROMPT, JSON.stringify(input))
+      const raw = await deepseekChat(env, EVENT_RANK_PROMPT, JSON.stringify(input))
       results = parseJSONStrict(raw, [])
     } catch (e) {
       console.warn(`[prefetch] event_rank batch ${i} failed: ${e.message}`)

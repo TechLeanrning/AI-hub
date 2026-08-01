@@ -6,10 +6,12 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import type { ChatRequest, SearchRequest } from '@/types/llm'
 
+/** 脚本条目 (provider 仅调试标记, v1.1.25 后主用 deepseek) */
+type ScriptedChat = { provider: 'deepseek' | 'minimax' | 'ark'; content: string }
+
 // === Mock llm-router BEFORE importing SUT ===
 vi.mock('@/lib/llm-router', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/llm-router')>()
-  type ScriptedChat = { provider: 'ark' | 'minimax'; content: string }
   let script: ScriptedChat[] = []
   let failFirstN = 0
   let failCode = ''
@@ -57,34 +59,15 @@ vi.mock('@/lib/llm-router', async (importOriginal) => {
   }
 })
 
-// === v1.1.1: Mock @/lib/llm-ark (export arkProvider, 含 search 方法) ===
-// 注: llm-client.ts 实际从 ./llm-ark 导入 arkProvider, 不是从 ./llm-router
-//   所以必须 mock 真正被 import 的模块, 否则 spyOn 不生效
-vi.mock('@/lib/llm-ark', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/lib/llm-ark')>()
-  // 默认 arkProvider.search 返 [] (模拟 "Ark 未启用" 或 "失败兜底")
-  // 单测若需 Ark 搜索结果, 用 vi.mocked(arkProvider).search.mockResolvedValueOnce(...)
-  const mockArkProvider = {
-    name: 'ark' as const,
-    chat: (() => Promise.resolve({ content: '' })) as never,
-    search: vi.fn(async () => [] as Array<{ title: string; url: string; snippet: string }>)
-  }
-  return {
-    ...actual,
-    arkProvider: mockArkProvider
-  }
-})
-
 // SUT import (必须在 mock 之后)
 import { classifyIntel, generateWeekly, searchIntel, parseJSON, __test, WEEKLY_MIN_ITEMS } from '@/lib/llm-client'
 import { pickRoute, getProvider } from '@/lib/llm-router'
 import * as routerMock from '@/lib/llm-router'
-import { arkProvider } from '@/lib/llm-ark'
 import type { IntelItem } from '@/types/intel'
 
 const { makeRawItem } = __test
 type MockRouter = typeof routerMock & {
-  __setScript: (s: Array<{ provider: 'ark' | 'minimax'; content: string }>) => void
+  __setScript: (s: ScriptedChat[]) => void
   __setFailFirstN: (n: number, code: string) => void
   __reset: () => void
   __getCalls: () => Array<{ provider: string; model: string; req: ChatRequest }>
@@ -114,7 +97,7 @@ function makeIntelItem(over: Partial<IntelItem> = {}): IntelItem {
   }
 }
 
-const setScript = (s: Array<{ provider: 'ark' | 'minimax'; content: string }>) =>
+const setScript = (s: ScriptedChat[]) =>
   (routerMock as unknown as MockRouter).__setScript(s)
 const setFail = (n: number, code: string) => (routerMock as unknown as MockRouter).__setFailFirstN(n, code)
 const reset = () => (routerMock as unknown as MockRouter).__reset()
@@ -415,31 +398,21 @@ describe('generateWeekly', () => {
     expect(chatSystem).toContain('[新 API](https://b.com)')
   })
 
-  it('v1.1.1 改: Ark search 启用时, 每 query 同时调 Ark + Minimax → 结果合并去重', async () => {
-    // v1.1.1: 用 vi.mocked(arkProvider).search.mockResolvedValueOnce 注入 mock Ark search
-    const arkResults = [{ title: 'Ark-only', url: 'https://ark.com', snippet: 'ark 独家' }]
-    vi.mocked(arkProvider.search!).mockResolvedValue(arkResults)
-
-    // 1 item → 2 queries; 每 query 同时跑 Ark + Minimax (Ark.mockResolvedValue 会持续返回)
-    //   - Ark 返 [{ Ark-only }]
-    //   - Minimax search 全空 (content='' → mock search 返 [])
-    //   - 合并后: 1 个 Ark-only
+  it('v1.1.25: 周报搜索走 llm.search (DeepSeek web_search), minimax 已弃用', async () => {
+    // v1.1.25 (proposal 2026-08-01-deepseek-migration.md): 搜索单源 llm.search (deepseek),
+    // minimax 弃用 (用户拍板) — 1 item → 2 queries → 2 search + 1 chat = 3 calls
     setScript([
-      { provider: 'minimax', content: '' },
-      { provider: 'minimax', content: '' },
-      { provider: 'minimax', content: '# Weekly' }
+      { provider: 'deepseek', content: JSON.stringify([{ title: 'DS-only', url: 'https://ds.com', snippet: 'deepseek 独家' }]) },
+      { provider: 'deepseek', content: '' },
+      { provider: 'deepseek', content: '# Weekly' }
     ])
     await generateWeekly({ items: [makeIntelItem()], startDate: '2026-07-01', endDate: '2026-07-07' })
 
     const calls = getCalls()
-    // 2 search (minimax) + 1 chat (minimax) = 3
     expect(calls).toHaveLength(3)
-    // chat system 应含 Ark 拿到的链接
+    // chat system 应含 DeepSeek 拿到的链接
     const chatSystem = calls[2]!.req.system
-    expect(chatSystem).toContain('[Ark-only](https://ark.com)')
-
-    // 重置 mock 避免污染其他 test
-    vi.mocked(arkProvider.search!).mockReset()
+    expect(chatSystem).toContain('[DS-only](https://ds.com)')
   })
 
   it('v1.1.1 改: prompt 加事实锚定要求 (有联网结果时, 要求每条尽量引用 1 条)', async () => {
@@ -535,11 +508,11 @@ describe('searchIntel', () => {
 describe('router re-exports', () => {
   it('pickRoute 从 llm-router 透传', () => {
     expect(typeof pickRoute).toBe('function')
-    expect(pickRoute('summary').provider).toBe('ark') // v2 全切 Ark
+    expect(pickRoute('summary').provider).toBe('deepseek') // v1.1.25 全切 DeepSeek
   })
   it('getProvider 从 llm-router 透传', () => {
     expect(typeof getProvider).toBe('function')
-    expect(getProvider({ provider: 'ark', model: 'auto' }).name).toBe('ark')
+    expect(getProvider({ provider: 'deepseek', model: 'deepseek-v4-flash' }).name).toBe('deepseek')
   })
 })
 

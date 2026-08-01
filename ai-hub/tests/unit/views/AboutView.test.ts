@@ -22,10 +22,10 @@ describe('M9 AboutView', () => {
     expect(w.find('[data-test="license"]').exists()).toBe(true)
   })
 
-  it('显示产品定位 + 双 LLM 供应商描述', () => {
+  it('显示产品定位 + LLM 供应商描述 (v1.1.25: DeepSeek 主力, minimax 弃用)', () => {
     const w = mount(AboutView, { global: { stubs: routerStubs } })
     expect(w.text()).toContain('AI 认知更新系统')
-    expect(w.text()).toContain('火山方舟')
-    expect(w.text()).toContain('Minimax')
+    expect(w.text()).toContain('DeepSeek V4-Flash')
+    expect(w.text()).not.toContain('Minimax')
   })
 })

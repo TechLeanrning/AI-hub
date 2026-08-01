@@ -48,7 +48,8 @@ import type { SearchResult } from '@/types/llm'
 // v1.1.3: VALID_DIMENSIONS / VALID_GROUPS 已迁到 types/source.ts (UI + lib 共用, 避免重复定义)
 // 这里 re-export 是为了向后兼容旧 import (tests/__test exports)
 import { VALID_DIMENSIONS, VALID_GROUPS } from '@/types/source'
-import { arkProvider } from './llm-ark'
+// v1.1.25: 豆包搜索腿 → DeepSeek Responses API web_search (llm.search 走路由单一真相源)
+import { llm } from './llm-router'
 import { chatWithRetry, parseJSON } from './llm-client'
 import type { LLMTask } from './llm-client'
 import { createLogger } from './debug-logger'
@@ -67,14 +68,14 @@ import { fetchOfficialPricingDeepseek, EMBEDDED_DEEPSEEK_PRICING } from './sourc
 // 背景 (用户 2026-08-01 反馈 Infra 准确度): 原只走豆包单一搜索源, 证据不足
 // - 博查: 国内直连 + 真实 URL + summary 长文 (信息量最大)
 // - Tavily: 结构化 + score (AI 搜索质量高, 事件层已验证)
-// - 豆包: 兜底 (原有)
-// - 合并: URL 去重, 顺序 = 博查 → Tavily → 豆包 (信息量降序, LLM 优先看到高质量摘要)
+// - v1.1.25: 豆包腿 → DeepSeek Responses API web_search (火山全量迁移, llm.search 走路由)
+// - 合并: URL 去重, 顺序 = 博查 → Tavily → DeepSeek (信息量降序, LLM 优先看到高质量摘要)
 // - 失败隔离: 任一路失败不影响其他路
 async function searchAll(query: string, maxResults: number, traceId: string): Promise<SearchResult[]> {
-  const [arkResults, bochaResults, tavilyResults] = await Promise.all([
+  const [deepseekResults, bochaResults, tavilyResults] = await Promise.all([
     (async (): Promise<SearchResult[]> => {
       try {
-        const r = await arkProvider.search!({ query, maxResults })
+        const r = await llm.search({ query, maxResults })
         await incrementDailyCount()
         return Array.isArray(r) ? r : []
       } catch {
@@ -98,13 +99,13 @@ async function searchAll(query: string, maxResults: number, traceId: string): Pr
   ])
 
   // 防御: 任一路返回非数组 (异常 provider/mock) 不炸
-  const arkSafe: SearchResult[] = Array.isArray(arkResults) ? arkResults : []
+  const deepseekSafe: SearchResult[] = Array.isArray(deepseekResults) ? deepseekResults : []
   const bochaSafe: SearchResult[] = Array.isArray(bochaResults) ? bochaResults : []
   const tavilySafe: SearchResult[] = Array.isArray(tavilyResults) ? tavilyResults : []
 
   const seen = new Set<string>()
   const merged: SearchResult[] = []
-  for (const r of [...bochaSafe, ...tavilySafe, ...arkSafe]) {
+  for (const r of [...bochaSafe, ...tavilySafe, ...deepseekSafe]) {
     try {
       const u = new URL(r.url)
       const key = `${u.host}${u.pathname}`.toLowerCase().replace(/\/$/, '')

@@ -1,7 +1,8 @@
 ---
 module: M1b
 name: Minimax Plus LLM Provider (含联网搜索 + OAuth refresh)
-status: done
+status: superseded
+replaced_by: M1e-llm-deepseek (v1.1.25, 2026-08-01 DeepSeek migration)
 completed_at: 2026-07-06
 version: 1.0.0
 ai_modified_count: 0

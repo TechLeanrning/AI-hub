@@ -38,22 +38,8 @@ export default defineConfig({
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/api\/blogs\/deepmind/, '/blog/rss.xml')
       },
-      // v1.1.5: 豆包 web search 端点 (open.feedcoopapi.com) dev 也走 vite proxy
-      //   - 必须在 /api/ark 之前声明! 否则 /api/ark 会先匹配上 /api/ark/search/...
-      //     重写成 /search/search_api/web_search -> ark.cn-beijing.volces.com/search/search_api/web_search -> 404
-      //   - 路径: /api/ark/search/search_api/web_search -> https://open.feedcoopapi.com/search_api/web_search
-      '/api/ark/search': {
-        target: 'https://open.feedcoopapi.com',
-        changeOrigin: true,
-        rewrite: (path) => path.replace(/^\/api\/ark\/search/, '')
-      },
-      // v1.5: 火山方舟 chat API 无 CORS 头, dev 走 vite proxy 中转
-      // prod 需 nginx 配等价 proxy (node_ai_hub.conf), baseUrl 在 import.meta.env.DEV 时走相对路径
-      '/api/ark': {
-        target: 'https://ark.cn-beijing.volces.com',
-        changeOrigin: true,
-        rewrite: (path) => path.replace(/^\/api\/ark/, '')
-      },
+      // v1.1.25: 删除 /api/ark + /api/ark/search (火山方舟全量迁移 → DeepSeek)
+      // DeepSeek api.deepseek.com CORS 实测支持浏览器直连 (反射 Origin + 允许 Authorization), 无需 proxy
       // v2 (2026-07-21, proposal 2026-07-21-intelligence-pipeline-v2.md §3.3): 三源融合 dev proxy
       // - /api/tavily -> Tavily API (专为 AI agent 设计的搜索, 返回结构化结果 + score)
       // - /api/rss/* -> 4 个官方 RSS 镜像 (openai/deepmind/arxiv/hf, 解决 GFW 屏蔽)

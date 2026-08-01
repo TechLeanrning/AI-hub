@@ -17,8 +17,7 @@ import type {
   SearchResult
 } from '@/types/llm'
 import type { LLMTask, Provider } from '@/types/llm'
-import { arkProvider } from './llm-ark'
-import { minimaxProvider } from './llm-minimax'
+import { deepseekProvider } from './llm-deepseek'
 import { createLogger } from './debug-logger'
 import { getCurrentTraceId, withTrace } from './debug-trace'
 
@@ -45,35 +44,29 @@ export interface RouterOptions {
 
 /**
  * PRD v1.4 §7.1 路由表
- * v2 (2026-07-21): 全切火山方舟 agent plan glm-5.2 (用户决策)
- *   - 所有 chat 类 task (summary/score/weekly/code/search/fallback/ranking/campaigns/pricing/entity_extract/event_rank) -> ark + glm-5.2
- *   - search 走 arkProvider.search() (豆包 web_search)
- *   - embedding 走 ark doubao-embedding-vision-250615 (实际调用走 llm-embedding.ts embedTexts())
- *   - 原决策 #4 (event_rank 走 Minimax 因 Ark 配额超 7.75x) 废弃: agent plan 配额宽裕
- *   - minimax adapter 保留在 DEFAULT_PROVIDERS 供测试 + 未来 fallback, 路由表不引用
+ * v2 (2026-07-21): 全切火山方舟 agent plan glm-5.2 (用户决策) — v1.1.25 废弃
+ * v1.1.25 (2026-08-01, proposal 2026-08-01-deepseek-migration.md): DeepSeek 全量迁移 (R2, 用户拍板)
+ *   - 所有 chat 类 task (summary/score/weekly/code/search/fallback/ranking/campaigns/pricing/entity_extract/event_rank) -> deepseek + deepseek-v4-flash
+ *   - search 走 deepseekProvider.search() (Responses API 内置 web_search 工具, 替代豆包)
+ *   - embedding entry 删除: DeepSeek 无 embedding API, 事件聚类降级 signature (llm-embedding.ts embedTexts 废弃)
+ *   - minimax 一并弃用 (用户拍板): llm-minimax 模块 + Provider union 移除, 搜索/chat 全单源 DeepSeek
  *
  * ⚠️ 这是路由策略的"宪法", 改这里之前必须走 PRD §10.11 接口变更协议
  */
 const ROUTE_TABLE: Record<LLMTask, RouteDecision> = {
-  summary:        { provider: 'ark', model: 'glm-5.2', reasoning: 'v2 全切 Ark agent plan glm-5.2' },
-  score:          { provider: 'ark', model: 'glm-5.2', reasoning: '质高, 留火山方舟' },
-  weekly:         { provider: 'ark', model: 'glm-5.2', reasoning: 'v2 全切 Ark, 周报联网走 arkProvider.search' },
-  code:           { provider: 'ark', model: 'glm-5.2', reasoning: 'v2 全切 Ark' },
-  search:         { provider: 'ark', model: 'glm-5.2', reasoning: 'v2 全切 Ark, 走 arkProvider.search (豆包 web_search)' },
-  fallback:       { provider: 'ark', model: 'auto',    reasoning: '智能调度兜底' },
-  ranking:        { provider: 'ark', model: 'glm-5.2', reasoning: 'v2 全切 Ark' },
-  campaigns:      { provider: 'ark', model: 'glm-5.2', reasoning: 'v2 全切 Ark' },
-  pricing:        { provider: 'ark', model: 'glm-5.2', reasoning: 'v2 全切 Ark' },
+  summary:        { provider: 'deepseek', model: 'deepseek-v4-flash', reasoning: 'v1.1.25 全切 DeepSeek Responses API' },
+  score:          { provider: 'deepseek', model: 'deepseek-v4-flash', reasoning: 'v1.1.25 全切 DeepSeek' },
+  weekly:         { provider: 'deepseek', model: 'deepseek-v4-flash', reasoning: 'v1.1.25 全切, 周报联网走 deepseek web_search' },
+  code:           { provider: 'deepseek', model: 'deepseek-v4-flash', reasoning: 'v1.1.25 全切 DeepSeek' },
+  search:         { provider: 'deepseek', model: 'deepseek-v4-flash', reasoning: 'v1.1.25 全切, 走 deepseekProvider.search (Responses web_search)' },
+  fallback:       { provider: 'deepseek', model: 'deepseek-v4-flash', reasoning: '智能调度兜底' },
+  ranking:        { provider: 'deepseek', model: 'deepseek-v4-flash', reasoning: 'v1.1.25 全切 DeepSeek' },
+  campaigns:      { provider: 'deepseek', model: 'deepseek-v4-flash', reasoning: 'v1.1.25 全切 DeepSeek' },
+  pricing:        { provider: 'deepseek', model: 'deepseek-v4-flash', reasoning: 'v1.1.25 全切 DeepSeek' },
   // v2 (2026-07-21, proposal 2026-07-21-intelligence-pipeline-v2.md §2.4.2) 扩:
-  //   entity_extract / event_rank 走 chat 路由, embedding 走独立 embedTexts() 函数
-  //   - entity_extract: 抽 entity (model/vendor/action/date), 走 Ark glm-5.2
-  //   - event_rank: 事件评估 (类似 score, 但输入是 EventCandidate), 走 Ark glm-5.2
-  //     (原 Minimax 因配额 7.75x 担忧已废弃, agent plan 配额宽裕不再适用)
-  //   - embedding: Ark doubao-embedding-vision-250615, 实际调用走 llm-embedding.ts embedTexts(),
-  //     此 entry 仅用于 ROUTE_TABLE_PUBLIC 完整性 + DebugPanel 展示
-  entity_extract: { provider: 'ark', model: 'glm-5.2', reasoning: 'v2 抽 entity, 走 Ark' },
-  event_rank:     { provider: 'ark', model: 'glm-5.2', reasoning: 'v2 事件评估, 走 Ark (原 Minimax 配额担忧已废弃)' },
-  embedding:      { provider: 'ark', model: 'doubao-embedding-vision-250615', reasoning: 'v2 embedding, 实际走 embedTexts(), 此 entry 仅用于调试 UI' }
+  //   entity_extract / event_rank 走 chat 路由 (v1.1.25: 换 deepseek-v4-flash)
+  entity_extract: { provider: 'deepseek', model: 'deepseek-v4-flash', reasoning: 'v2 抽 entity, v1.1.25 换 DeepSeek' },
+  event_rank:     { provider: 'deepseek', model: 'deepseek-v4-flash', reasoning: 'v2 事件评估, v1.1.25 换 DeepSeek' }
 }
 
 /** 暴露给测试 + 调试 UI 的路由表 (不可变快照) */
@@ -81,10 +74,9 @@ export const ROUTE_TABLE_PUBLIC: Readonly<Record<LLMTask, RouteDecision>> = Obje
   Object.fromEntries(Object.entries(ROUTE_TABLE).map(([k, v]) => [k, { ...v }])) as Record<LLMTask, RouteDecision>
 )
 
-/** Provider 名 -> 单例 provider 的查找表 */
+/** Provider 名 -> 单例 provider 的查找表 (v1.1.25: 仅 DeepSeek, minimax 弃用) */
 const DEFAULT_PROVIDERS: Readonly<Record<ProviderName, () => LLMProvider>> = Object.freeze({
-  ark: () => arkProvider,
-  minimax: () => minimaxProvider
+  deepseek: () => deepseekProvider
 })
 
 const log = createLogger('M1c')
@@ -121,17 +113,15 @@ export function getProvider(decision: RouteDecision): LLMProvider {
  * - getUsageStats() -> 本地计数 (调试用, 不做限流)
  */
 export class UnifiedLLM {
-  private readonly stats = { ark: 0, minimax: 0 }
+  private readonly stats = { deepseek: 0 }
 
   constructor(
-    private readonly ark?: LLMProvider,
-    private readonly minimax?: LLMProvider
+    private readonly deepseek?: LLMProvider
   ) {}
 
   /** 内部: 优先用注入, 否则取单例 */
   private resolveProvider(name: ProviderName): LLMProvider {
-    if (name === 'ark' && this.ark) return this.ark
-    if (name === 'minimax' && this.minimax) return this.minimax
+    if (name === 'deepseek' && this.deepseek) return this.deepseek
     return DEFAULT_PROVIDERS[name]()
   }
 
@@ -156,7 +146,7 @@ export class UnifiedLLM {
     const decision = pickRoute('search')
     const provider = this.resolveProvider(decision.provider)
     if (!provider.search) {
-      throw new Error(`Provider '${provider.name}' does not support search (M1b implements search)`)
+      throw new Error(`Provider '${provider.name}' does not support search`)
     }
     this.stats[decision.provider]++
     log.info(`search via ${decision.provider}:${decision.model}`, {
@@ -167,7 +157,7 @@ export class UnifiedLLM {
     return provider.search(req)
   }
 
-  getUsageStats(): { ark: number; minimax: number } {
+  getUsageStats(): { deepseek: number } {
     return { ...this.stats }
   }
 }

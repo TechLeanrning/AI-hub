@@ -1,16 +1,21 @@
 // src/types/llm.ts
 // LLM 调用类型 (PRD v1.4 §12.3)
 
-// v1.1.2 扩: ranking (LLM 推断 Top 8) / campaigns (LLM 联网抓活动) / pricing (LLM 联网抓价格)
-//   - v2 路由全切 ark glm-5.2 (原 v1.1.2 走 minimax, 2026-07-21 废弃)
-//   - 走 §10.11 L3 扩展, 不破旧 ROUTE_TABLE 6 个 entry
+// v1.1.2 �? ranking (LLM 推断 Top 8) / campaigns (LLM 联网抓活�? / pricing (LLM 联网抓价�?
+//   - v2 路由全切 ark glm-5.2 (�?v1.1.2 �?minimax, 2026-07-21 废弃)
+//   - �?§10.11 L3 扩展, 不破�?ROUTE_TABLE 6 �?entry
 //
-// v2 (2026-07-21, proposal 2026-07-21-intelligence-pipeline-v2.md) 扩:
-//   - entity_extract: LLM 抽 entity (model/vendor/action/date), 走 ark glm-5.2
-//   - event_rank: 事件价值评估 (类似 score, 但输入是 EventCandidate), 走 ark glm-5.2
-//     (原 Minimax 因配额 7.75x 担忧已废弃, agent plan 配额宽裕)
-//   - embedding: Ark doubao-embedding-vision-250615 (多模态, 纯文本也支持), 用于 event-cluster cosine 聚类兜底
-//   - 走 §10.11 L3 扩展, 不破旧 ROUTE_TABLE 9 个 entry
+// v2 (2026-07-21, proposal 2026-07-21-intelligence-pipeline-v2.md) �?
+//   - entity_extract: LLM �?entity (model/vendor/action/date), �?ark glm-5.2
+//   - event_rank: 事件价值评�?(类似 score, 但输入是 EventCandidate), �?ark glm-5.2
+//     (�?Minimax 因配�?7.75x 担忧已废�? agent plan 配额宽裕)
+//   - embedding: Ark doubao-embedding-vision-250615 (多模�? 纯文本也支持), 用于 event-cluster cosine 聚类兜底
+//   - �?§10.11 L3 扩展, 不破�?ROUTE_TABLE 9 �?entry
+//
+// v1.1.25 (2026-08-01, proposal 2026-08-01-deepseek-migration.md): DeepSeek 全量迁移 (R2)
+//   - Provider: 'ark' → 'deepseek' (Responses API, deepseek-v4-flash); minimax 一并弃用 (用户拍板)
+//   - LLMTask 删 'embedding' (DeepSeek 无 embedding API, 事件聚类降级 signature)
+//   - 搜索走 Responses API 内置 web_search 工具 (替代豆包搜索)
 export type LLMTask =
   | 'summary'
   | 'score'
@@ -23,8 +28,7 @@ export type LLMTask =
   | 'pricing'
   | 'entity_extract'
   | 'event_rank'
-  | 'embedding'
-export type Provider = 'ark' | 'minimax'
+export type Provider = 'deepseek'
 
 export interface ChatRequest {
   model: string

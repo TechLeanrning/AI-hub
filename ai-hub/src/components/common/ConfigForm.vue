@@ -28,7 +28,7 @@ const fetchIntervalOptions = [
 // v1.1.16: v2 5 源 (hn/arxiv 是 v1 历史源已移除)
 const sourceList = [
   { key: 'github', label: 'GitHub Trending' },
-  { key: 'llm-search', label: '豆包搜索' },
+      { key: 'llm-search', label: 'DeepSeek 搜索' },
   { key: 'blogs', label: 'RSS 资讯 (雷锋/开源中国/36氪/DeepMind)' },
   { key: 'rss-mirror', label: '官方镜像 (OpenAI/DeepMind/arXiv/HF)' },
   { key: 'tavily', label: 'Tavily 搜索' }

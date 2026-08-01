@@ -28,12 +28,19 @@ const { mockArkSearch, mockChat, mockGetMeta, mockSetMeta, mockOpenRouter } = vi
   mockOpenRouter: vi.fn()
 }))
 
-// arkProvider.search: 真实路径直接调 (per user 2026-07-13 纠正: 联网只能用 ark 真实 search)
-vi.mock('@/lib/llm-ark', () => ({
-  arkProvider: {
-    name: 'ark',
+// v1.1.25: searchAll 走 llm.search (路由) → deepseekProvider.search (Responses web_search)
+// mock llm-deepseek 模块单例, mockArkSearch 变量名保留 (语义: 三源融合的 DeepSeek 腿)
+vi.mock('@/lib/llm-deepseek', () => ({
+  deepseekProvider: {
+    name: 'deepseek',
+    chat: () => Promise.resolve({ content: '' }),
     search: (req: unknown) => mockArkSearch(req)
-  }
+  },
+  createDeepSeekProvider: () => ({
+    name: 'deepseek',
+    chat: () => Promise.resolve({ content: '' }),
+    search: (req: unknown) => mockArkSearch(req)
+  })
 }))
 
 vi.mock('@/lib/llm-client', async (importOriginal) => {
