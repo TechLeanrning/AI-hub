@@ -42,11 +42,12 @@ describe('buildDeepSeekResponsesRequest (chat)', () => {
 })
 
 describe('buildDeepSeekSearchRequest (web_search_call)', () => {
-  it('显式 web_search_call input item + 最小 max_output_tokens', () => {
+  it('显式 web_search_call input item + 最小 max_output_tokens + 关闭 thinking (v1.1.28: 工具调用无需思考)', () => {
     const body = buildDeepSeekSearchRequest('AI 新闻', MODEL)
     expect(body.model).toBe(MODEL)
     expect(body.input).toEqual([{ type: 'web_search_call', query: 'AI 新闻' }])
-    expect(body.max_output_tokens).toBe(50)
+    expect(body.max_output_tokens).toBe(500)
+    expect(body.reasoning).toEqual({ effort: 'none' })  // v1.1.28: 防服务端 thinking 挂起
   })
 })
 

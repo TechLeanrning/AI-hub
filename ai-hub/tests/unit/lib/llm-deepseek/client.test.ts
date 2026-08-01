@@ -128,7 +128,8 @@ describe('createDeepSeekSearchImpl', () => {
     const body = JSON.parse(fetchMock.mock.calls[0]![1]!.body as string)
     expect(body.model).toBe('deepseek-v4-flash')
     expect(body.input).toEqual([{ type: 'web_search_call', query: 'AI 新闻' }])
-    expect(body.max_output_tokens).toBe(50)
+    expect(body.max_output_tokens).toBe(500)
+    expect(body.reasoning).toEqual({ effort: 'none' })  // v1.1.28: search 关闭 thinking (防挂起)
 
     expect(results).toHaveLength(1) // maxResults 截断
     expect(results[0]!.title).toBe('A')

@@ -3,8 +3,8 @@ module: M1e
 name: DeepSeek Responses API provider (v1.1.25 鍏ㄩ噺杩佺Щ, 鏇夸唬 M1a-llm-ark + M1b-llm-minimax)
 status: done
 completed_at: 2026-08-01
-version: 1.1.2
-ai_modified_count: 3
+version: 1.1.3
+ai_modified_count: 4
 last_ai_modified_at: 2026-08-01
 last_modified_by: DeepSeek V4 Flash
 ---
@@ -62,6 +62,7 @@ export type { DeepSeekOptions, DeepSeekErrorCode }
 | 2026-08-01 | DeepSeek V4 Flash | **v1.1.26: max_output_tokens 閲忕骇鎻愬崌 (鐢ㄦ埛鎷嶆澘)**: 鐢熶骇鏃ュ織瀹炴祴 deepseek-v4-flash **thinking 妯″紡榛樿寮€鍚?* 鈥?reasoning_tokens 璁″叆 output, 鏃т笂闄?(4000/6000/6144) 琚€濊€冨悆鍏?鈫?content 绌?鈫?浜嬩欢灞?entity_extract 鍏ㄦ寕 (candidateCount 0) + pricing 鍏滃簳銆?*涓嶅叧闂?thinking** (淇濈暀鎺ㄧ悊璐ㄩ噺), 鍏ㄩ儴 chat 浠诲姟 maxTokens 缁熶竴 鈫?**60000** (V4-Flash 384K 涓婇檺鍐? cap 闈為浠樿垂, 鎸夊疄闄呬娇鐢ㄨ璐?: entity_extract/event_rank 4000鈫?0000, ranking/campaigns/pricing 6000鈫?0000, summary/score/weekly 500/800/6144鈫?0000, prefetch 4000鈫?0000. 纭 request.ts 涓嶄紶 reasoning 鍙傛暟 (thinking 淇濇寔榛樿). 鍙﹁褰? OpenRouter 鐢熶骇 nginx 缂?location (HTML 鍝嶅簲) + DeepSeek 瀹樻柟瀹氫环椤电粨鏋勫彉鍖?(EMBEDDED 鍏滃簳姝ｇ‘). | 鐢ㄦ埛鎻愪緵鐢熶骇鏃ュ織: M1e output 4000 鎵撴弧 + M1d JSON parse failed raw:'' + clusterEvents candidateCount 0 | vitest 748 passed + typecheck + lint + prefetch node --check | 鍚?(L1 鍐呴儴鍙傛暟: maxTokens 甯搁噺鎻愬崌, 鎺ュ彛涓嶅彉) |
 
 | 2026-08-01 | DeepSeek V4 Flash | **v1.1.27: 响应结构异常改 SERVER 可重试**: 生产实测 DeepSeek 偶发 2xx 但 body 无 output ("missing output array") — 旧抛 PARSE (isRetryable 不重试) → 整批 5 条丢失; 改抛 SERVER (chatWithRetry 自动重试恢复). 测试: adapters.test.ts missing output → SERVER case. | 用户提供第二轮生产日志 (07:03 batch 失败) | vitest 749 passed + typecheck + lint | 否 (L1 内部错误码: PARSE→SERVER, 上层 isRetryable 行为增强) |
+| 2026-08-01 | DeepSeek V4 Flash | **v1.1.28: search 单独关闭 thinking (修复 126B 请求挂起)**: v1.1.26 撤销 reasoning 参数时误伤 search — search 请求 (web_search_call + max_output_tokens=50) thinking 默认开启 → 服务端生成 reasoning 被 50 上限卡住 → 请求永久 pending (生产实测 devtools 126B pending). 改: buildDeepSeekSearchRequest 单独加 `reasoning: { effort: "none" }` (工具调用无需思考; chat 保持默认 thinking 不受影响) + max_output_tokens 50→500. 测试: adapters/client search body 断言 reasoning none + 500. handoff frontmatter v1.1.2 → v1.1.3, ai_modified_count 3→4, §6 加本行 | 用户反馈: devtools client.ts:59 fetch 126B 请求永久 pending | vitest 749 passed + typecheck + lint | 否 (L1 内部: search 请求体参数, 接口不变) |
 ## 6. 寰呭姙
 
 - [ ] 鐢熶骇瀹炴祴 web_search_call results 瀛楁缁撴瀯, 鏍″噯 response.ts 瑙ｆ瀽

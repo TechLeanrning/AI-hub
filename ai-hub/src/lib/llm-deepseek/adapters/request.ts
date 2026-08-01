@@ -44,14 +44,22 @@ export function buildDeepSeekResponsesRequest(
 export interface DeepSeekSearchBody {
   model: string
   input: Array<{ type: 'web_search_call'; query: string }>
-  /** 搜索是工具调用, 无文本生成任务, 最小值即可 (thinking 不影响工具执行) */
+  /** 搜索是纯工具调用, 无文本生成任务, 小值即可 */
   max_output_tokens: number
+  /**
+   * v1.1.28: 搜索关闭 thinking — v1.1.26 撤销 reasoning 参数时 search 也受影响,
+   * 生产实测 126B 搜索请求永久 pending (thinking 默认开启 + max_output_tokens=50 →
+   * 服务端尝试生成 reasoning 被上限卡住不返回)
+   * chat 保持默认 thinking (用户拍板保留推理质量), search 是纯工具调用不需要思考
+   */
+  reasoning: { effort: 'none' }
 }
 
 export function buildDeepSeekSearchRequest(query: string, defaultModel: string): DeepSeekSearchBody {
   return {
     model: defaultModel,
     input: [{ type: 'web_search_call', query }],
-    max_output_tokens: 50
+    max_output_tokens: 500,
+    reasoning: { effort: 'none' }
   }
 }
