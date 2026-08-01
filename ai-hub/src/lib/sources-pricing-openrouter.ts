@@ -128,7 +128,9 @@ function tokenPriceToPerK(usdPerToken: string | undefined): number | undefined {
 
 // v1.1.24: 改相对路径走 proxy (vite dev / prod nginx) — openrouter.ai 国内直连常失败 (GFW/超时),
 // 导致 pricing 海外数据路恒空 → LLM 空 → 兜底。proxy 后服务器可达即恢复。
-const OPENROUTER_API_URL = '/api/openrouter'
+// v1.1.34: 修复 URL — 必须带 /api/v1/models 后缀 (proxy rewrite 去 /api/openrouter 前缀 →
+//   openrouter.ai/api/v1/models); 旧值 '/api/openrouter' 重写后为空路径 → 返回 HTML 首页 → JSON parse 失败
+const OPENROUTER_API_URL = '/api/openrouter/api/v1/models'
 
 /**
  * 拉 OpenRouter 全量模型 + 价格 (免费, CORS OK, 无需 proxy)
