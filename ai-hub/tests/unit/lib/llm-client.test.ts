@@ -446,7 +446,7 @@ describe('generateWeekly', () => {
     expect(WEEKLY_MIN_ITEMS).toBe(3)
   })
 
-  it('v1.1.1 改: chat 调用透传 timeoutMs=90000 + maxTokens=6144 (周报大 prompt 防 30s timeout + 防 < 800 字截断)', async () => {
+  it('v1.1.1 改: chat 调用透传 timeoutMs=90000 + maxTokens (v1.1.26: 6144→60000 保留 thinking 余量)', async () => {
     setScript([
       { provider: 'minimax', content: '' },
       { provider: 'minimax', content: '' },
@@ -459,9 +459,9 @@ describe('generateWeekly', () => {
       endDate: '2026-07-07'
     })
     const calls = getCalls()
-    // 第 3 个 call 是 chat (前 2 是 search), 应带 timeoutMs=90000 + maxTokens=6144
+    // 第 3 个 call 是 chat (前 2 是 search), 应带 timeoutMs=90000 + maxTokens=60000
     expect(calls[2]!.req.timeoutMs).toBe(90000)
-    expect(calls[2]!.req.maxTokens).toBe(6144)
+    expect(calls[2]!.req.maxTokens).toBe(60000)
     // search 调用不应带 timeoutMs (search 走 provider 默认, 不需要加长)
     expect(calls[0]!.req.timeoutMs).toBeUndefined()
     // 强化 prompt 应包含 800 字下限 + 3 段落要求
