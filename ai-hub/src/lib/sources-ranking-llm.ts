@@ -50,6 +50,7 @@ import type { SearchResult } from '@/types/llm'
 import { VALID_DIMENSIONS, VALID_GROUPS } from '@/types/source'
 import { arkProvider } from './llm-ark'
 import { chatWithRetry, parseJSON } from './llm-client'
+import type { LLMTask } from './llm-client'
 import { createLogger } from './debug-logger'
 import { safeCall } from './debug-error-boundary'
 import { newTraceId, withTrace } from './debug-trace'
@@ -1112,7 +1113,7 @@ function normalizeUrlForMatch(raw: string): string | undefined {
  * 诊断: 空输出时 dump raw (前 300 字) — 生产 ?debug=* 可定位截断/格式问题。
  */
 async function chatJSONWithLenientRetry<T>(
-  task: string,
+  task: LLMTask,
   system: string,
   userContent: string,
   lenientSuffix: string,
