@@ -50,7 +50,9 @@ function extractOutputText(output: DeepSeekOutputItem[] | undefined): string {
 
 /**
  * 解析 chat 响应
- * @throws DeepSeekError('PARSE') 响应结构异常
+ * @throws DeepSeekError('SERVER') 响应结构异常 (output 缺失) — 生产实测 2026-08-01 偶发
+ *   API 返回 2xx 但 body 无 output (瞬时异常), 标 SERVER 让上层 chatWithRetry 重试
+ *   (旧标 PARSE 不重试 → 丢整批 5 条)
  */
 export function parseDeepSeekResponsesResponse(
   raw: unknown,
@@ -58,7 +60,7 @@ export function parseDeepSeekResponsesResponse(
 ): ChatResponse {
   const body = raw as DeepSeekResponsesResponse | null
   if (!body || !Array.isArray(body.output)) {
-    throw new DeepSeekError('PARSE', 'DeepSeek responses: missing output array', undefined, undefined, traceId)
+    throw new DeepSeekError('SERVER', 'DeepSeek responses: missing output array (retryable)', undefined, undefined, traceId)
   }
   const content = extractOutputText(body.output)
   return {

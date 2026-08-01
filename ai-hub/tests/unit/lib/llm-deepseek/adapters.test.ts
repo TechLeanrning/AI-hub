@@ -70,8 +70,14 @@ describe('parseDeepSeekResponsesResponse (chat)', () => {
     expect(res.content).toBe('')
   })
 
-  it('缺 output → 抛 DeepSeekError PARSE', () => {
-    expect(() => parseDeepSeekResponsesResponse({ id: 'r', status: 'incomplete' }, 'tr-1')).toThrow(DeepSeekError)
+  it('缺 output → 抛 DeepSeekError SERVER (v1.1.27: 可重试 — 生产实测 API 偶发 2xx 无 output, PARSE 不重试会丢整批)', () => {
+    try {
+      parseDeepSeekResponsesResponse({ id: 'r', status: 'incomplete' }, 'tr-1')
+      expect.unreachable()
+    } catch (e) {
+      expect(e).toBeInstanceOf(DeepSeekError)
+      expect((e as DeepSeekError).code).toBe('SERVER')
+    }
   })
 
   it('reasoning_tokens 只进 usage 不进 content (思考内容不输出)', () => {

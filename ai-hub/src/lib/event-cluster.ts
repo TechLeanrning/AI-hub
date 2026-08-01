@@ -311,12 +311,17 @@ export async function clusterEvents(
     // 取每组的代表 (第一个 item) 做 embedding, 找相似组合并
     const embeddingMerged = await mergeByEmbedding(sigGroups, items, traceId)
 
-    // Step 5: 晋升门槛过滤 + 构造 EventCandidate (v1.1.22: 纯 media ≥3, 含官方/论文 ≥2)
+    // Step 5: 构造 EventCandidate — v1.1.27: 单源组不再丢弃, 降级为低置信候选
+    // (生产实测 2026-08-01: 数据源抓取内容不同, 22 条全单源 → 晋升门槛全滤 → candidateCount 0 → Today's Pick 永远空白)
+    // - 多源组 (isPromotable): confidence 正常 (computeConfidence, 多源验证)
+    // - 单源组 / 低信任 2 源组: confidence 压到 ≤0.3 (v1.1.22 防营销号意图保留 —
+    //   单源情报仍可被 event_rank 评估价值, 但置信度低, Top 1 优先多源验证事件)
     const candidates: EventCandidate[] = []
     for (const group of embeddingMerged.values()) {
-      if (!isPromotable(group)) continue // 单源 / 纯 media 2 源不晋升 (营销号防晋升)
-
       const candidate = buildCandidate(group, traceId)
+      if (!isPromotable(group)) {
+        candidate.confidence = Math.min(candidate.confidence, 0.3)
+      }
       candidates.push(candidate)
     }
 
