@@ -43,12 +43,24 @@ npm run build            # 生成 dist/ (events.json 会写到 dist/prefetch/)
 > node 路径: 宝塔 Node 版本管理器里查看,如 `/www/server/nodejs/v22.x/bin/node`。
 > .env 已在项目根 (含 ARK_API_KEY/TAVILY_API_KEY/GITHUB_TOKEN/BOCHA_API_KEY),脚本自动读取。
 
-### 2.1 nginx 反代 (v1.1.19: 博查)
+### 2.1 nginx 反代清单 (v1.1.24 完整版)
 
-前端浏览器走相对路径 `/api/bocha`,dev 由 vite proxy 接,prod 需在宝塔 nginx 加:
+前端浏览器所有外部 API 都走相对路径 `/api/*`,dev 由 vite proxy 接,**prod 必须在宝塔 nginx 逐个配反代**,否则对应数据源静默失败 (Infra 表现为"全是兜底数据"):
 
 ```nginx
-# 博查 Bocha (国内 AI 搜索, Infra 三源融合) — 与 /api/tavily 同款
+# ① 火山方舟 LLM chat (Infra 排名/活动/价格 的 LLM 抓取 + 事件层) — 必须配, 否则 Infra 全兜底
+location /api/ark/ {
+    proxy_pass https://ark.cn-beijing.volces.com/;
+    proxy_ssl_server_name on;
+    proxy_set_header Host ark.cn-beijing.volces.com;
+    proxy_connect_timeout 15s;
+    proxy_read_timeout    90s;
+}
+
+# ② 豆包 web search (三源搜索之一, /api/ark/search 前缀会被 ① 匹配, 无需单独 location,
+#    但确认 rewrite 生效: /api/ark/search/search_api/web_search → open.feedcoopapi.com)
+
+# ③ 博查 Bocha (国内 AI 搜索, Infra 三源融合) — v1.1.19
 location /api/bocha/ {
     proxy_pass https://api.bochaai.com/v1/;
     proxy_ssl_server_name on;
@@ -56,9 +68,49 @@ location /api/bocha/ {
     proxy_connect_timeout 15s;
     proxy_read_timeout    30s;
 }
+
+# ④ Tavily (海外搜索, Infra 三源融合 + v1 事件层)
+location /api/tavily/ {
+    proxy_pass https://api.tavily.com/;
+    proxy_ssl_server_name on;
+    proxy_set_header Host api.tavily.com;
+    proxy_connect_timeout 15s;
+    proxy_read_timeout    30s;
+}
+
+# ⑤ OpenRouter 模型+价格 (LLM 价格市场海外数据) — v1.1.24
+location /api/openrouter/ {
+    proxy_pass https://openrouter.ai/;
+    proxy_ssl_server_name on;
+    proxy_set_header Host openrouter.ai;
+    proxy_connect_timeout 15s;
+    proxy_read_timeout    30s;
+}
+
+# ⑥ DeepSeek 官方定价页 (价格市场 deepseek 官方价) — v1.1.20
+location /api/official/deepseek/ {
+    proxy_pass https://api-docs.deepseek.com/zh-cn/quick_start/pricing;
+    proxy_ssl_server_name on;
+    proxy_set_header Host api-docs.deepseek.com;
+    proxy_connect_timeout 15s;
+    proxy_read_timeout    30s;
+}
+
+# ⑦ RSS 镜像 (openai/deepmind) — v1.1.20 保留 2 源
+location /api/rss/openai/ {
+    proxy_pass https://openai.com/blog/rss.xml;
+    proxy_ssl_server_name on;
+    proxy_set_header Host openai.com;
+}
+location /api/rss/deepmind/ {
+    proxy_pass https://deepmind.google/blog/rss.xml;
+    proxy_ssl_server_name on;
+    proxy_set_header Host deepmind.google;
+}
 ```
 
-> 服务端 prefetch 脚本直连 api.bochaai.com (无 CORS 问题), 不需要此配置。
+> 校验: 部署后 `curl https://ai.yimingtalk.online/api/ark/search/search_api/web_search` (带 key 参数) / `curl https://ai.yimingtalk.online/api/bocha/web-search` / `curl https://ai.yimingtalk.online/api/openrouter/api/v1/models` 应返回 JSON 而非 index.html。
+> 若返回 HTML (SPA fallback) = location 未生效, Infra 对应数据源会静默失败 → 兜底。
 
 ### 3. 首次手动验证
 

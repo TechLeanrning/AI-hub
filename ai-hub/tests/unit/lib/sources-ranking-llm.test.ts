@@ -349,9 +349,8 @@ describe('getLlmCampaigns', () => {
   // v1.1.5: LLM 完全没返 -> fallback 默认活动 (保证页面不空白)
   it('v1.1.5: LLM 返回空数组 -> fallback 5 个默认活动', async () => {
     mockArkSearch.mockResolvedValue([])
-    mockChat.mockResolvedValueOnce({
-      content: JSON.stringify([])  // 空数组
-    })
+    // v1.1.24: 宽松重试二次调用也返空 (mockResolvedValue 常驻)
+    mockChat.mockResolvedValue({ content: JSON.stringify([]) })
     const result = await getLlmCampaigns()
     // fallback 默认 5 个 (deepseek / openai / anthropic / qwen / glm)
     expect(result).toHaveLength(5)
@@ -360,6 +359,23 @@ describe('getLlmCampaigns', () => {
     expect(result.map((c) => c.vendor)).toContain('anthropic')
     // fallback confidence 0.5
     expect(result[0]!.confidence).toBe(0.5)
+  })
+
+  // v1.1.24: 搜索全空 → 第一次严格输出空 → 宽松重试拿到基于已知知识的活动 (不再直接兜底)
+  it('v1.1.24: 第一次空输出 → 宽松重试拿到数据 (不再直接兜底)', async () => {
+    mockArkSearch.mockResolvedValue([])  // 搜索全空 (生产搜索链路失败场景)
+    mockChat
+      .mockResolvedValueOnce({ content: '[]' })  // 第一次: 严格模式 (真实性>数量) 返空
+      .mockResolvedValueOnce({
+        content: JSON.stringify([
+          { vendor: 'deepseek', title: '宽松模式活动', summary: '基于已知公开信息', audience: 'developer', type: 'credits', group: 'pricing', deadline: '2026-12-31', link: 'https://platform.deepseek.com', reason: '长期官方活动' }
+        ])
+      })
+    const result = await getLlmCampaigns()
+    expect(result).toHaveLength(1)
+    expect(result[0]!.vendor).toBe('deepseek')
+    expect(result[0]!.link).toBe('https://platform.deepseek.com')
+    expect(result[0]!.confidence).toBe(0.5)  // 链接不在搜索结果 (搜索全空) → 低置信
   })
 })
 
@@ -437,9 +453,8 @@ describe('getLlmPricing', () => {
   // v1.1.11: 海外 top 3 改按 OVERSEAS_PRIORITY (openai/anthropic/google 优先), 不再按价格
   it('v1.1.5: LLM 返回空数组 -> fallback 默认价格 (v1.1.11: 海外按厂商优先)', async () => {
     mockArkSearch.mockResolvedValue([])
-    mockChat.mockResolvedValueOnce({
-      content: JSON.stringify([])  // 空数组
-    })
+    // v1.1.24: 宽松重试二次调用也返空 (mockResolvedValue 常驻)
+    mockChat.mockResolvedValue({ content: JSON.stringify([]) })  // 空数组
     const result = await getLlmPricing()
     // v1.1.10: fallback 16 个 -> filterFlagshipPerVendor (每 vendor 1 模型全保留) -> enforcePricingRatio (国内 top 10 + 海外 top 3) = 13
     expect(result).toHaveLength(13)
@@ -749,7 +764,8 @@ describe('filterFlagshipPerVendor (v1.1.10)', () => {
     // LLM 返空 (空数组 -> fetchPricingInternal 走 FALLBACK_PRICING 16 条, 但这些是其他 vendor, 不与 OpenRouter 冲突)
     // 但 FALLBACK 里也有 openai/gpt-5.6, 会与 OpenRouter 去重 (OpenRouter 优先)
     mockArkSearch.mockResolvedValue([])
-    mockChat.mockResolvedValueOnce({ content: JSON.stringify([]) })
+    // v1.1.24: 宽松重试二次调用也返空 (mockResolvedValue 常驻)
+    mockChat.mockResolvedValue({ content: JSON.stringify([]) })
 
     const result = await getLlmPricing()
     // openai 应只 1 条 (旗舰 gpt-5.6-pro)
