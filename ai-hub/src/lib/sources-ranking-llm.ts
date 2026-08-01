@@ -1139,19 +1139,20 @@ async function fetchCampaignsInternal(traceId: string): Promise<VendorCampaign[]
 
   // v1.1.5: 兜底默认活动 (LLM 完全没返 / 返了但都被过滤掉时, 给个最小可用集合)
   // 每个 vendor 一个常见活动, 用户至少能看到东西
+  // v1.1.20: summary 加兜底标注 — 硬编码数据无 deadline, 可能已过期, 以官网为准 (UI 已有 ⚠️ 低置信度徽章)
   const FALLBACK_CAMPAIGNS: VendorCampaign[] = [
-    { vendor: 'deepseek', title: 'DeepSeek 新用户 credits', summary: '注册送 API 额度', audience: 'developer', type: 'credits', group: 'pricing', link: 'https://platform.deepseek.com', source: 'auto', confidence: 0.5, fetched_at: new Date().toISOString() },
-    { vendor: 'openai', title: 'OpenAI API $5 免费额度', summary: '新用户注册送 credits', audience: 'developer', type: 'free_tier', group: 'pricing', link: 'https://platform.openai.com', source: 'auto', confidence: 0.5, fetched_at: new Date().toISOString() },
-    { vendor: 'anthropic', title: 'Claude Pro 订阅', summary: 'Claude Pro 月费 plan', audience: 'user', type: 'token_plan', group: 'plan', link: 'https://anthropic.com/pro', source: 'auto', confidence: 0.5, fetched_at: new Date().toISOString() },
-    { vendor: 'qwen', title: '通义千问免费 API', summary: '阿里云通义免费试用', audience: 'developer', type: 'free_tier', group: 'pricing', link: 'https://qwen.ai', source: 'auto', confidence: 0.5, fetched_at: new Date().toISOString() },
-    { vendor: 'glm', title: '智谱 GLM 开放计划', summary: 'GLM-5 注册送 credits', audience: 'developer', type: 'credits', group: 'pricing', link: 'https://glm.cn', source: 'auto', confidence: 0.5, fetched_at: new Date().toISOString() }
+    { vendor: 'deepseek', title: 'DeepSeek 新用户 credits', summary: '注册送 API 额度 (兜底数据, 可能已过期, 以官网为准)', audience: 'developer', type: 'credits', group: 'pricing', link: 'https://platform.deepseek.com', source: 'auto', confidence: 0.5, fetched_at: new Date().toISOString() },
+    { vendor: 'openai', title: 'OpenAI API $5 免费额度', summary: '新用户注册送 credits (兜底数据, 可能已过期, 以官网为准)', audience: 'developer', type: 'free_tier', group: 'pricing', link: 'https://platform.openai.com', source: 'auto', confidence: 0.5, fetched_at: new Date().toISOString() },
+    { vendor: 'anthropic', title: 'Claude Pro 订阅', summary: 'Claude Pro 月费 plan (兜底数据, 以官网为准)', audience: 'user', type: 'token_plan', group: 'plan', link: 'https://anthropic.com/pro', source: 'auto', confidence: 0.5, fetched_at: new Date().toISOString() },
+    { vendor: 'qwen', title: '通义千问免费 API', summary: '阿里云通义免费试用 (兜底数据, 可能已过期, 以官网为准)', audience: 'developer', type: 'free_tier', group: 'pricing', link: 'https://qwen.ai', source: 'auto', confidence: 0.5, fetched_at: new Date().toISOString() },
+    { vendor: 'glm', title: '智谱 GLM 开放计划', summary: 'GLM-5 注册送 credits (兜底数据, 可能已过期, 以官网为准)', audience: 'developer', type: 'credits', group: 'pricing', link: 'https://glm.cn', source: 'auto', confidence: 0.5, fetched_at: new Date().toISOString() }
   ]
 
   // v1.1.20: allowedLinks 已在 chatWithRetry 前声明 (注入 prompt 白名单)
   const now = new Date().toISOString()
   const todayMs = new Date(today).getTime()
   const filtered = parsed
-    .map((r) => {
+    .map((r): VendorCampaign | null => {
       const vendor = String(r.vendor ?? '').toLowerCase().trim()
       const title = String(r.title ?? '').trim()
       const summary = String(r.summary ?? '').trim()
@@ -1184,8 +1185,7 @@ async function fetchCampaignsInternal(traceId: string): Promise<VendorCampaign[]
     })
     .filter((c): c is VendorCampaign => {
       if (!c) return false
-      if (!c.vendor || !c.title) return false
-      // deadline 是过去 -> 丢弃
+      if (!c.vendor || !c.title) return false      // deadline 是过去 -> 丢弃
       if (c.deadline) {
         const d = new Date(c.deadline).getTime()
         if (!Number.isNaN(d) && d < todayMs) {

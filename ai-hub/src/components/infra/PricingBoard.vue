@@ -30,14 +30,14 @@ const emit = defineEmits<{ (e: 'refresh'): void }>()
 // - USD 行: 显示 $X/百万 + 换算 ≈¥ (固定汇率 7.2, 标注仅供参考)
 const USD_TO_CNY = 7.2
 
-function perMillion(value: number | undefined, currency: 'CNY' | 'USD' | undefined, source: string): number | undefined {
+function perMillion(value: number | undefined, source: string): number | undefined {
   if (value === undefined || value === 0) return undefined
   const isLLMFetched = (source ?? '').startsWith('llm-fetched')
   return isLLMFetched ? value * 1000 : value
 }
 
 function formatPrice(value: number | undefined, currency: 'CNY' | 'USD' | undefined, source: string): { text: string; title: string } {
-  const perM = perMillion(value, currency, source)
+  const perM = perMillion(value, source)
   if (perM === undefined) return { text: '-', title: '' }
   if (currency === 'USD') {
     const cny = perM * USD_TO_CNY
