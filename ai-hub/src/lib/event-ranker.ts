@@ -215,8 +215,8 @@ async function rankCandidates(
       meta: { count: inputs.length }
     })
 
-    // batch 10 个/次
-    const BATCH_SIZE = 10
+    // v1.1.21: batch 10→5 + maxTokens 3000→4000 (日志实测: 2 条候选输出即达 3000 上限截断)
+    const BATCH_SIZE = 5
     const results: EventRankResult[] = []
 
     for (let i = 0; i < inputs.length; i += BATCH_SIZE) {
@@ -229,7 +229,7 @@ async function rankCandidates(
             system: EVENT_RANK_PROMPT,
             messages: [{ role: 'user', content: JSON.stringify(batch) }],
             jsonMode: true,
-            maxTokens: 3000,
+            maxTokens: 4000,
             timeoutMs: 60000
           }, traceId)
           const parsed = parseJSON<EventRankResult[]>(

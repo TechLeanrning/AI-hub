@@ -178,8 +178,9 @@ async function extractEntities(
       meta: { count: inputs.length }
     })
 
-    // batch 10 条/次 (与 classifyIntel 一致), 单次 LLM 调用处理 10 条
-    const BATCH_SIZE = 10
+  // v1.1.21: batch 10→5 + maxTokens 3000→4000 (日志实测: batch=10 输出被 maxTokens 截断,
+  // 20/36 提取成功, JSON parse failed 16 条 → 聚类降级). 5 条/批输出空间翻倍, 截断率大幅下降
+  const BATCH_SIZE = 5
     const results: EntityExtractResult[] = []
 
     for (let i = 0; i < inputs.length; i += BATCH_SIZE) {
@@ -192,7 +193,7 @@ async function extractEntities(
             system: ENTITY_EXTRACT_PROMPT,
             messages: [{ role: 'user', content: JSON.stringify(batch) }],
             jsonMode: true,
-            maxTokens: 3000,
+            maxTokens: 4000,
             timeoutMs: 60000
           }, traceId)
           const parsed = parseJSON<EntityExtractResult[]>(

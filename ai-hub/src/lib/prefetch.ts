@@ -53,7 +53,18 @@ export async function fetchPrefetchEvents(
       return { merged: false, reason: 'error', eventCount: 0 }
     }
 
-    const data = await res.json() as {
+    // v1.1.21: SPA fallback 防护 — dev vite / prod nginx 对不存在路径返回 200 + index.html (HTML 非 JSON)
+    // 先取 text 校验以 "{" 开头, HTML/空响应一律按 missing 降级 (不再 JSON.parse 报错刷日志)
+    const text = await res.text()
+    const trimmed = text.trimStart()
+    if (!trimmed.startsWith('{')) {
+      log.info('prefetch file missing (non-JSON response)', {
+        meta: { status: res.status, firstChars: trimmed.slice(0, 40) }
+      })
+      return { merged: false, reason: 'missing', eventCount: 0 }
+    }
+
+    const data = JSON.parse(trimmed) as {
       generated_at?: string
       events?: Event[]
     }

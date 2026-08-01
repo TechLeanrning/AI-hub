@@ -55,7 +55,8 @@ function mockResponse(status: number, body?: unknown) {
   mocks.fetchImpl.mockResolvedValueOnce({
     status,
     ok: status >= 200 && status < 300,
-    json: async () => body
+    // v1.1.21: fetchPrefetchEvents 改用 res.text() (SPA fallback 防护, 校验 JSON 开头)
+    text: async () => (body === undefined ? '' : JSON.stringify(body))
   })
 }
 
