@@ -38,6 +38,12 @@ export interface ChatRequest {
   temperature?: number
   jsonMode?: boolean
   /**
+   * v1.1.30: thinking 模式控制 (方案 C 任务分级)
+   * - { effort: 'none' } → 关闭 thinking (JSON 结构化任务: 实测 7.7s→1.3s, 输出更规范)
+   * - 不传 → 保留 DeepSeek 默认 thinking (weekly 长文本生成)
+   */
+  reasoning?: { effort: 'none' | 'low' | 'medium' | 'high' }
+  /**
    * v1.1.1 新增: 单次请求超时覆盖 (毫秒)
    * - 不传 → 用 provider 默认 (Ark/Minimax 都是 30000)
    * - weekly 大 prompt 走 90000 (Ark 默认 30s 对 14 items + 4k 输出太紧)

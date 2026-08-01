@@ -872,8 +872,9 @@ async function fetchRankingInternal(traceId: string): Promise<ModelRanking[]> {
     messages: [{ role: 'user', content: RANKING_USER_TEMPLATE(context, openRouterCandidates, [...latestModels]) }],
     // v1.1.8: 改回 jsonMode (glm-5.2 jsonMode 稳定, 不再需要 markdown 兜底)
     jsonMode: true,
-    maxTokens: 60000,  // v1.1.26: 6000→60000 (保留 thinking, 上限加一个量级; 生产实测旧 6000 多次打满)
-    temperature: 0.3
+    maxTokens: 60000,  // v1.1.26: 6000→60000 (上限加一个量级; 生产实测旧 6000 多次打满)
+    temperature: 0.3,
+    reasoning: { effort: 'none' }  // v1.1.30 方案 C: JSON 任务关 thinking
   }, traceId, { timeoutMs: 90000 })
 
   // v1.1.8: 改 parseJSON<LlmRankingResult[]> (替代 parseMarkdownTable)
@@ -1085,7 +1086,7 @@ async function chatJSONWithLenientRetry<T>(
   traceId: string,
   opts: { maxTokens: number; temperature: number }
 ): Promise<T[]> {
-  const baseReq = { system, jsonMode: true, maxTokens: opts.maxTokens, temperature: opts.temperature }
+  const baseReq = { system, jsonMode: true, maxTokens: opts.maxTokens, temperature: opts.temperature, reasoning: { effort: 'none' } as const }  // v1.1.30: JSON 任务关 thinking
   const res = await chatWithRetry(task, { ...baseReq, messages: [{ role: 'user', content: userContent }] }, traceId, { timeoutMs: 90000 })
   const parsed = parseJSON<T[]>(res.content, [], task)
   if (parsed.length > 0) return parsed

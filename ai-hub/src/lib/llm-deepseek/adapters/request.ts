@@ -14,10 +14,10 @@ export interface DeepSeekResponsesBody {
   input: Array<{ role: 'user' | 'assistant'; content: string }>
   max_output_tokens?: number
   temperature?: number
-  // v1.1.25 决策 3: jsonMode 第一版不传 text.format (json_schema 工程量大),
-  // 靠 prompt 约束 + 客户端 parseJSON/sanitize/宽松重试兜底 (与 v1.1.8 前行为一致)
-  // v1.1.26: 保留 thinking 模式 (用户拍板), 靠 max_output_tokens=60000 余量容纳
-  //   reasoning_tokens + 输出 (生产实测 thinking 下 4000 被吃光 → content 空 → JSON 全挂)
+  /** v1.1.30: JSON 强制输出 (OpenAI Responses 风格, DeepSeek 实测支持) — jsonMode=true 时启用 */
+  text?: { format: { type: 'json_object' } }
+  /** v1.1.30: thinking 控制 (方案 C) — 传 {effort:'none'} 关闭 thinking; 不传保留默认 */
+  reasoning?: { effort: 'none' | 'low' | 'medium' | 'high' }
 }
 
 /**
@@ -25,6 +25,8 @@ export interface DeepSeekResponsesBody {
  * - ChatRequest.system → instructions
  * - ChatRequest.messages → input (user/assistant 原样透传)
  * - maxTokens/temperature 透传 (Responses API 同名参数)
+ * - jsonMode → text.format = {type:'json_object'} (v1.1.30 实测支持; prompt 均含 "JSON" 字样满足要求)
+ * - reasoning → 透传 (v1.1.30 方案 C: JSON 任务关 thinking, weekly 保留)
  */
 export function buildDeepSeekResponsesRequest(
   req: ChatRequest,
@@ -37,6 +39,8 @@ export function buildDeepSeekResponsesRequest(
   if (req.system) body.instructions = req.system
   if (req.maxTokens) body.max_output_tokens = req.maxTokens
   if (req.temperature !== undefined) body.temperature = req.temperature
+  if (req.jsonMode) body.text = { format: { type: 'json_object' } }
+  if (req.reasoning) body.reasoning = req.reasoning
   return body
 }
 

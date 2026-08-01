@@ -218,7 +218,8 @@ async function extractEntities(
             messages: [{ role: 'user', content: JSON.stringify(batch) }],
             jsonMode: true,
             maxTokens: 60000,
-            timeoutMs: 60000
+            timeoutMs: 60000,
+            reasoning: { effort: 'none' }  // v1.1.30 方案 C: JSON 任务关 thinking
           }, traceId)
           const parsed = parseJSON<EntityExtractResult[]>(
             res.content,
