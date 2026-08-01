@@ -326,7 +326,10 @@ const OLD_MODEL_PATTERNS = [
   /doubao-?seed-?1(\.\d+)?\b/i,  // seed-1.x 旧, doubao-seed-2-0-pro 最新
   /minimax-?m[12](\.\d+)?\b/i,   // M1/M2/M2.7 旧, minimax-M3 最新
   /qwen-?3-?max\b/i,           // qwen3-max (2025-06) 旧, qwen3.8-max-preview 最新
-  /glm-?5\.[01]\b/i            // glm-5.0/5.1 旧, glm-5.2 最新
+  /glm-?5\.[01]\b/i,           // glm-5.0/5.1 旧, glm-5.2 最新
+  // v1.1.37: 海外旧旗舰 (用户反馈 2026-08-01 "gpt-5.5 / gemini-2.5-pro 非旗舰")
+  /gpt-?5\.[0-5]\b/i,          // gpt-5.0~5.5 旧 (2025), 当前 OR 旗舰是 5.6 代号系列 (luna/terra/sol)
+  /gemini-?[0-2](\.\d+)?\b/i   // gemini-0.x~2.x 旧, 3.x 当前
 ]
 
 function isOldModel(model: string): boolean {
@@ -361,7 +364,10 @@ const NON_FLAGSHIP_PATTERNS = [
   /\bfast\b/i, /\bquick\b/i, /\binstant\b/i,
   // v1.1.36: 小版本变体/专项模型 (用户反馈 2026-08-01 "hunyuan-a13b-instruct /
   //   ernie-4.5-vl-424b-a47b 非旗舰被误选")
-  /\binstruct\b/i, /\bvl\b/i, /\bimage\b/i, /\bvision\b/i, /\bchat\b/i, /\breasoner\b/i
+  /\binstruct\b/i, /\bvl\b/i, /\bimage\b/i, /\bvision\b/i, /\bchat\b/i, /\breasoner\b/i,
+  // v1.1.37: 用户反馈第三轮 (gpt-5.5 / gemini-2.5-pro / ui-tars-1.5-7b / hy3 非旗舰)
+  /\b\d+[bk]\b/i,              // 参数量标识: ui-tars-1.5-7b / 8b / 70b / 405b 等
+  /^hy-?\d+$/i                 // tencent hy3 = hunyuan-3 别名 (真旗舰是 hunyuan-turbo)
 ]
 
 function isNonFlagship(model: string): boolean {
