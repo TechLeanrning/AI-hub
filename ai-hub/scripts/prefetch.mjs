@@ -1,10 +1,12 @@
 /* global process */
 // scripts/prefetch.mjs
 // v1.1.17 (2026-08-01): 服务端预抓取脚本 — 宝塔"计划任务"每天 03:00 执行
+// v1.1.43 (2026-08-02): 扩展到周报 — 复用 events 生成 weekly.json (省浏览器端周报 LLM 配额)
 //
 // 设计 (用户拍板: 不新建服务, 基于当前 web 项目 + 宝塔计划任务):
-// - 42807 服务 (静态托管 dist) 完全不动; 本脚本独立跑, 输出 events.json 到 dist 静态目录
+// - 42807 服务 (静态托管 dist) 完全不动; 本脚本独立跑, 输出 events.json + weekly.json 到 dist 静态目录
 // - 前端打开页面 fetch /prefetch/events.json → upsertEventsBySignature 合并进 IndexedDB
+// - 前端打开 /weekly fetch /prefetch/weekly.json → 写 meta store (省浏览器端周报 LLM 配额)
 // - 无浏览器依赖: 定时由宝塔计划任务 (cron) 保证
 //
 // 流水线 (与前端 v2 事件流同语义, prompt 同步源见下):
@@ -13,9 +15,10 @@
 //   → signature 聚类 (canonicalizeTitle + computeSignature, 复刻 event-cluster.ts; 无 embedding 兜底)
 //   → event_rank (deepseek-v4-flash, 同步 src/lib/event-ranker.ts EVENT_RANK_PROMPT + sanitize)
 //   → final_score (impact*0.7 + 源权重*0.3) → 写 { generated_at, events } 到 OUTPUT_DIR
+//   → 周报 (v1.1.43): 本周 Top 5 events → deepseek 生成 800-1500 字 markdown → weekly.json (无 events 跳过)
 //
 // 运行: node scripts/prefetch.mjs   (需 DEEPSEEK_API_KEY 等, 自动读项目根 .env; v1.1.25: 火山方舟 → DeepSeek)
-// 输出: dist/prefetch/events.json   (OUTPUT_DIR 可 env 覆盖)
+// 输出: dist/prefetch/events.json + dist/prefetch/weekly.json   (OUTPUT_DIR 可 env 覆盖)
 
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
@@ -153,19 +156,22 @@ function parseJSONStrict(raw, fallback) {
 // === DeepSeek LLM 调用 (v1.1.25: 替代 ark chat, json_object 批量输出) ===
 
 async function deepseekChat(env, system, userContent, opts = {}) {
+  const body = {
+    model: opts.model || DEEPSEEK_MODEL,
+    messages: [{ role: 'system', content: system }, { role: 'user', content: userContent }],
+    max_tokens: opts.maxTokens ?? 60000,  // v1.1.26: 4000→60000 (保留 thinking, 上限加一个量级)
+    temperature: opts.temperature ?? 0.3
+  }
+  // v1.1.43: 周报是 markdown 长文本, 不强制 json_object (jsonMode: false); JSON 任务保持默认
+  // 保留 thinking: 不传 reasoning / 不关 thinking (与前端 generateWeekly 语义一致)
+  if (opts.jsonMode !== false) body.response_format = { type: 'json_object' }
   const res = await fetchWithTimeout(DEEPSEEK_CHAT_URL, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${env.DEEPSEEK_API_KEY || env.VITE_DEEPSEEK_API_KEY}`
     },
-    body: JSON.stringify({
-      model: opts.model || DEEPSEEK_MODEL,
-      messages: [{ role: 'system', content: system }, { role: 'user', content: userContent }],
-      max_tokens: opts.maxTokens ?? 60000,  // v1.1.26: 4000→60000 (保留 thinking, 上限加一个量级)
-      temperature: 0.3,
-      response_format: { type: 'json_object' }
-    })
+    body: JSON.stringify(body)
   }, opts.timeoutMs ?? 90000)
   if (!res.ok) throw new Error(`deepseek chat ${res.status}`)
   const data = await res.json()
@@ -515,6 +521,108 @@ async function rank(env, candidates) {
   return events.slice(0, 10)
 }
 
+// === 周报生成 (v1.1.43, 复用已采集 events → weekly.json, 省浏览器端周报 LLM 配额) ===
+
+// 同步源: src/lib/llm-client.ts WEEKLY_PROMPT (语义: 本周情报 → 800-1500 字 markdown)
+// 服务端无联网搜索上下文 (预抓取不搜 web), 只基于本周 events; 保留 3 段落 + 长度约束
+const WEEKLY_PROMPT = `你是 AI 行业周报编辑。基于本周情报, 严格生成 800-1500 字 markdown 周报 (下限 800 字, 不要短于 800 字)。
+必须包含 3 个段落:
+1. 本周要点 Top 5 (按重要性排序, 每条 1-2 句)
+2. 趋势分析 (3-5 条, 每条 ≥ 80 字)
+3. 值得关注的下周 (2-3 个方向, 每方向 ≥ 60 字)
+
+直接输出 markdown, 不用 \`\`\` 包裹。不要过短, 不要省略段落。`
+
+/** 本周一~今天 (与 src/lib/parser-weekly.ts getCurrentWeekRange 同语义: 周一=一周开始, weekEnd=今天) */
+export function getCurrentWeekRange() {
+  const now = new Date()
+  const dayOfWeek = now.getDay() // 0=Sun, 1=Mon, ..., 6=Sat
+  const offsetToThisMonday = dayOfWeek === 0 ? 6 : dayOfWeek - 1
+  const thisMonday = new Date(now)
+  thisMonday.setDate(now.getDate() - offsetToThisMonday)
+  return {
+    weekStart: thisMonday.toISOString().split('T')[0],
+    weekEnd: now.toISOString().split('T')[0]
+  }
+}
+
+/** L0-L4 分类计数 (与 parser-weekly countByCategory 同语义, 全 0 初始化) */
+export function countByCategory(events) {
+  const counts = { L0: 0, L1: 0, L2: 0, L3: 0, L4: 0 }
+  for (const evt of events) if (Object.hasOwn(counts, evt?.category)) counts[evt.category]++
+  return counts
+}
+
+/** Event → IntelItem 形状 (参考 parser-weekly eventsToIntelItems: 周报 LLM 输入 + meta.topItems 兼容 WeeklyInsight) */
+export function eventsToIntelItems(events) {
+  return events.map((evt) => {
+    const primarySource = evt.sources?.[0]?.raw
+    const impactArea = []
+    if (evt.impact?.model >= 7) impactArea.push('model')
+    if (evt.impact?.tool >= 7) impactArea.push('tool')
+    if (evt.impact?.cost >= 7) impactArea.push('cost')
+    if (evt.impact?.ecosystem >= 7) impactArea.push('ecosystem')
+    const timeSensitivity =
+      evt.timeframe === 'today' || evt.timeframe === 'this_week'
+        ? 'short'
+        : evt.timeframe === 'this_month'
+          ? 'medium'
+          : 'long'
+    const evaluatedAt = evt.evaluated_at ?? new Date().toISOString()
+    return {
+      id: evt.id,
+      source: primarySource?.source ?? 'llm-search',
+      external_id: evt.id,
+      title: evt.title,
+      url: primarySource?.url ?? '',
+      snippet: evt.summary ?? '',
+      published_at: evt.first_seen ?? evaluatedAt,
+      meta: { fromEvent: true, event_id: evt.id, source_count: evt.source_count },
+      category: evt.category,
+      summary: evt.summary ?? '',
+      why_it_matters: evt.why_it_matters ?? '',
+      impact_area: impactArea,
+      time_sensitivity: timeSensitivity,
+      score: typeof evt.final_score === 'number' ? evt.final_score : 5,
+      fetched_at: evaluatedAt,
+      ai_processed_at: evaluatedAt
+    }
+  })
+}
+
+/**
+ * 生成周报 insight (v1.1.43)
+ * - events 为空 → 跳过 (返 null, 不写 weekly.json, log 提示)
+ * - 输入 = 本周 events 前 5 条 (rank 输出已按 final_score 降序) 转 IntelItem 形状
+ * - 调 deepseekChat 生成 markdown (jsonMode: false — markdown 非 JSON; 保留 thinking: 不传 reasoning)
+ * - 契约: { id, weekStart, weekEnd, markdown, meta: { itemCount, byCategory, topItems }, generated_at }
+ *   (缺 traceId — 前端 fetchPrefetchWeekly 落 meta 时补默认值, 与 WeeklyInsight 兼容)
+ *
+ * @param chatFn 可注入 LLM 调用 (测试用), 默认 deepseekChat
+ */
+export async function generateWeeklyReport(env, events, chatFn = deepseekChat) {
+  if (!Array.isArray(events) || events.length === 0) {
+    console.log('[prefetch] weekly skipped: no events (无数据不调 LLM)')
+    return null
+  }
+  const { weekStart, weekEnd } = getCurrentWeekRange()
+  const topItems = eventsToIntelItems(events.slice(0, 5))
+  const prompt = `本周 (${weekStart} ~ ${weekEnd}) 情报 ${events.length} 条, 以下为 Top 5:\n${topItems.map((i) => JSON.stringify(i)).join('\n')}`
+  const markdown = await chatFn(env, WEEKLY_PROMPT, prompt, { jsonMode: false, temperature: 0.5 })
+  return {
+    id: crypto.randomUUID(),
+    weekStart,
+    weekEnd,
+    markdown,
+    meta: {
+      itemCount: events.length,
+      byCategory: countByCategory(events),
+      topItems
+    },
+    generated_at: new Date().toISOString()
+  }
+}
+
 // === 主入口 ===
 // --dry-run: 只采集不调 LLM (快速验证源可达性, ~10s 出结果)
 
@@ -548,6 +656,25 @@ export async function runPrefetch(envOverrides = {}, opts = {}) {
   const file = join(outputDir, 'events.json')
   writeFileSync(file, JSON.stringify(output, null, 2), 'utf8')
   console.log(`[prefetch] written: ${file} (${events.length} events)`)
+
+  // v1.1.43: 周报生成 — 复用已采集 events (Top 5 final_score 降序) 生成 weekly.json (省浏览器端周报 LLM 配额)
+  // events 为空 → generateWeeklyReport 内部跳过 (返 null), weekly.json 不写, log 提示
+  const weekly = await generateWeeklyReport(env, events)
+  if (weekly) {
+    const weeklyPayload = {
+      generated_at: output.generated_at,
+      weekStart: weekly.weekStart,
+      weekEnd: weekly.weekEnd,
+      insight: weekly
+    }
+    const weeklyFile = join(outputDir, 'weekly.json')
+    writeFileSync(weeklyFile, JSON.stringify(weeklyPayload, null, 2), 'utf8')
+    console.log(`[prefetch] written: ${weeklyFile} (week ${weekly.weekStart} ~ ${weekly.weekEnd}, ${weekly.meta.itemCount} events)`)
+    output.weekly = { weekStart: weekly.weekStart, weekEnd: weekly.weekEnd, generated: true }
+  } else {
+    console.log('[prefetch] weekly skipped (no events), weekly.json not written')
+    output.weekly = { generated: false, reason: 'no-events' }
+  }
 
   return output
 }

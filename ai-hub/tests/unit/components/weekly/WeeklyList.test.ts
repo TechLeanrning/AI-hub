@@ -34,6 +34,35 @@ describe('M6 WeeklyList', () => {
       expect(placeholders).toHaveLength(3)
     })
 
+    // v1.1.43: 流式生成中实时渲染 markdown (替代骨架屏)
+    it('loading + streamingText → 显示流式 markdown 区域 (渲染后 HTML)', () => {
+      const w = mount(WeeklyList, {
+        props: { insights: [], loading: true, streamingText: '# 周报标题\n\n内容段落' }
+      })
+      expect(w.find('[data-test="streaming-area"]').exists()).toBe(true)
+      const md = w.find('[data-test="streaming-markdown"]')
+      expect(md.exists()).toBe(true)
+      expect(md.html()).toContain('<h1>周报标题</h1>')
+      expect(md.html()).toContain('内容段落')
+      // 有流式文本时骨架屏不渲染
+      expect(w.find('[data-test="loading"]').findAll('div.h-24')).toHaveLength(0)
+    })
+
+    it('loading + streamingText 空 → 无流式区域, 仍显示骨架屏', () => {
+      const w = mount(WeeklyList, { props: { insights: [], loading: true, streamingText: '' } })
+      expect(w.find('[data-test="streaming-area"]').exists()).toBe(false)
+      expect(w.findAll('[data-test="loading"] > div')).toHaveLength(3)
+    })
+
+    it('loading + streamingText 实时更新 → 渲染内容跟随变化', async () => {
+      const w = mount(WeeklyList, {
+        props: { insights: [], loading: true, streamingText: '## 趋势分析' }
+      })
+      expect(w.find('[data-test="streaming-markdown"]').html()).toContain('<h2>趋势分析</h2>')
+      await w.setProps({ streamingText: '## 趋势分析\n\n- 第一点' })
+      expect(w.find('[data-test="streaming-markdown"]').html()).toContain('第一点')
+    })
+
     it('insights=[] + loading=false → 显示空提示', () => {
       const w = mount(WeeklyList, { props: { insights: [], loading: false } })
       expect(w.find('[data-test="empty"]').exists()).toBe(true)

@@ -8,7 +8,7 @@
 // - "生成本周" → store.generate (消费本周情报 + 调 LLM weekly)
 // - 卡片 click 暂不跳 /insight/:id (宽 M9 阶段实装)
 
-import { onMounted } from 'vue'
+import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import WeeklyList from '@/components/weekly/WeeklyList.vue'
 import { useWeekly } from '@/composables/useWeekly'
@@ -19,10 +19,25 @@ const router = useRouter()
 
 const { insights, loading, loadAll, generate } = useWeekly()
 
+// v1.1.43: 流式生成增量 markdown — 每次 delta 追加, 生成完清空 (实时渲染替代白屏等待)
+const streamingText = ref('')
+
 onMounted(() => {
   log.info('WeeklyView mounted')
   loadAll()
 })
+
+// v1.1.43: 生成时把 onDelta 收到的增量 markdown 拼到 streamingText (WeeklyList 实时渲染)
+async function onGenerate() {
+  streamingText.value = ''
+  try {
+    await generate({
+      onDelta: (t) => { streamingText.value += t }
+    })
+  } finally {
+    streamingText.value = ''
+  }
+}
 
 // v1.1.1 改: 之前是 no-op stub (M9 才实装), 现在跳到 /weekly/:id 详情页 (WeeklyDetailView 渲染完整 markdown)
 function onOpen(id: string) {
@@ -39,7 +54,8 @@ function onOpen(id: string) {
     <WeeklyList
       :insights="insights"
       :loading="loading"
-      @generate="generate"
+      :streaming-text="streamingText"
+      @generate="onGenerate"
       @open="onOpen"
     />
   </section>

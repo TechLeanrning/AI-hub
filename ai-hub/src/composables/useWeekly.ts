@@ -4,7 +4,7 @@
 
 import { computed, type ComputedRef } from 'vue'
 import type { WeeklyInsight } from '@/types/intel'
-import { useWeeklyStore } from '@/stores/weekly.store'
+import { useWeeklyStore, type WeeklyGenerateOptions } from '@/stores/weekly.store'
 
 export interface UseWeeklyReturn {
   // v1.1.1 改: 之前用 ReturnType<typeof computed<T>> 推导出 WritableComputedRef, 但实际返 ComputedRef (只读)
@@ -13,7 +13,8 @@ export interface UseWeeklyReturn {
   current: ComputedRef<WeeklyInsight | null>
   loading: ComputedRef<boolean>
   loadAll: () => Promise<void>
-  generate: () => Promise<WeeklyInsight>
+  // v1.1.43: generate 支持 opts.onDelta 流式回调 (周报边生成边渲染)
+  generate: (opts?: WeeklyGenerateOptions) => Promise<WeeklyInsight>
   getById: (id: string) => WeeklyInsight | null
   getOrGenerate: (weekStart: string, weekEnd: string) => Promise<WeeklyInsight>
 }
@@ -31,7 +32,7 @@ export function useWeekly(): UseWeeklyReturn {
     current: computed(() => store.current),
     loading: computed(() => store.loading),
     loadAll: () => store.loadAll(),
-    generate: () => store.generate(),
+    generate: (opts?: WeeklyGenerateOptions) => store.generate(opts),
     getById: (id) => store.getById(id),
     getOrGenerate: (ws, we) => store.getOrGenerate(ws, we)
   }

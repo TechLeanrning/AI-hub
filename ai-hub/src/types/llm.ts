@@ -50,6 +50,12 @@ export interface ChatRequest {
    * - 链路: chatWithRetry → UnifiedLLM.chat → provider.chat(req.timeoutMs ?? provider default)
    */
   timeoutMs?: number
+  /**
+   * v1.1.43: 流式输出回调 — 传入后 provider 走 SSE 边生成边回调增量文本 (周报用)
+   * - DeepSeek chat 支持; 不传 → 保持非流式 (行为与旧版完全一致)
+   * - 流式不可重试 (SSE 流已消费), 上层 generateWeekly 流式路径直接跳过 chatWithRetry
+   */
+  onDelta?: (text: string) => void
 }
 
 export interface ChatResponse {

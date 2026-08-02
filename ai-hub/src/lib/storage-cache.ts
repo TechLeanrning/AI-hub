@@ -290,3 +290,54 @@ export async function cleanupOldEvents(olderThanDays = DEFAULT_TTL_DAYS): Promis
     return count
   }, 0)
 }
+
+// === v1.1.43 Daily 抓取跨日增量 (2026-08-02, 省 LLM 配额) ===
+// 每天 3AM 自动抓取时, 7 天窗口内已处理过的 raw (已跑 entity_extract + event_rank)
+// 不再重复调 LLM。实现:
+//   - getSeenRawUrls: 扫 events store, 收集全部 Event.sources[].raw.url (去重)
+//   - normalizeRawUrl: 归一化 key (与 parser-classify dedupeByUrl 同规则),
+//     保证存储侧 (getSeenRawUrls) 与消费侧 (intel.store filterUnseenRaw) 对齐
+// 与 prefetch 去重逻辑一致: host+pathname 小写去 trailing slash
+
+/**
+ * v1.1.43: 归一化 raw URL 用于跨日增量比较 (与 parser-classify normalizeUrl 同规则)
+ * - URL 解析成功: host + pathname 小写, 去 trailing slash
+ * - URL 解析失败: 整段 url 小写 (fallback)
+ * - query string 不去 (spec §6 v1 局限, 与 dedupe 保持一致)
+ * @internal
+ */
+export function normalizeRawUrl(url: string): string {
+  try {
+    const u = new URL(url)
+    return `${u.host}${u.pathname}`.toLowerCase().replace(/\/$/, '')
+  } catch {
+    return url.toLowerCase()
+  }
+}
+
+/**
+ * v1.1.43: 扫 events store, 收集已处理过的 raw URL 集合 (跨日增量过滤用)
+ * - 语义: 每个 Event.sources[].raw.url 都代表一条已跑过 LLM (entity_extract + event_rank) 的原文
+ * - 归一化: 统一经 normalizeRawUrl (host+pathname 小写去 trailing slash), 供 triggerFetchV2 过滤对齐
+ * - 空 events store / IDB 失败 → 空 Set (首轮全量抓取, 失败隔离不阻塞)
+ * @returns 已处理 raw URL 集合 (去重, normalized key)
+ */
+export async function getSeenRawUrls(): Promise<Set<string>> {
+  return safeCall('M4-cache', 'getSeenRawUrls', async () => {
+    const db = await openDB()
+    const urls = new Set<string>()
+    const tx = db.transaction('events')
+    let cursor = await tx.store.openCursor()
+    while (cursor) {
+      const evt = cursor.value as Event
+      for (const src of evt.sources ?? []) {
+        if (src.raw && src.raw.url) {
+          urls.add(normalizeRawUrl(src.raw.url))
+        }
+      }
+      cursor = await cursor.continue()
+    }
+    await tx.done
+    return urls
+  }, new Set<string>())
+}

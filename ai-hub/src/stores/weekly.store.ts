@@ -13,6 +13,11 @@ import { useConfigStore } from './config.store'
 
 const log = createLogger('M8-weekly')
 
+/** v1.1.43: store.generate 流式选项 — onDelta 每收一段增量 markdown 回调 (UI 实时渲染) */
+export interface WeeklyGenerateOptions {
+  onDelta?: (text: string) => void
+}
+
 /**
  * Weekly store: 内存不缓存, 全部走 M3b / IndexedDB
  * - loadAll: 读最近 10 篇周报 (meta store 按时间排序)
@@ -88,11 +93,15 @@ export const useWeeklyStore = defineStore('weekly', () => {
    * 跑 DAILY + WEEKLY 模板, 写入 IndexedDB), 然后再回 Weekly 点生成。
    * v1.1.7 起源头 WEEKLY query 已注入本周一~今天日期范围, 搜来的就是本周内容。
    */
-  async function generate(): Promise<WeeklyInsight> {
+  async function generate(opts?: WeeklyGenerateOptions): Promise<WeeklyInsight> {
     loading.value = true
     try {
       // v1.1.39: 透传 Settings 开关 (关闭 → parser 不拉 GitHub)
-      const fresh = await generateWeeklyInsight({ enableGithubStats: config.weeklyGithubEnabled })
+      // v1.1.43: 透传 onDelta → M3b/M1d 流式路径, 边生成边通知增量
+      const fresh = await generateWeeklyInsight({
+        enableGithubStats: config.weeklyGithubEnabled,
+        onDelta: opts?.onDelta
+      })
       // 头插, 避免等待 loadAll
       insights.value = [fresh, ...insights.value.filter((i) => i.id !== fresh.id)].slice(0, 10)
       return fresh

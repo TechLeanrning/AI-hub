@@ -17,7 +17,7 @@
 
 - Vue 3 + TypeScript + Vite + Pinia
 - IndexedDB (idb) 本地存储, 7 天窗口
-- 测试: Vitest (819+ cases)
+- 测试: Vitest (885+ cases)
 
 ## LLM 链路 (v1.1.38+)
 
@@ -25,6 +25,14 @@
 - **chat**: JSON 任务关 thinking (`reasoning: {effort:'none'}`) + 强制 `text.format json_object`; 周报保留 thinking
 - **联网搜索** (`deepseekWebSearch`): `tools: [{type:'web_search'}]` + 普通 user message → 模型自动多轮搜索并一步输出 JSON (非 thinking + json_object)
 - **错误重试**: chatWithRetry (SERVER/NETWORK 退避重试, 2 次)
+- **流式输出** (v1.1.43): 周报走 SSE (`stream:true`, `response.output_text.delta` 事件), 边生成边渲染, 告别 30-90s 白屏等待
+
+## 成本优化 (v1.1.43)
+
+- **Daily 跨日增量**: 每天 3AM 抓取时, 7 天窗口内已处理过的条目不再跑 LLM (getSeenRawUrls 按 URL 过滤), 只处理新增 — 每日 LLM 调用减 60-80%
+- **服务端预抓取扩展周报**: scripts/prefetch.mjs 同时输出 weekly.json, 浏览器打开即见当周周报 (省浏览器端配额)
+- **GitHub weekly 配额感知**: 无 GITHUB_TOKEN 时自动降级 (per_page 50→20, 兜底查询 4 topic→1, 8 req→5 req)
+- **Daily 加载体验**: 今日已有数据时不闪骨架, 刷新中保留旧数据 + 局部徽章
 
 ## 数据源 (v2 事件流)
 

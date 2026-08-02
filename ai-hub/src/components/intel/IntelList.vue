@@ -73,6 +73,13 @@ const lowPriority = computed(() => {
   const pick = dailyPick.value
   return pick ? effectiveScore(pick) < props.lowPriorityThreshold : false
 })
+
+// v1.1.43: 局部刷新 — 已有数据时 loading 不再整页骨架, 保留列表 + 顶部小提示 (与 EventList 同款)
+// - isRefreshing: items 非空 + loading → 显示局部刷新提示而非骨架
+// - showSkeleton: 无数据 + loading → 维持原骨架屏 (没有旧数据可保留)
+const hasContent = computed(() => props.items.length > 0)
+const isRefreshing = computed(() => props.loading && hasContent.value)
+const showSkeleton = computed(() => props.loading && !hasContent.value)
 </script>
 
 <template>
@@ -98,7 +105,7 @@ const lowPriority = computed(() => {
     </div>
 
     <div
-      v-if="loading"
+      v-if="showSkeleton"
       class="space-y-2"
       data-test="loading"
     >
@@ -110,7 +117,7 @@ const lowPriority = computed(() => {
     </div>
 
     <div
-      v-else-if="!dailyPick"
+      v-else-if="!dailyPick && !isRefreshing"
       class="rounded-lg border border-dashed border-gray-300 py-12 text-center text-sm text-gray-500 dark:border-gray-600 dark:text-gray-400"
       data-test="empty"
     >
@@ -122,7 +129,22 @@ const lowPriority = computed(() => {
       class="space-y-3"
       data-test="items"
     >
+      <div
+        v-if="isRefreshing"
+        class="inline-flex items-center gap-1.5 rounded bg-blue-50 px-2 py-1 text-xs font-medium text-blue-900 dark:bg-blue-900/20 dark:text-blue-200"
+        role="status"
+        aria-live="polite"
+        data-test="refreshing-badge"
+      >
+        <span
+          class="inline-block h-3 w-3 animate-spin rounded-full border-2 border-blue-500 border-t-transparent dark:border-blue-300 dark:border-t-transparent"
+          aria-hidden="true"
+        />
+        <span>刷新中…</span>
+      </div>
+
       <IntelCard
+        v-if="dailyPick"
         :item="dailyPick"
         :low-priority="lowPriority"
         :show-actions="true"

@@ -11,12 +11,19 @@
        ├─ entity_extract (deepseek-v4-flash, prompt 与前端 event-cluster 同步)
        ├─ signature 聚类 (晋升门槛与前端 event-cluster 同步: 含官方/论文源 ≥2, 纯 media ≥3)
        ├─ event_rank (deepseek-v4-flash, prompt 与前端 event-ranker 同步)
-       └─ 输出 dist/prefetch/events.json
+       ├─ 输出 dist/prefetch/events.json
+       └─ 周报 (v1.1.43): 本周 Top 5 events (final_score 降序) → deepseek 生成 800-1500 字 markdown
+            └─ 输出 dist/prefetch/weekly.json (无 events 则跳过, 不调 LLM)
 
 浏览器打开 /brief
   └─ fetch /prefetch/events.json (42807 静态托管直接返回, 无需 nginx 改动)
        └─ upsertEventsBySignature 合并进 IndexedDB (同 signature 覆盖, 不重复)
             └─ 今天有新数据 → 跳过浏览器自动抓取 (省 LLM 配额)
+
+浏览器打开 /weekly
+  └─ fetch /prefetch/weekly.json (新鲜 24h 内且含 insight)
+       └─ 写 meta store `weekly:${weekStart}__${weekEnd}` (与 cacheWeeklyInsight 同 key 约定)
+            └─ WeeklyView 直接显示本周报, 省浏览器端周报 LLM 配额
 ```
 
 ## 宝塔配置步骤
@@ -163,6 +170,7 @@ node scripts/prefetch.mjs
 
 # 验证输出可访问
 curl https://ai.yimingtalk.online/prefetch/events.json
+curl https://ai.yimingtalk.online/prefetch/weekly.json
 ```
 
 ### 4. 验证前端
@@ -177,6 +185,7 @@ curl https://ai.yimingtalk.online/prefetch/events.json
 |---|---|
 | 脚本输出 `xxx failed: fetch failed` | 单源失败降级是**预期行为**, 不影响其他源; 检查日志确认至少 github/博查 成功 |
 | events.json 404 | 确认 `npm run build` 后脚本输出到 `dist/prefetch/`; 42807 静态托管 root 是否为 dist (宝塔 Node 项目配置) |
+| weekly.json 404 | 周报是追加产物: events 为空 / `--dry-run` 时不写属正常; 完整跑一次后应生成 (见"预抓取周报"节) |
 | 浏览器打开没合并 | 控制台 `?debug=*` 看 `M8-prefetch` 日志: missing/stale/error 原因 |
 | 每天 3 点没生成 | 计划任务日志 `/www/wwwlogs/ai-hub-prefetch.log`; 确认 node 路径正确 |
 
@@ -186,6 +195,14 @@ curl https://ai.yimingtalk.online/prefetch/events.json
 - 浏览器打开时若预抓数据新鲜 → **跳过**自动抓取 (省 1 轮 LLM)
 - 用户手动点"抓取最新"仍可用 (浏览器侧完整 5 源, 含 rss-mirror/tavily)
 - 同一事件预抓 + 手动抓 → `upsertEventsBySignature` 同 signature 覆盖, 不重复
+
+## 预抓取周报 (v1.1.43)
+
+- `dist/prefetch/weekly.json` 契约: `{ generated_at, weekStart, weekEnd, insight: { id, weekStart, weekEnd, markdown, meta: { itemCount, byCategory, topItems }, generated_at } }` — 与前端 `WeeklyInsight` 兼容 (缺 traceId, 前端落 meta 时补默认值)
+- 周范围 = **本周一 ~ 今天** (与前端 `parser-weekly` getCurrentWeekRange 同语义; 周一首次跑就是 1 天窗口)
+- 输入 = 本周 events Top 5 (final_score 降序, 复用已采集数据, 不额外搜索)
+- LLM: 同一 `deepseekChat`, **不强制 json_object** (markdown 长文本), 保留 thinking, maxTokens 60000
+- 无 events (数据源全失败) → 跳过周报, 不写 weekly.json (log 提示); `--dry-run` 同样跳过
 
 ## 源覆盖说明 (v1.1.25 修订: 火山全量迁移 → DeepSeek)
 

@@ -35,7 +35,9 @@ import {
   setCachedIntel,
   getIntelItemsInRange,
   upsertEventsBySignature,
-  getEventsInRange
+  getEventsInRange,
+  getSeenRawUrls,
+  normalizeRawUrl
 } from '@/lib/storage-cache'
 import { useConfigStore } from './config.store'
 
@@ -67,6 +69,23 @@ function useLegacyClassify(): boolean {
   if (typeof window === 'undefined' || !window.location) return false
   const params = new URLSearchParams(window.location.search)
   return params.get('legacy') === 'classify'
+}
+
+/**
+ * v1.1.43 (2026-08-02): 跨日增量过滤 — 只保留未处理过的 raw
+ * - 背景: 每天 3AM 抓取窗口 7 天, 已入库的 raw 下轮还会重新抓回; 重复跑
+ *   entity_extract + event_rank 浪费 LLM 配额。过滤掉已处理的, 只对新条目做 LLM
+ * - 归一化: 与 parser-classify dedupeByUrl / storage-cache normalizeRawUrl 同规则
+ *   (host+pathname 小写去 trailing slash), seen 集合由 getSeenRawUrls() 提供同款 key
+ * - 保持原顺序 (allRaw 顺序不变, 聚类/评估语义不受影响)
+ * - 失败隔离: 此函数纯同步无 IO, 不抛; seen 为空 → 全量通过 (等价旧行为)
+ *
+ * @param raws 本轮抓取的全部 raw
+ * @param seen 已处理 raw URL 集合 (normalized key, getSeenRawUrls 输出)
+ * @returns 只含新增 raw 的子集 (空 = 全量已处理, 上层跳过 LLM 直接 return)
+ */
+export function filterUnseenRaw(raws: RawItem[], seen: Set<string>): RawItem[] {
+  return raws.filter((raw) => !seen.has(normalizeRawUrl(raw.url)))
 }
 
 /**
@@ -167,19 +186,37 @@ export const useIntelStore = defineStore('intel', () => {
       meta: { totalRaw: allRaw.length }
     })
 
-    // 2. 聚类 (LLM entity_extract + signature + embedding 兜底)
+    // 2. 增量过滤 (v1.1.43): 跨日抓取跳过已处理 raw — 7 天窗口内 events store 已收录的
+    //    URL 不再跑 entity_extract + event_rank, 只对新条目做 LLM (省配额省时间)
+    //    getSeenRawUrls 内部 safeCall, 失败返空 Set → 等价全量抓取 (失败隔离不破坏旧行为)
+    const seenRawUrls = await getSeenRawUrls()
+    const freshRaw = filterUnseenRaw(allRaw, seenRawUrls)
+    const skippedCount = allRaw.length - freshRaw.length
+    if (freshRaw.length === 0) {
+      log.info('incremental: all raw already processed', {
+        traceId,
+        meta: { totalRaw: allRaw.length, skipped: skippedCount }
+      })
+      return
+    }
+    log.info('incremental filter done', {
+      traceId,
+      meta: { totalRaw: allRaw.length, freshRaw: freshRaw.length, skipped: skippedCount }
+    })
+
+    // 3. 聚类 (LLM entity_extract + signature + embedding 兜底)
     const candidates = await safeCall(
       'M8-intel',
       'triggerFetchV2.clusterEvents',
-      () => clusterEvents(allRaw, traceId),
+      () => clusterEvents(freshRaw, traceId),
       []
     )
     log.info('clusterEvents done', {
       traceId,
-      meta: { rawCount: allRaw.length, candidateCount: candidates.length }
+      meta: { rawCount: freshRaw.length, candidateCount: candidates.length }
     })
 
-    // 3. 评估 (LLM event_rank + impact + final_score)
+    // 4. 评估 (LLM event_rank + impact + final_score)
     const events = await safeCall(
       'M8-intel',
       'triggerFetchV2.rankEvents',
@@ -191,7 +228,7 @@ export const useIntelStore = defineStore('intel', () => {
       meta: { candidateCount: candidates.length, eventCount: events.length }
     })
 
-    // 4. 入库 (Top 10 一次性写, v1.1.16 跨轮去重: 同 signature 覆盖保留旧 id)
+    // 5. 入库 (Top 10 一次性写, v1.1.16 跨轮去重: 同 signature 覆盖保留旧 id)
     if (events.length > 0) {
       await upsertEventsBySignature(events)
     }

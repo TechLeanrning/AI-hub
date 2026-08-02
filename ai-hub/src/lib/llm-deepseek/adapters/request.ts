@@ -18,6 +18,8 @@ export interface DeepSeekResponsesBody {
   text?: { format: { type: 'json_object' } }
   /** v1.1.30: thinking 控制 (方案 C) — 传 {effort:'none'} 关闭 thinking; 不传保留默认 */
   reasoning?: { effort: 'none' | 'low' | 'medium' | 'high' }
+  /** v1.1.43: SSE 流式输出 — stream:true 时服务端逐 token 推事件, 客户端边收边回调 */
+  stream?: boolean
 }
 
 /**

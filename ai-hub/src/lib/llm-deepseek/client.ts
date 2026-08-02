@@ -12,6 +12,7 @@ import { DeepSeekError, DEEPSEEK_DEFAULTS, type DeepSeekOptions } from './adapte
 import { buildDeepSeekResponsesRequest, buildDeepSeekSearchRequest } from './adapters/request'
 import { parseDeepSeekResponsesResponse, extractWebSearchResults } from './adapters/response'
 import { mapDeepSeekHttpError, mapDeepSeekNetworkError, mapDeepSeekTimeoutError } from './adapters/errors'
+import { parseSSEDelta } from './adapters/sse'
 
 const log = createLogger('M1e')
 
@@ -93,6 +94,119 @@ async function doResponsesCall(
   }
 }
 
+/**
+ * v1.1.43: 流式 POST /v1/responses (SSE) — 周报边生成边回调 onDelta
+ *
+ * - 请求体带 `stream: true`, 响应体是 SSE 流 (非单 JSON)
+ * - 事件序列 (无 [DONE] 终止符, 以 response.completed / response.failed 结束):
+ *   response.created → ... → response.output_text.delta (每 token 一个,
+ *   { type: 'response.output_text.delta', delta: '...' }) → response.output_text.done → response.completed
+ * - 每个 delta 回调 onDelta(增量文本); 结束后汇总返回完整 content
+ * - 错误处理与非流式一致: HTTP 非 2xx → mapDeepSeekHttpError; AbortError → 超时;
+ *   其他网络错误 → mapDeepSeekNetworkError
+ *
+ * @param onDelta - 每收到一段增量文本回调一次 (调用方拼装实时渲染)
+ * @returns 流式汇总后的完整 content
+ */
+async function doResponsesCallStream(
+  path: string,
+  body: unknown,
+  options: Required<DeepSeekOptions>,
+  timeoutMs: number,
+  traceId: string | undefined,
+  context: string,
+  onDelta: (text: string) => void
+): Promise<string> {
+  if (!options.apiKey) {
+    throw new DeepSeekError('AUTH', 'DeepSeek API key missing (set VITE_DEEPSEEK_API_KEY)', 401, undefined, traceId)
+  }
+
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), timeoutMs)
+
+  try {
+    const response = await options.fetchImpl(`${options.baseUrl}${path}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${options.apiKey}`
+      },
+      body: JSON.stringify(body),
+      signal: controller.signal
+    })
+
+    if (!response.ok) {
+      const raw = await response.json().catch(() => null)
+      log.warn('DeepSeek HTTP error (stream)', {
+        traceId,
+        fn: 'doResponsesCallStream',
+        meta: { status: response.status, hasBody: raw !== null }
+      })
+      throw mapDeepSeekHttpError(response, raw, traceId)
+    }
+    if (!response.body) {
+      throw new DeepSeekError('SERVER', 'DeepSeek responses: empty response body (stream)', undefined, undefined, traceId)
+    }
+
+    // SSE 逐行解析: ReadableStream + TextDecoder (无新依赖, 原生 API)
+    const reader = response.body.getReader()
+    const decoder = new TextDecoder()
+    let buffer = ''
+    let content = ''
+
+    const processLines = (): void => {
+      let nlIdx = buffer.indexOf('\n')
+      while (nlIdx >= 0) {
+        const line = buffer.slice(0, nlIdx)
+        buffer = buffer.slice(nlIdx + 1)
+        const delta = parseSSEDelta(line)
+        if (delta !== null) {
+          content += delta
+          onDelta(delta)
+        }
+        nlIdx = buffer.indexOf('\n')
+      }
+    }
+
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      buffer += decoder.decode(value, { stream: true })
+      processLines()
+    }
+    // 解码器尾部 flush (多字节字符跨 chunk 边界) + 处理末行 (无尾随 \n 的最后一帧)
+    buffer += decoder.decode()
+    processLines()
+    if (buffer.trim() !== '') {
+      const delta = parseSSEDelta(buffer)
+      if (delta !== null) {
+        content += delta
+        onDelta(delta)
+      }
+    }
+
+    log.info('DeepSeek stream done', {
+      traceId,
+      fn: 'doResponsesCallStream',
+      meta: { contentLen: content.length, context }
+    })
+    return content
+  } catch (err) {
+    if (isAbortError(err)) {
+      log.warn('DeepSeek stream aborted (timeout)', {
+        traceId,
+        fn: 'doResponsesCallStream',
+        meta: { timeoutMs, context }
+      })
+      throw mapDeepSeekTimeoutError(timeoutMs, traceId)
+    }
+    if (err instanceof DeepSeekError) throw err
+    throw mapDeepSeekNetworkError(err, traceId)
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 /** 创建 chat 实现 */
 export function createDeepSeekChatImpl(options: DeepSeekOptions, envKey: string | undefined) {
   const normalized = normalizeDeepSeekOptions(options, envKey)
@@ -104,6 +218,26 @@ export function createDeepSeekChatImpl(options: DeepSeekOptions, envKey: string 
     return withTrace(traceId, async () => {
       const httpBody = buildDeepSeekResponsesRequest(req, normalized.defaultModel)
       const effectiveTimeoutMs = req.timeoutMs ?? normalized.timeoutMs
+
+      // v1.1.43: 流式路径 — req.onDelta 传入时走 SSE 边生成边回调 (周报)
+      //   周报长文本 30-90s, 非流式白屏等待; 流式后 UI 实时渲染增量 markdown
+      if (req.onDelta) {
+        const content = await doResponsesCallStream(
+          DEEPSEEK_DEFAULTS.responsesPath,
+          { ...httpBody, stream: true },
+          normalized,
+          effectiveTimeoutMs,
+          traceId,
+          'chat-stream',
+          req.onDelta
+        )
+        log.info('DeepSeek chat-stream ok', {
+          traceId,
+          fn: 'chat-stream',
+          meta: { model: httpBody.model, contentLen: content.length }
+        })
+        return { content, usage: { input: 0, output: 0 }, raw: undefined }
+      }
 
       const raw = await doResponsesCall(
         DEEPSEEK_DEFAULTS.responsesPath,

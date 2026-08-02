@@ -44,7 +44,10 @@ vi.mock('@/lib/llm-router', async (importOriginal) => {
         throw err
       }
       const r = script.shift()
-      return { content: r?.content ?? '{}', usage: { input: 1, output: 1 } }
+      const content = r?.content ?? '{}'
+      // v1.1.43: 流式回调 — 有 onDelta 时把完整 content 当一次 delta 回调 (验证透传)
+      if (req.onDelta && content) req.onDelta(content)
+      return { content, usage: { input: 1, output: 1 } }
     },
     async search(req: SearchRequest) {
       void req
@@ -460,6 +463,53 @@ describe('generateWeekly', () => {
     expect(chatSystem).toContain('本周要点 Top 5')
     expect(chatSystem).toContain('趋势分析')
     expect(chatSystem).toContain('值得关注的下周')
+  })
+
+  // === v1.1.43: 流式输出 (onDelta) ===
+
+  it('onDelta 传入 → 走 llm.chat 流式路径 (onDelta 透传), 回调收到增量 + 返回完整 content', async () => {
+    const full = '# 周报\n\n- Point 1\n- Point 2'
+    setScript([
+      { provider: 'deepseek', content: full }
+    ])
+    const deltas: string[] = []
+    const md = await generateWeekly(
+      { items: [makeIntelItem()], startDate: '2026-07-01', endDate: '2026-07-07' },
+      { onDelta: (t) => deltas.push(t) }
+    )
+
+    // 回调收到 provider 侧 delta (mock 一次回调整段)
+    expect(deltas).toEqual([full])
+    // 仍返回完整 content (最小侵入: 返回值契约不变)
+    expect(md).toBe(full)
+    // 请求带 onDelta + timeoutMs (流式单次, 不经 chatWithRetry 重试包装)
+    const calls = getCalls()
+    expect(calls).toHaveLength(1)
+    expect(calls[0]!.req.onDelta).toBeTypeOf('function')
+    expect(calls[0]!.req.timeoutMs).toBe(90000)
+  })
+
+  it('onDelta 传入 + chat 失败 → 直接抛错不重试 (SSE 流不可重试)', async () => {
+    setFail(99, 'SERVER')
+    setScript([])
+    await expect(generateWeekly(
+      { items: [makeIntelItem()], startDate: '2026-07-01', endDate: '2026-07-07' },
+      { onDelta: () => {} }
+    )).rejects.toThrow()
+    // 流式不重试: 只 1 次调用 (非流式 SERVER 会重试 3 次)
+    expect(getCalls()).toHaveLength(1)
+  })
+
+  it('不传 onDelta → 非流式路径不变 (chatWithRetry 重试仍生效)', async () => {
+    setFail(1, 'SERVER')
+    setScript([
+      { provider: 'deepseek', content: '# 重试成功' }
+    ])
+    const md = await generateWeekly(
+      { items: [makeIntelItem()], startDate: '2026-07-01', endDate: '2026-07-07' }
+    )
+    expect(md).toBe('# 重试成功')
+    expect(getCalls().length).toBeGreaterThanOrEqual(2) // 1 fail + 1 success
   })
 })
 

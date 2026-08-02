@@ -99,6 +99,49 @@ describe('M7 WeeklyView', () => {
     expect(mocks.generate).toHaveBeenCalledOnce()
   })
 
+  it('v1.1.43: generate-button click → store.generate 带 onDelta 流式回调 (实时渲染链路)', async () => {
+    const w = mount(WeeklyView)
+    await w.find('[data-test="generate-button"]').trigger('click')
+    const opts = mocks.generate.mock.calls[0]?.[0] as { onDelta?: (t: string) => void } | undefined
+    expect(typeof opts?.onDelta).toBe('function')
+  })
+
+  it('v1.1.43: onDelta 增量 → streaming-text 透传到 WeeklyList 实时渲染', async () => {
+    // 真实时序: 先点按钮 (loading=false 可点), store.generate 过程中 loading=true + 回调 onDelta
+    let capturedDelta: ((t: string) => void) | undefined
+    let resolveGenerate: (() => void) | undefined
+    mocks.generate.mockImplementation(async (opts: { onDelta?: (t: string) => void }) => {
+      capturedDelta = opts.onDelta
+      await new Promise<void>((r) => { resolveGenerate = r }) // 挂起: 模拟 30-90s 生成
+    })
+
+    const w = mount(WeeklyView)
+    await w.find('[data-test="generate-button"]').trigger('click')
+    expect(typeof capturedDelta).toBe('function')
+
+    // store 开始生成 → loading=true → WeeklyList 显示流式区域
+    ;(mocks.loading as { value: boolean }).value = true
+    await w.vm.$nextTick()
+
+    capturedDelta?.('# 周报')
+    capturedDelta?.('\n\n正在生成')
+    await w.vm.$nextTick()
+
+    const list = w.find('[data-test="weekly-list"]')
+    const weeklyList = list.findComponent({ name: 'WeeklyList' })
+    expect(weeklyList.props('streamingText')).toBe('# 周报\n\n正在生成')
+    // WeeklyList 实时渲染 markdown
+    const md = w.find('[data-test="streaming-markdown"]')
+    expect(md.exists()).toBe(true)
+    expect(md.html()).toContain('<h1>周报</h1>')
+
+    // 收尾: 生成完成 → 流式文本清空 (finally)
+    resolveGenerate?.()
+    await new Promise((r) => setTimeout(r, 0)) // flush onGenerate await 链
+    await w.vm.$nextTick()
+    expect(weeklyList.props('streamingText')).toBe('')
+  })
+
   it('insights 非空 → 显示 weekly-card 列表', () => {
     ;(mocks.insights as { value: WeeklyInsight[] }).value = [makeInsight('wi-1')]
     const w = mount(WeeklyView)

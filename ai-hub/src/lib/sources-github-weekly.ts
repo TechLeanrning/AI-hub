@@ -1,14 +1,18 @@
 // src/lib/sources-github-weekly.ts
+// v1.1.43 (2026-08-02): GitHub 配额开关默认感知 — 无 VITE_GITHUB_TOKEN 时自动降级请求量 (60/h 匿名限流)
 // v1.1.39 (2026-08-02, per 用户需求 "周报单独增加一列 github 相关"): GitHub 周报板块数据层
 //
 // 设计要点:
 // - 周报生成时额外调 GitHub search API (与 Daily 抓取互不干扰, Daily 每 topic 只 2 条不够统计)
-// - 主查询: created:>weekStart (本周新增) × 4 AI topic, sort=stars, 各 per_page=50 → 合并去重
+// - 主查询: created:>weekStart (本周新增) × 4 AI topic, sort=stars, 各 per_page=50 (有 token) / 20 (无 token, v1.1.43) → 合并去重
 //   (GitHub search API 不支持跨 topic OR — 422, 与 sources-github.ts 同款拆分策略)
 // - 聚合: AI 领域占比 (v1.1.42: 按 topics 关键词归类 — LLM/Agent/MCP/多模态/推理/工具/数据, 非编程语言)
 // - 万星 Top3: stargazers_count > 10000 降序取 3; 无万星 → 本周活跃 (pushed) Top1 兜底
 // - 单 topic 失败 allSettled 吞掉 (与其他源一致); 全部失败 → null (parser 层 safeCall 再兜一层)
-// - 请求量: 主查询 4 次 + 兜底最多 4 次 = 8 req/h (无 token 60/h 限制内, 周报生成频率低)
+// - 请求量 (v1.1.43 按 token 有无):
+//   - 有 token (5000/h): 主查询 4 次 (per_page=50) + 兜底 4 topic 各 1 条 = 最多 8 req/h
+//   - 无 token (60/h 匿名): 主查询 4 次 (per_page=20) + 兜底只 1 个 topic (ai) pushed top5 = 最多 5 req/h
+// - hasGitHubToken() 只判断 VITE_GITHUB_TOKEN 非空, 不引入新依赖
 //
 // 不引入新依赖; 类型复用 types/intel.ts (GitHubWeeklyStat)
 
@@ -19,6 +23,16 @@ const log = createLogger('M2a-github-weekly')
 
 const GH_API = 'https://api.github.com/search/repositories'
 const AI_TOPICS = ['ai', 'llm', 'agent', 'mcp'] as const
+
+// === v1.1.43: GitHub 配额感知 ===
+// 有 token → 认证配额 5000 req/h, 保持完整查询量; 无 token → 匿名 60 req/h, 自动降级 per_page/兜底
+const RATE_LIMIT_PAGE = { authed: 50, anonymous: 20 } as const
+
+/** 是否配置了 GitHub token (非空即算); 调用方据此决定请求量 */
+export function hasGitHubToken(): boolean {
+  const token = import.meta.env.VITE_GITHUB_TOKEN as string | undefined
+  return typeof token === 'string' && token.trim().length > 0
+}
 
 /** GitHub 返回的 repo 字段 (只用到的) */
 interface GHRepo {
@@ -178,8 +192,15 @@ export async function fetchGitHubWeeklyStats(
   weekEnd: string
 ): Promise<GitHubWeeklyStat | null> {
   try {
-    // 1. 主查询: 本周新增 (created) + stars 排序
-    const { repos, total, succeeded } = await searchAI(weekStart, 'created', 50)
+    // v1.1.43: token 有无 → 请求量降级 (有 token 5000/h 保持完整, 无 token 60/h 自动省配额)
+    const token = hasGitHubToken()
+    const mainPerPage = token ? RATE_LIMIT_PAGE.authed : RATE_LIMIT_PAGE.anonymous
+    if (!token) {
+      log.warn('github weekly degraded (no token)', { fn: 'fetchGitHubWeeklyStats' })
+    }
+
+    // 1. 主查询: 本周新增 (created) + stars 排序 (无 token → per_page 20)
+    const { repos, total, succeeded } = await searchAI(weekStart, 'created', mainPerPage)
 
     // 1b. 全部 topic 查询失败 → 整体失败 (null, 调用方降级); 部分成功 → 用成功的数据
     if (succeeded === 0) {
@@ -197,12 +218,29 @@ export async function fetchGitHubWeeklyStats(
       .slice(0, 3)
       .map((r) => toTopRepo(r, false))
 
-    // 4. 无万星 → 本周活跃 (pushed) Top1 兜底 (4 topic 各拉 1 条, 取 stars 最高)
+    // 4. 无万星 → 本周活跃 (pushed) Top1 兜底
     if (topRepos.length === 0) {
-      const active = await searchAI(weekStart, 'pushed', 1)
-      const hottest = active.repos.sort((a, b) => b.stargazers_count - a.stargazers_count)[0]
-      if (hottest) {
-        topRepos = [toTopRepo(hottest, true)]
+      if (token) {
+        // 有 token: 4 topic 各拉 1 条, 取 stars 最高 (配额充足)
+        const active = await searchAI(weekStart, 'pushed', 1)
+        const hottest = active.repos.sort((a, b) => b.stargazers_count - a.stargazers_count)[0]
+        if (hottest) {
+          topRepos = [toTopRepo(hottest, true)]
+        }
+      } else {
+        // 无 token: 只拉 1 个 topic (ai) pushed top5 取最高星 (最多 1 req, 而非 4 req)
+        try {
+          const active = await searchTopic('ai', weekStart, 'pushed', 5)
+          const hottest = active.items.sort((a, b) => b.stargazers_count - a.stargazers_count)[0]
+          if (hottest) {
+            topRepos = [toTopRepo(hottest, true)]
+          }
+        } catch (err) {
+          log.warn('github weekly degraded fallback failed', {
+            fn: 'fetchGitHubWeeklyStats',
+            meta: { error: err instanceof Error ? err.message : String(err) }
+          })
+        }
       }
     }
 

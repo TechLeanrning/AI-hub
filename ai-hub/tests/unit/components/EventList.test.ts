@@ -69,6 +69,28 @@ describe('v1.1.14 EventList Today\'s Pick', () => {
       const placeholders = w.findAll('[data-test="loading"] > div')
       expect(placeholders.length).toBe(1)
     })
+
+    // v1.1.43: 今日有数据时 loading 不再整页骨架 (prefetch 合并 / 手动抓取不闪骨架)
+    it('v1.1.43: loading=true + events 非空 → 保留事件列表 + 局部刷新提示, 不显示骨架', () => {
+      const w = mount(EventList, {
+        props: { events: [makeEvent({ id: 'evt-refresh', final_score: 8.0 })], loading: true, queueStats: emptyQueue }
+      })
+      expect(w.find('[data-test="loading"]').exists()).toBe(false)
+      expect(w.find('[data-test="empty"]').exists()).toBe(false)
+      expect(w.find('[data-test="refreshing-badge"]').exists()).toBe(true)
+      expect(w.text()).toContain('刷新中')
+      const cards = w.findAll('[data-test="events"] > [data-test="event-card"]')
+      expect(cards).toHaveLength(1)
+      expect(cards[0]?.text()).toContain('GPT-5 发布')
+    })
+
+    it('v1.1.43: loading=true + events 空 → 仍显示骨架屏 (无旧数据可保留)', () => {
+      const w = mount(EventList, {
+        props: { events: [], loading: true, queueStats: emptyQueue }
+      })
+      expect(w.find('[data-test="loading"]').exists()).toBe(true)
+      expect(w.find('[data-test="refreshing-badge"]').exists()).toBe(false)
+    })
   })
 
   describe('空状态', () => {

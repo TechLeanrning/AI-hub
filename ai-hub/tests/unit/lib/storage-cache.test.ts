@@ -4,6 +4,8 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import type { IntelCategory, IntelItem } from '@/types/intel'
 import type { PricingRecord } from '@/types/source'
+import type { RawItem } from '@/types/intel'
+import type { Event } from '@/types/event'
 import {
   getCachedIntel,
   setCachedIntel,
@@ -11,7 +13,10 @@ import {
   getIntelItemsByCategory,
   cleanupOldItems,
   savePricingRecord,
-  getLatestPricingForModel
+  getLatestPricingForModel,
+  setCachedEvents,
+  getSeenRawUrls,
+  normalizeRawUrl
 } from '@/lib/storage-cache'
 import { resetDB } from '@/lib/storage-db'
 
@@ -45,6 +50,46 @@ function makeIntelItem(over: Partial<IntelItem> = {}): IntelItem {
     score: 7.5,
     fetched_at: atDay(-1, '00:00:00.000'),
     ai_processed_at: atDay(-1, '00:00:00.000'),
+    ...over
+  }
+}
+
+// v1.1.43: Event 测试数据构造 (sources[].raw.url 是增量过滤的 key)
+function makeRaw(over: Partial<RawItem> = {}): RawItem {
+  return {
+    source: 'rss-mirror',
+    external_id: `e-${Math.random().toString(36).slice(2, 8)}`,
+    title: 'Mock raw',
+    url: 'https://example.com/a',
+    snippet: 'snippet',
+    published_at: atDay(-1, '00:00:00.000'),
+    ...over
+  }
+}
+
+function makeEvent(urls: string[], over: Partial<Event> = {}): Event {
+  const raws = urls.map((url) => makeRaw({ url }))
+  return {
+    id: `evt-${Math.random().toString(36).slice(2, 8)}`,
+    signature: `sig-${Math.random().toString(36).slice(2, 8)}`,
+    title: 'Mock event',
+    summary: 'mock summary',
+    sources: raws.map((raw) => ({ raw, weight: 5, snippet: raw.snippet ?? '' })),
+    entities: {},
+    embedding: [],
+    first_seen: atDay(-1, '00:00:00.000'),
+    last_updated: atDay(-1, '00:00:00.000'),
+    source_count: raws.length,
+    source_types: ['official'],
+    confidence: 0.5,
+    category: 'L0',
+    impact: { model: 5, tool: 5, cost: 5, ecosystem: 5 },
+    impact_score: 5,
+    final_score: 5,
+    why_it_matters: 'mock',
+    recommendation: 'monitor',
+    timeframe: 'this_week',
+    evaluated_at: atDay(-1, '00:00:00.000'),
     ...over
   }
 }
@@ -193,5 +238,47 @@ describe('M4 storage-cache', () => {
     expect(latest).not.toBeNull()
     expect(latest!.inputPrice).toBe(0.0008) // 最新的
     expect(latest!.changedAt).toBe('2026-07-05T00:00:00.000Z')
+  })
+
+  // === v1.1.43 Daily 抓取跨日增量: getSeenRawUrls ===
+
+  it('getSeenRawUrls 空库 → 空 Set (v1.1.43)', async () => {
+    const seen = await getSeenRawUrls()
+    expect(seen).toBeInstanceOf(Set)
+    expect(seen.size).toBe(0)
+  })
+
+  it('getSeenRawUrls 收集全部 Event.sources[].raw.url (v1.1.43)', async () => {
+    await setCachedEvents([
+      makeEvent(['https://openai.com/blog/gpt-5', 'https://github.com/deepseek-ai/deepseek-v4']),
+      makeEvent(['https://arxiv.org/abs/2507.0001'])
+    ])
+    const seen = await getSeenRawUrls()
+    expect(seen.size).toBe(3)
+    expect(seen.has(normalizeRawUrl('https://openai.com/blog/gpt-5'))).toBe(true)
+    expect(seen.has(normalizeRawUrl('https://github.com/deepseek-ai/deepseek-v4'))).toBe(true)
+    expect(seen.has(normalizeRawUrl('https://arxiv.org/abs/2507.0001'))).toBe(true)
+  })
+
+  it('getSeenRawUrls 去重 (同 url 跨事件/跨 source 只收一次, v1.1.43)', async () => {
+    // 事件 1 内部同 url 出现两次 + 事件 2 重复同一 url → 只留唯一 key
+    await setCachedEvents([
+      makeEvent(['https://openai.com/blog/gpt-5', 'https://openai.com/blog/gpt-5']),
+      makeEvent(['https://openai.com/blog/gpt-5', 'https://github.com/deepseek-ai/deepseek-v4'])
+    ])
+    const seen = await getSeenRawUrls()
+    expect(seen.size).toBe(2)
+    expect(seen.has(normalizeRawUrl('https://openai.com/blog/gpt-5'))).toBe(true)
+    expect(seen.has(normalizeRawUrl('https://github.com/deepseek-ai/deepseek-v4'))).toBe(true)
+  })
+
+  it('getSeenRawUrls URL 归一化 (大小写/trailing slash 同 key, v1.1.43)', async () => {
+    // 两种写法归一化后同一 key → 去重成 1 (与 parser-classify dedupe 规则一致)
+    await setCachedEvents([
+      makeEvent(['https://OpenAI.com/Blog/GPT-5/', 'https://openai.com/blog/gpt-5'])
+    ])
+    const seen = await getSeenRawUrls()
+    expect(seen.size).toBe(1)
+    expect(seen.has('openai.com/blog/gpt-5')).toBe(true)
   })
 })

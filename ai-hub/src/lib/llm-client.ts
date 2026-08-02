@@ -3,7 +3,7 @@
 // 单文件策略层: classifyIntel / generateWeekly / searchIntel + chatWithRetry + parseJSON
 // 不引入新依赖 (M0 锁包); pLimit-style 并发限流手写 (~25 行)
 
-import type { ChatResponse, LLMTask, SearchRequest, SearchResult } from '@/types/llm'
+import type { ChatRequest, ChatResponse, LLMTask, SearchRequest, SearchResult } from '@/types/llm'
 import type { IntelItem, RawItem } from '@/types/intel'
 import { llm } from './llm-router'
 import { searchWeb } from './web-search'  // v1.1.29: 搜索从 LLM provider 解耦 (博查+Tavily)
@@ -280,7 +280,12 @@ export async function classifyIntel(req: ClassifyRequest): Promise<ClassifyResul
 /** 每周最少情报数 — 与 M3b parser-weekly 的 WEEKLY_MIN_ITEMS 共用, 避免两边漂移 */
 export const WEEKLY_MIN_ITEMS = 3
 
-export async function generateWeekly(req: WeeklyRequest): Promise<string> {
+/** v1.1.43: generateWeekly 流式选项 — onDelta 每收一段增量文本回调一次 (UI 实时渲染) */
+export interface GenerateWeeklyOptions {
+  onDelta?: (text: string) => void
+}
+
+export async function generateWeekly(req: WeeklyRequest, opts: GenerateWeeklyOptions = {}): Promise<string> {
   const traceId = newTraceId()
   return withTrace(traceId, async () => {
     log.info('weekly start', { traceId, fn: 'generateWeekly', meta: { count: req.items.length } })
@@ -301,13 +306,27 @@ export async function generateWeekly(req: WeeklyRequest): Promise<string> {
     // v1.1.1 改: maxTokens 4096 → 6144 (历史: 输出常 < 800 字, 部分因 maxTokens 截断)
     //   配合 prompt 强化长度约束 (800-1500 字强制)
     // v1.1.26: maxTokens 6144→60000 (保留 thinking, 上限加一个量级; reasoning_tokens 计入 output)
-    const res = await chatWithRetry('weekly', {
+    const chatReq: Omit<ChatRequest, 'model'> = {
       system: WEEKLY_PROMPT.replace('{searchContext}', searchContext),
       messages: [{ role: 'user', content: prompt }],
       maxTokens: 60000, temperature: 0.5
       // v1.1.30 方案 C: weekly 是长文本生成, 保留默认 thinking (不传 reasoning)
       //   JSON 任务 (summary/score/entity_extract/event_rank/ranking/campaigns/pricing) 已关 thinking
-    }, traceId, { timeoutMs: 90000 })
+    }
+
+    // v1.1.43: 流式路径 — onDelta 传入时走 SSE 边生成边回调 (周报 30-90s 白屏等待 → 实时渲染)
+    //   SSE 流不可重试 (流已消费), 直接单次调 llm.chat; 非流式保持原 chatWithRetry 行为
+    if (opts.onDelta) {
+      const streamReq: Omit<ChatRequest, 'model'> = {
+        ...chatReq,
+        timeoutMs: 90000,
+        onDelta: opts.onDelta
+      }
+      const res = await llm.chat('weekly', streamReq)
+      return res.content
+    }
+
+    const res = await chatWithRetry('weekly', chatReq, traceId, { timeoutMs: 90000 })
     return res.content
   })
 }

@@ -13,6 +13,7 @@ vi.mock('@/lib/llm-client', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/llm-client')>()
   return {
     ...actual,
+    // v1.1.43: generateWeekly 有第 2 参 opts (onDelta), mock 类型化让 .mock.calls 可访问
     generateWeekly: vi.fn()
   }
 })
@@ -436,6 +437,40 @@ describe('M3b parser-weekly', () => {
 
       expect(result.meta.github).toBeUndefined()
       expect(result.meta.itemCount).toBe(1) // 主流程不受影响
+    })
+  })
+
+  // === v1.1.43: 流式输出 (onDelta 透传) ===
+
+  describe('v1.1.43 流式输出 (onDelta 透传 M1d)', () => {
+    it('onDelta 传入 → generateWeekly 2 参调用带 onDelta, 回调收到增量 + 完整 markdown', async () => {
+      const onDelta = vi.fn()
+      vi.mocked(llmClient.generateWeekly).mockImplementation(async (_req, opts) => {
+        opts?.onDelta?.('# 流式标题')
+        opts?.onDelta?.('\n内容段落')
+        return '## 周报'
+      })
+
+      const result = await generateWeeklyInsight({ customItems: [makeIntelItem()], onDelta })
+
+      expect(llmClient.generateWeekly).toHaveBeenCalledWith(
+        expect.objectContaining({ items: expect.any(Array) }),
+        { onDelta }
+      )
+      expect(onDelta).toHaveBeenCalledTimes(2)
+      expect(onDelta).toHaveBeenNthCalledWith(1, '# 流式标题')
+      expect(result.markdown).toBe('## 周报')
+    })
+
+    it('不传 onDelta → generateWeekly 1 参调用 (非流式, 行为与旧版一致)', async () => {
+      const mocked = vi.mocked(llmClient.generateWeekly)
+      mocked.mockResolvedValueOnce('## 周报')
+
+      await generateWeeklyInsight({ customItems: [makeIntelItem()] })
+
+      expect(mocked).toHaveBeenCalledTimes(1)
+      // 只传 1 参 (req), 不传 opts — 与旧版调用签名一致
+      expect(mocked.mock.calls[0]![1]).toBeUndefined()
     })
   })
 })

@@ -36,6 +36,8 @@ export interface GenerateWeeklyOptions {
   customItems?: IntelItem[] // 自定义输入 (测试 + cache miss 时使用)
   // v1.1.39: 是否拉取 GitHub 周报板块 (Settings 开关; 默认 true)
   enableGithubStats?: boolean
+  /** v1.1.43: 流式输出回调 — 透传 M1d generateWeekly (周报边生成边实时渲染) */
+  onDelta?: (text: string) => void
 }
 
 /**
@@ -97,11 +99,15 @@ export async function generateWeeklyInsight(
 
     // 调 M1d generateWeekly (LLM 步骤 + 重试 + JSON 解析在 M1d 内部)
     // 失败透传 — 周报失败用户必须知道
-    const markdown = await generateWeekly({
+    // v1.1.43: onDelta 传入时走 SSE 流式路径 (2 参调用); 不传保持 1 参非流式 (行为与旧版一致)
+    const weeklyReq = {
       items,
       startDate: weekStart,
       endDate: weekEnd
-    })
+    }
+    const markdown = options.onDelta
+      ? await generateWeekly(weeklyReq, { onDelta: options.onDelta })
+      : await generateWeekly(weeklyReq)
 
     // v1.1.39: GitHub 周报板块 (language 占比 + 万星 Top3)
     // - 开关关闭 → 不拉取 (省 GitHub 配额)

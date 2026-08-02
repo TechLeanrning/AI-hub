@@ -1,28 +1,28 @@
----
+﻿---
 module: M1d
-name: LLM 统一入口 + 自动重试 (LLM Client)
+name: LLM 缁熶竴鍏ュ彛 + 鑷姩閲嶈瘯 (LLM Client)
 status: done
 completed_at: 2026-07-06
-version: 1.1.0
+version: 1.1.1
 ai_modified_count: 2
-last_ai_modified_at: 2026-08-01
+last_ai_modified_at: 2026-08-02
 last_modified_by: DeepSeek V4 Flash
 ---
 
-# 模块交接: M1d-llm-client (LLM 统一入口)
+# 妯″潡浜ゆ帴: M1d-llm-client (LLM 缁熶竴鍏ュ彛)
 
-## 1. 输入依赖
+## 1. 杈撳叆渚濊禆
 
-- **M0-bootstrap** — `lib/debug-logger.ts` (createLogger) + `lib/debug-trace.ts` (newTraceId / withTrace)
-- **M1a-llm-ark** — `arkProvider` 单例 (通过 `llm` 间接使用)
-- **M1b-llm-minimax** — `minimaxProvider` 单例 (通过 `llm` 间接使用, 含 `search()`)
-- **M1c-llm-router** — `llm` (UnifiedLLM 实例) + `pickRoute` / `getProvider` (re-export 给上层)
-- **`src/types/intel.ts`** — `RawItem` / `IntelItem`
-- **`src/types/llm.ts`** — `LLMTask` / `ChatRequest` / `SearchRequest` / `SearchResult` (复用)
+- **M0-bootstrap** 鈥?`lib/debug-logger.ts` (createLogger) + `lib/debug-trace.ts` (newTraceId / withTrace)
+- **M1a-llm-ark** 鈥?`arkProvider` 鍗曚緥 (閫氳繃 `llm` 闂存帴浣跨敤)
+- **M1b-llm-minimax** 鈥?`minimaxProvider` 鍗曚緥 (閫氳繃 `llm` 闂存帴浣跨敤, 鍚?`search()`)
+- **M1c-llm-router** 鈥?`llm` (UnifiedLLM 瀹炰緥) + `pickRoute` / `getProvider` (re-export 缁欎笂灞?
+- **`src/types/intel.ts`** 鈥?`RawItem` / `IntelItem`
+- **`src/types/llm.ts`** 鈥?`LLMTask` / `ChatRequest` / `SearchRequest` / `SearchResult` (澶嶇敤)
 
-## 2. 对外接口 (本模块的"宪法")
+## 2. 瀵瑰鎺ュ彛 (鏈ā鍧楃殑"瀹硶")
 
-> ⚠️ **AI 不得修改本节**,除非走 PRD §10.11 接口变更协议。
+> 鈿狅笍 **AI 涓嶅緱淇敼鏈妭**,闄ら潪璧?PRD 搂10.11 鎺ュ彛鍙樻洿鍗忚銆?
 
 ```typescript
 // === src/lib/llm-client.ts ===
@@ -35,131 +35,131 @@ export interface ClassifyResult {
 export interface WeeklyRequest { items: IntelItem[]; startDate: string; endDate: string }
 
 export async function classifyIntel(req: ClassifyRequest): Promise<ClassifyResult>
-export async function generateWeekly(req: WeeklyRequest): Promise<string>      // 返回 markdown
+export async function generateWeekly(req: WeeklyRequest): Promise<string>      // 杩斿洖 markdown
 export async function searchIntel(req: SearchRequest): Promise<SearchResult[]>
 
-// 内部 helper (公开, 但主要供测试用)
+// 鍐呴儴 helper (鍏紑, 浣嗕富瑕佷緵娴嬭瘯鐢?
 export function parseJSON<T>(raw: string, fallback: T, context: string): T
 
-// 透传给上层 (parser / sources) 用
+// 閫忎紶缁欎笂灞?(parser / sources) 鐢?
 export { pickRoute, getProvider, llm } from '@/lib/llm-router'
 export type { LLMTask }
 
-// 测试用 helper (非业务 API)
+// 娴嬭瘯鐢?helper (闈炰笟鍔?API)
 export const __test = { makeRawItem }
 ```
 
-**核心设计原则** (沿用 spec §2):
-- **业务语义命名** (`classifyIntel` / `generateWeekly` / `searchIntel`), 不暴露 LLM 术语
-- **自动 traceId 串联** — `ClassifyRequest.traceId` 可选, 不传则新建; 链路内 `withTrace` 包裹整个调用
-- **自动重试** — `RATE_LIMIT` / `SERVER` / `NETWORK` 可重试 2 次; `AUTH` / `PARSE` / `BAD_REQUEST` / `TOKEN_EXPIRED` 不重试 (见 §4.2)
-- **JSON 输出校验** — `parseJSON` 简单修复 markdown 包裹; 失败返回 caller 传入的 fallback
+**鏍稿績璁捐鍘熷垯** (娌跨敤 spec 搂2):
+- **涓氬姟璇箟鍛藉悕** (`classifyIntel` / `generateWeekly` / `searchIntel`), 涓嶆毚闇?LLM 鏈
+- **鑷姩 traceId 涓茶仈** 鈥?`ClassifyRequest.traceId` 鍙€? 涓嶄紶鍒欐柊寤? 閾捐矾鍐?`withTrace` 鍖呰９鏁翠釜璋冪敤
+- **鑷姩閲嶈瘯** 鈥?`RATE_LIMIT` / `SERVER` / `NETWORK` 鍙噸璇?2 娆? `AUTH` / `PARSE` / `BAD_REQUEST` / `TOKEN_EXPIRED` 涓嶉噸璇?(瑙?搂4.2)
+- **JSON 杈撳嚭鏍￠獙** 鈥?`parseJSON` 绠€鍗曚慨澶?markdown 鍖呰９; 澶辫触杩斿洖 caller 浼犲叆鐨?fallback
 
-## 3. 实现摘要
+## 3. 瀹炵幇鎽樿
 
-- **单文件 ≤200 行** (实际 193 行) — 业务逻辑 + 重试 + JSON 解析 + 并发限流 都在 `llm-client.ts`
-- **不引入新依赖** — spec §4.4 假设 `p-map` 已装, 但 M0 实际 package.json 里没有 (M0 锁包: vue / pinia / idb / dayjs / markdown-it / @headlessui); **手写 pLimit-style Promise 队列 (25 行)**, 零新依赖
-- **`chatWithRetry` 重试策略**:
-  - 可重试: `RATE_LIMIT` (用服务端 `retryAfter`, 单位秒) / `SERVER` (指数退避 2^i 秒) / `NETWORK` (指数退避)
-  - 不可重试: `AUTH` / `PARSE` / `BAD_REQUEST` / `TOKEN_EXPIRED` — 立即抛, 让上层 (M3 parser) 决定降级
-  - `maxRetries=2`: 1 次原始 + 2 次重试 = 最多 3 次调用
-- **`parseJSON` 三层兜底**: 直接 parse → 去 ``` 包裹 (含 `` ``` `` `` `` 前缀 + 可选 `json` 关键字) → fallback
-- **`classifyIntel` 两步走**: Step 1 调 `summary` (Minimax 路由, batch=10); Step 2 调 `score` (Ark 路由, batch=5). JSON parse 失败的项 → `failed[]`, 成功的 → `intelItems[]`
-- **`generateWeekly`**: 一次调用 `llm.chat('weekly')`, temperature=0.5 (周报要更确定性), maxTokens=4096
-- **`searchIntel`**: 代理 `llm.search()`, `TOKEN_EXPIRED` 额外打 warn (提示用户 re-auth), 其他错误直接透传
-- **`batchedLLMCall`**: 把 items 按 `batchSize` 切片, 每片内 pLimit 限并发 (默认 3), 串行执行各 batch
-- **traceId 透传**: 整个 `classifyIntel` / `generateWeekly` 用 `withTrace` 包裹, LLM 调用栈里持续可见; 重试时 traceId 跟着重试 warn 日志 (验证 retry 在同 traceId 下)
+- **鍗曟枃浠?鈮?00 琛?* (瀹為檯 193 琛? 鈥?涓氬姟閫昏緫 + 閲嶈瘯 + JSON 瑙ｆ瀽 + 骞跺彂闄愭祦 閮藉湪 `llm-client.ts`
+- **涓嶅紩鍏ユ柊渚濊禆** 鈥?spec 搂4.4 鍋囪 `p-map` 宸茶, 浣?M0 瀹為檯 package.json 閲屾病鏈?(M0 閿佸寘: vue / pinia / idb / dayjs / markdown-it / @headlessui); **鎵嬪啓 pLimit-style Promise 闃熷垪 (25 琛?**, 闆舵柊渚濊禆
+- **`chatWithRetry` 閲嶈瘯绛栫暐**:
+  - 鍙噸璇? `RATE_LIMIT` (鐢ㄦ湇鍔＄ `retryAfter`, 鍗曚綅绉? / `SERVER` (鎸囨暟閫€閬?2^i 绉? / `NETWORK` (鎸囨暟閫€閬?
+  - 涓嶅彲閲嶈瘯: `AUTH` / `PARSE` / `BAD_REQUEST` / `TOKEN_EXPIRED` 鈥?绔嬪嵆鎶? 璁╀笂灞?(M3 parser) 鍐冲畾闄嶇骇
+  - `maxRetries=2`: 1 娆″師濮?+ 2 娆￠噸璇?= 鏈€澶?3 娆¤皟鐢?
+- **`parseJSON` 涓夊眰鍏滃簳**: 鐩存帴 parse 鈫?鍘?``` 鍖呰９ (鍚?`` ``` `` `` `` 鍓嶇紑 + 鍙€?`json` 鍏抽敭瀛? 鈫?fallback
+- **`classifyIntel` 涓ゆ璧?*: Step 1 璋?`summary` (Minimax 璺敱, batch=10); Step 2 璋?`score` (Ark 璺敱, batch=5). JSON parse 澶辫触鐨勯」 鈫?`failed[]`, 鎴愬姛鐨?鈫?`intelItems[]`
+- **`generateWeekly`**: 涓€娆¤皟鐢?`llm.chat('weekly')`, temperature=0.5 (鍛ㄦ姤瑕佹洿纭畾鎬?, maxTokens=4096
+- **`searchIntel`**: 浠ｇ悊 `llm.search()`, `TOKEN_EXPIRED` 棰濆鎵?warn (鎻愮ず鐢ㄦ埛 re-auth), 鍏朵粬閿欒鐩存帴閫忎紶
+- **`batchedLLMCall`**: 鎶?items 鎸?`batchSize` 鍒囩墖, 姣忕墖鍐?pLimit 闄愬苟鍙?(榛樿 3), 涓茶鎵ц鍚?batch
+- **traceId 閫忎紶**: 鏁翠釜 `classifyIntel` / `generateWeekly` 鐢?`withTrace` 鍖呰９, LLM 璋冪敤鏍堥噷鎸佺画鍙; 閲嶈瘯鏃?traceId 璺熺潃閲嶈瘯 warn 鏃ュ織 (楠岃瘉 retry 鍦ㄥ悓 traceId 涓?
 
-## 4. 已知坑
+## 4. 宸茬煡鍧?
 
-### 4.1 重试语义
+### 4.1 閲嶈瘯璇箟
 
-- **可重试集合是写死的 (`RATE_LIMIT` / `SERVER` / `NETWORK`)**: 与 M1a ArkErrorCode / M1b MinimaxErrorCode 共有; 后续如 M1a/M1b 新增可重试码, 必须**两边同步** (本模块 + provider 模块), 否则新码会变不可重试。建议: v2 抽 `RETRYABLE_CODES` 到 `types/llm.ts` 做单一真相源
-- **指数退避 `2^i` 秒**: i=0 → 1s, i=1 → 2s, i=2 → 4s; 不随机化 (jitter), 单用户场景下足够, 高并发要重做
-- **`retryAfter` 单位是秒 (Ark / Minimax 都一致)**: spec §4.2 直接乘 1000 转 ms
+- **鍙噸璇曢泦鍚堟槸鍐欐鐨?(`RATE_LIMIT` / `SERVER` / `NETWORK`)**: 涓?M1a ArkErrorCode / M1b MinimaxErrorCode 鍏辨湁; 鍚庣画濡?M1a/M1b 鏂板鍙噸璇曠爜, 蹇呴』**涓よ竟鍚屾** (鏈ā鍧?+ provider 妯″潡), 鍚﹀垯鏂扮爜浼氬彉涓嶅彲閲嶈瘯銆傚缓璁? v2 鎶?`RETRYABLE_CODES` 鍒?`types/llm.ts` 鍋氬崟涓€鐪熺浉婧?
+- **鎸囨暟閫€閬?`2^i` 绉?*: i=0 鈫?1s, i=1 鈫?2s, i=2 鈫?4s; 涓嶉殢鏈哄寲 (jitter), 鍗曠敤鎴峰満鏅笅瓒冲, 楂樺苟鍙戣閲嶅仛
+- **`retryAfter` 鍗曚綅鏄 (Ark / Minimax 閮戒竴鑷?**: spec 搂4.2 鐩存帴涔?1000 杞?ms
 
-### 4.2 `TOKEN_EXPIRED` 的特殊处理
+### 4.2 `TOKEN_EXPIRED` 鐨勭壒娈婂鐞?
 
-- **`searchIntel` 单独 warn-then-throw**: 不静默吞错, 但也不自动 re-auth (re-auth 需要交互, 留给 Settings 页面). 上层 (M2b sources-llm-search) 看到 `TOKEN_EXPIRED` 应该降级 (返回空结果 + UI 提示)
-- **`chatWithRetry` 不为 TOKEN_EXPIRED 特殊处理**: TOKEN_EXPIRED 不在可重试集合, 自然不重试 (M1b 内部已经有一次自动 refresh 重试, 第二次还失败说明真的过期)
+- **`searchIntel` 鍗曠嫭 warn-then-throw**: 涓嶉潤榛樺悶閿? 浣嗕篃涓嶈嚜鍔?re-auth (re-auth 闇€瑕佷氦浜? 鐣欑粰 Settings 椤甸潰). 涓婂眰 (M2b sources-llm-search) 鐪嬪埌 `TOKEN_EXPIRED` 搴旇闄嶇骇 (杩斿洖绌虹粨鏋?+ UI 鎻愮ず)
+- **`chatWithRetry` 涓嶄负 TOKEN_EXPIRED 鐗规畩澶勭悊**: TOKEN_EXPIRED 涓嶅湪鍙噸璇曢泦鍚? 鑷劧涓嶉噸璇?(M1b 鍐呴儴宸茬粡鏈変竴娆¤嚜鍔?refresh 閲嶈瘯, 绗簩娆¤繕澶辫触璇存槑鐪熺殑杩囨湡)
 
-### 4.3 JSON parse 失败的处理
+### 4.3 JSON parse 澶辫触鐨勫鐞?
 
-- **`parseJSON` 的 fallback 是 caller 传入**: `classifyIntel` 的 summary fallback 是 `{ category: 'L3', summary: '' }`; score fallback 是 `{ impact_area: [], ... }`. 用 **空字段** 作为「失败信号」: 组装时检查 `!summary.summary || impact_area.length === 0` → 进 `failed[]`
-- **`parseJSON` 只处理 markdown 包裹**: 复杂损坏 (e.g. LLM 输出中夹杂单引号、尾部逗号) 仍 fallback; v2 用 `jsonrepair` 库 (需要走 §10.11 提案加依赖)
+- **`parseJSON` 鐨?fallback 鏄?caller 浼犲叆**: `classifyIntel` 鐨?summary fallback 鏄?`{ category: 'L3', summary: '' }`; score fallback 鏄?`{ impact_area: [], ... }`. 鐢?**绌哄瓧娈?* 浣滀负銆屽け璐ヤ俊鍙枫€? 缁勮鏃舵鏌?`!summary.summary || impact_area.length === 0` 鈫?杩?`failed[]`
+- **`parseJSON` 鍙鐞?markdown 鍖呰９**: 澶嶆潅鎹熷潖 (e.g. LLM 杈撳嚭涓す鏉傚崟寮曞彿銆佸熬閮ㄩ€楀彿) 浠?fallback; v2 鐢?`jsonrepair` 搴?(闇€瑕佽蛋 搂10.11 鎻愭鍔犱緷璧?
 
-### 4.4 并发限流
+### 4.4 骞跺彂闄愭祦
 
-- **`pLimit` 简单实现**: N 个 worker 共享一个 `next` 计数器, `Promise.all` 等所有 worker 退出. items 数量 < concurrency 时会自动缩减 worker 数
-- **`batchedLLMCall` 串行执行各 batch**: 避免同时跑太多 batch 把 LLM 配额打爆; batch 内并发限 3
-- **`batchedLLMCall` 不重试 batch 内失败的 item**: 由 `chatWithRetry` 内部处理 (L1 重试). batch 级别失败会让整个 `classifyIntel` 抛错, 但**部分 items 已经入 `intelItems`**, 调用方需注意
+- **`pLimit` 绠€鍗曞疄鐜?*: N 涓?worker 鍏变韩涓€涓?`next` 璁℃暟鍣? `Promise.all` 绛夋墍鏈?worker 閫€鍑? items 鏁伴噺 < concurrency 鏃朵細鑷姩缂╁噺 worker 鏁?
+- **`batchedLLMCall` 涓茶鎵ц鍚?batch**: 閬垮厤鍚屾椂璺戝お澶?batch 鎶?LLM 閰嶉鎵撶垎; batch 鍐呭苟鍙戦檺 3
+- **`batchedLLMCall` 涓嶉噸璇?batch 鍐呭け璐ョ殑 item**: 鐢?`chatWithRetry` 鍐呴儴澶勭悊 (L1 閲嶈瘯). batch 绾у埆澶辫触浼氳鏁翠釜 `classifyIntel` 鎶涢敊, 浣?*閮ㄥ垎 items 宸茬粡鍏?`intelItems`**, 璋冪敤鏂归渶娉ㄦ剰
 
-### 4.5 spec 偏差 (需要后续决策)
+### 4.5 spec 鍋忓樊 (闇€瑕佸悗缁喅绛?
 
-- **`p-map` 缺失**: spec §4.4 假设 `p-map` 已装, 实际 M0 没装. 决策: 手写并发限流 (≤25 行), 不申请新依赖. **v2 启动前**: 若并发场景变复杂, 写 proposal 申请 `p-map` 或类似库
-- **`llm` 是模块单例**: 测试通过 `vi.mock` 整体替换 `@/lib/llm-router` 来注入脚本 (不能直接 `new UnifiedLLM` 因为 SUT 内部 import 的是单例)
+- **`p-map` 缂哄け**: spec 搂4.4 鍋囪 `p-map` 宸茶, 瀹為檯 M0 娌¤. 鍐崇瓥: 鎵嬪啓骞跺彂闄愭祦 (鈮?5 琛?, 涓嶇敵璇锋柊渚濊禆. **v2 鍚姩鍓?*: 鑻ュ苟鍙戝満鏅彉澶嶆潅, 鍐?proposal 鐢宠 `p-map` 鎴栫被浼煎簱
+- **`llm` 鏄ā鍧楀崟渚?*: 娴嬭瘯閫氳繃 `vi.mock` 鏁翠綋鏇挎崲 `@/lib/llm-router` 鏉ユ敞鍏ヨ剼鏈?(涓嶈兘鐩存帴 `new UnifiedLLM` 鍥犱负 SUT 鍐呴儴 import 鐨勬槸鍗曚緥)
 
-### 4.6 Vitest 兼容性
+### 4.6 Vitest 鍏煎鎬?
 
-- **fake timers 默认开启**: 测试里 `vi.useFakeTimers()` 让指数退避 (`2^i` 秒) 不会真等几秒, 加速测试 (实测 SERVER 重试 2 次只花 3 秒, 真等要 3 秒 = 1+2)
-- **fake timers 影响 retry 后 sleep**: 本测试中 `retryAfter=0` 跳过 RATE_LIMIT 等待; SERVER / NETWORK 默认退避被 fake timer 跳过
+- **fake timers 榛樿寮€鍚?*: 娴嬭瘯閲?`vi.useFakeTimers()` 璁╂寚鏁伴€€閬?(`2^i` 绉? 涓嶄細鐪熺瓑鍑犵, 鍔犻€熸祴璇?(瀹炴祴 SERVER 閲嶈瘯 2 娆″彧鑺?3 绉? 鐪熺瓑瑕?3 绉?= 1+2)
+- **fake timers 褰卞搷 retry 鍚?sleep**: 鏈祴璇曚腑 `retryAfter=0` 璺宠繃 RATE_LIMIT 绛夊緟; SERVER / NETWORK 榛樿閫€閬胯 fake timer 璺宠繃
 
-## 5. 调试入口
+## 5. 璋冭瘯鍏ュ彛
 
-- **URL 加 `?debug=M1d`** → 本模块日志 (含 `classify start` / `weekly start` / `search start` / `retry N/M` warn / `JSON parse failed` error / `Minimax token expired` warn)
-- **URL 加 `?debug=*`** → 所有模块
-- **单元测试**: `tests/unit/lib/llm-client.test.ts` — 22 case, 覆盖 parseJSON (5) + classifyIntel (9) + generateWeekly (2) + searchIntel (3) + router re-exports (2) + makeRawItem helper (1)
-- **npm 脚本**:
-  - `npx vitest run tests/unit/lib/llm-client.test.ts` (仅本模块)
-  - `npm test` (全套 233 case, 17 文件)
-- **集成验证**: 用真 ark + minimax key 跑一次 `classifyIntel({ items: [realRaw] })` (M3 实施时做)
-- **traceId 示例**: `tr-1783317901110-32bml2` (RATE_LIMIT retry warn 含 traceId)
-- **覆盖报告**: `llm-client.ts` 98.47% stmts / 96% branches, 远超 spec ≥85% 目标
+- **URL 鍔?`?debug=M1d`** 鈫?鏈ā鍧楁棩蹇?(鍚?`classify start` / `weekly start` / `search start` / `retry N/M` warn / `JSON parse failed` error / `Minimax token expired` warn)
+- **URL 鍔?`?debug=*`** 鈫?鎵€鏈夋ā鍧?
+- **鍗曞厓娴嬭瘯**: `tests/unit/lib/llm-client.test.ts` 鈥?22 case, 瑕嗙洊 parseJSON (5) + classifyIntel (9) + generateWeekly (2) + searchIntel (3) + router re-exports (2) + makeRawItem helper (1)
+- **npm 鑴氭湰**:
+  - `npx vitest run tests/unit/lib/llm-client.test.ts` (浠呮湰妯″潡)
+  - `npm test` (鍏ㄥ 233 case, 17 鏂囦欢)
+- **闆嗘垚楠岃瘉**: 鐢ㄧ湡 ark + minimax key 璺戜竴娆?`classifyIntel({ items: [realRaw] })` (M3 瀹炴柦鏃跺仛)
+- **traceId 绀轰緥**: `tr-1783317901110-32bml2` (RATE_LIMIT retry warn 鍚?traceId)
+- **瑕嗙洊鎶ュ憡**: `llm-client.ts` 98.47% stmts / 96% branches, 杩滆秴 spec 鈮?5% 鐩爣
 
-## 6. AI 修改记录
+## 6. AI 淇敼璁板綍
 
-| 日期 | AI 模型 | 改动摘要 | 原因/背景 | 验证方式 | 是否破坏接口 |
+| 鏃ユ湡 | AI 妯″瀷 | 鏀瑰姩鎽樿 | 鍘熷洜/鑳屾櫙 | 楠岃瘉鏂瑰紡 | 鏄惁鐮村潖鎺ュ彛 |
 |---|---|---|---|---|---|
-| 2026-07-06 | Claude Opus 4.8 | 初版完成 | M1d 启动 | 22 个单测 + lint 0 + typecheck 0 | 否 (新建) |
-| 2026-07-06 | Claude Opus 4.8 | 修复 3 处 lint: 1) 删未用 `MergedItem` type 2) 删未用 `RawItem` import (test 文件) 3) `_req` mock 参数改 `void req` 显式忽略 | ESLint `@typescript-eslint/no-unused-vars` 拒绝下划线前缀 (M1b handoff §4.4 已踩过) | npm run lint → 0 problem | 否 (内部清理) |
-| 2026-07-06 | Claude Opus 4.8 | parseJSON regex 改宽容: 前缀支持 ` ```json ` ` ``` ` 无 `json` 也行, 后缀支持无换行 | 测试发现 ` ```{"a":3}``` ` (无 `json` 后缀且无换行) 解析失败 | 单测 + lint | 否 (内部修复) |
-| 2026-07-08 | Claude Opus 4.8 | generateWeekly 加 count=0 早退 + 抽 WEEKLY_MIN_ITEMS 常量与 M3b 共享: `if (items.length === 0) { log.warn; return '' }` + `export const WEEKLY_MIN_ITEMS = 3` | 日志 06:40:47 显示 weekly start count=0 仍调 LLM, 30s 超时 + 配额浪费 (M1a 报 3 次 timeout) | vitest +1 case + lint + typecheck | 否 (L1 内部 guard + L2 共享常量, generateWeekly 签名不变) |
-| 2026-08-01 | DeepSeek V4 Flash | **v1.1.15 决策卡 (v1 classify 链路, proposal 2026-08-01-decision-card.md accepted)**: 1) SCORE_PROMPT 加 decision 嵌套输出 (recommendation/impact_level/action_items/risks/timeframe, 可选字段无法判断时省略整个 decision); 2) ScoreResult 接口加 `decision?: IntelItem['decision']`; 3) 新增 3 个内部 sanitize helper: `sanitizeImpactLevel` (1-5 整数) / `sanitizeStringArray` (过滤非字符串空串) / `sanitizeDecision` (recommendation/timeframe 枚举校验 + impact_level 1-5 + action_items 非空, 任一非法 → 整个 decision 丢弃); 4) classifyIntel 组装: 校验通过的 decision 才写入 IntelItem (optional, 旧数据/LLM 缺失 → 无字段). llm-client.test.ts +5 case (透传 / 缺失不写 / recommendation 非法丢弃 / impact_level 越界丢弃 / action_items 空丢弃). | 用户 2026-08-01 拍板 P0-2 "v1 + v2 都做": 圣经 K.2 原文是 IntelItem.decision? 字段 (M3 实施时启用), 本次在 v1 legacy 路径落地. 走 §10.11 L3, proposal accepted | 待用户跑 vitest (llm-client 34 case) + typecheck + lint | 否 (L3 optional 字段扩展: IntelItem +1 optional 嵌套字段 decision?, 旧数据无字段兼容; SCORE_PROMPT 是字符串常量, 输出 schema 扩展对旧调用方无破坏) |
+| 2026-07-06 | Claude Opus 4.8 | 鍒濈増瀹屾垚 | M1d 鍚姩 | 22 涓崟娴?+ lint 0 + typecheck 0 | 鍚?(鏂板缓) |
+| 2026-07-06 | Claude Opus 4.8 | 淇 3 澶?lint: 1) 鍒犳湭鐢?`MergedItem` type 2) 鍒犳湭鐢?`RawItem` import (test 鏂囦欢) 3) `_req` mock 鍙傛暟鏀?`void req` 鏄惧紡蹇界暐 | ESLint `@typescript-eslint/no-unused-vars` 鎷掔粷涓嬪垝绾垮墠缂€ (M1b handoff 搂4.4 宸茶俯杩? | npm run lint 鈫?0 problem | 鍚?(鍐呴儴娓呯悊) |
+| 2026-07-06 | Claude Opus 4.8 | parseJSON regex 鏀瑰瀹? 鍓嶇紑鏀寔 ` ```json ` ` ``` ` 鏃?`json` 涔熻, 鍚庣紑鏀寔鏃犳崲琛?| 娴嬭瘯鍙戠幇 ` ```{"a":3}``` ` (鏃?`json` 鍚庣紑涓旀棤鎹㈣) 瑙ｆ瀽澶辫触 | 鍗曟祴 + lint | 鍚?(鍐呴儴淇) |
+| 2026-07-08 | Claude Opus 4.8 | generateWeekly 鍔?count=0 鏃╅€€ + 鎶?WEEKLY_MIN_ITEMS 甯搁噺涓?M3b 鍏变韩: `if (items.length === 0) { log.warn; return '' }` + `export const WEEKLY_MIN_ITEMS = 3` | 鏃ュ織 06:40:47 鏄剧ず weekly start count=0 浠嶈皟 LLM, 30s 瓒呮椂 + 閰嶉娴垂 (M1a 鎶?3 娆?timeout) | vitest +1 case + lint + typecheck | 鍚?(L1 鍐呴儴 guard + L2 鍏变韩甯搁噺, generateWeekly 绛惧悕涓嶅彉) |
+| 2026-08-01 | DeepSeek V4 Flash | **v1.1.15 鍐崇瓥鍗?(v1 classify 閾捐矾, proposal 2026-08-01-decision-card.md accepted)**: 1) SCORE_PROMPT 鍔?decision 宓屽杈撳嚭 (recommendation/impact_level/action_items/risks/timeframe, 鍙€夊瓧娈垫棤娉曞垽鏂椂鐪佺暐鏁翠釜 decision); 2) ScoreResult 鎺ュ彛鍔?`decision?: IntelItem['decision']`; 3) 鏂板 3 涓唴閮?sanitize helper: `sanitizeImpactLevel` (1-5 鏁存暟) / `sanitizeStringArray` (杩囨护闈炲瓧绗︿覆绌轰覆) / `sanitizeDecision` (recommendation/timeframe 鏋氫妇鏍￠獙 + impact_level 1-5 + action_items 闈炵┖, 浠讳竴闈炴硶 鈫?鏁翠釜 decision 涓㈠純); 4) classifyIntel 缁勮: 鏍￠獙閫氳繃鐨?decision 鎵嶅啓鍏?IntelItem (optional, 鏃ф暟鎹?LLM 缂哄け 鈫?鏃犲瓧娈?. llm-client.test.ts +5 case (閫忎紶 / 缂哄け涓嶅啓 / recommendation 闈炴硶涓㈠純 / impact_level 瓒婄晫涓㈠純 / action_items 绌轰涪寮?. | 鐢ㄦ埛 2026-08-01 鎷嶆澘 P0-2 "v1 + v2 閮藉仛": 鍦ｇ粡 K.2 鍘熸枃鏄?IntelItem.decision? 瀛楁 (M3 瀹炴柦鏃跺惎鐢?, 鏈鍦?v1 legacy 璺緞钀藉湴. 璧?搂10.11 L3, proposal accepted | 寰呯敤鎴疯窇 vitest (llm-client 34 case) + typecheck + lint | 鍚?(L3 optional 瀛楁鎵╁睍: IntelItem +1 optional 宓屽瀛楁 decision?, 鏃ф暟鎹棤瀛楁鍏煎; SCORE_PROMPT 鏄瓧绗︿覆甯搁噺, 杈撳嚭 schema 鎵╁睍瀵规棫璋冪敤鏂规棤鐮村潖) |
 
-## 7. 待办
+## 7. 寰呭姙
 
-- [ ] v2: 抽 `RETRYABLE_CODES` 到 `types/llm.ts` 单一真相源, M1a/M1b/M1d 共享
-- [ ] v2: 加并发 jitter (随机 0-25% 抖动) 避免 thundering herd
-- [ ] v2: 复杂 JSON 修复用 `jsonrepair` 库 (走 §10.11 提案)
-- [ ] v2: streaming 支持 (Ark / Minimax 都兼容 OpenAI `stream=true`)
-- [ ] v3: `batch` 级别失败不丢已完成 items, 改成「partial success」返回
-- [ ] M3 实施时集成本模块, 验证真 key + 真调用 + 真 traceId 串联
+- [ ] v2: 鎶?`RETRYABLE_CODES` 鍒?`types/llm.ts` 鍗曚竴鐪熺浉婧? M1a/M1b/M1d 鍏变韩
+- [ ] v2: 鍔犲苟鍙?jitter (闅忔満 0-25% 鎶栧姩) 閬垮厤 thundering herd
+- [ ] v2: 澶嶆潅 JSON 淇鐢?`jsonrepair` 搴?(璧?搂10.11 鎻愭)
+- [ ] v2: streaming 鏀寔 (Ark / Minimax 閮藉吋瀹?OpenAI `stream=true`)
+- [ ] v3: `batch` 绾у埆澶辫触涓嶄涪宸插畬鎴?items, 鏀规垚銆宲artial success銆嶈繑鍥?
+- [ ] M3 瀹炴柦鏃堕泦鎴愭湰妯″潡, 楠岃瘉鐪?key + 鐪熻皟鐢?+ 鐪?traceId 涓茶仈
 
 ---
 
-## 自检清单 (M1d 完成后)
+## 鑷娓呭崟 (M1d 瀹屾垚鍚?
 
 ```
-✅ §2 对外接口 与代码 export 一致 (classifyIntel / generateWeekly / searchIntel / parseJSON / pickRoute / getProvider / llm / LLMTask / __test)
-✅ §3 实现摘要 概述所有关键技术决策 (不引入新依赖 / 重试策略 / JSON 三层兜底 / 两步分类 / 并发限流)
-✅ §4 已知坑 列了 13 条 (含重试语义 / TOKEN_EXPIRED / JSON 失败 / 并发 / spec 偏差 / Vitest)
-✅ §5 调试入口 路径齐全 (npm test + URL ?debug=* + traceId)
-✅ §6 AI 修改记录 3 行 (初版 + lint 修复 + parseJSON regex 修复)
-✅ §7 待办 6 条 (含 v2 jitter / jsonrepair / streaming)
-✅ 文件已 233/233 测试通过, lint 0, typecheck 0
+鉁?搂2 瀵瑰鎺ュ彛 涓庝唬鐮?export 涓€鑷?(classifyIntel / generateWeekly / searchIntel / parseJSON / pickRoute / getProvider / llm / LLMTask / __test)
+鉁?搂3 瀹炵幇鎽樿 姒傝堪鎵€鏈夊叧閿妧鏈喅绛?(涓嶅紩鍏ユ柊渚濊禆 / 閲嶈瘯绛栫暐 / JSON 涓夊眰鍏滃簳 / 涓ゆ鍒嗙被 / 骞跺彂闄愭祦)
+鉁?搂4 宸茬煡鍧?鍒椾簡 13 鏉?(鍚噸璇曡涔?/ TOKEN_EXPIRED / JSON 澶辫触 / 骞跺彂 / spec 鍋忓樊 / Vitest)
+鉁?搂5 璋冭瘯鍏ュ彛 璺緞榻愬叏 (npm test + URL ?debug=* + traceId)
+鉁?搂6 AI 淇敼璁板綍 3 琛?(鍒濈増 + lint 淇 + parseJSON regex 淇)
+鉁?搂7 寰呭姙 6 鏉?(鍚?v2 jitter / jsonrepair / streaming)
+鉁?鏂囦欢宸?233/233 娴嬭瘯閫氳繃, lint 0, typecheck 0
 ```
 
-## 待用户执行 (per ai-workflow §4.1 Bash 自约束)
+## 寰呯敤鎴锋墽琛?(per ai-workflow 搂4.1 Bash 鑷害鏉?
 
-> AI 不替用户跑 npm / git, 请在终端执行:
+> AI 涓嶆浛鐢ㄦ埛璺?npm / git, 璇峰湪缁堢鎵ц:
 
 ```bash
 cd G:\ai-hub-project\ai-hub
 
-# 1) 跑本模块测试
+# 1) 璺戞湰妯″潡娴嬭瘯
 npx vitest run tests/unit/lib/llm-client.test.ts
 
-# 2) 跑全套测试 (确认没破坏 M0/M1a/M1b/M1c)
+# 2) 璺戝叏濂楁祴璇?(纭娌＄牬鍧?M0/M1a/M1b/M1c)
 npm test
 
 # 3) lint
@@ -169,14 +169,14 @@ npm run lint
 npm run typecheck
 ```
 
-如有失败, 把报错贴回来, 我按 §10.17 自检流程定位修复。
+濡傛湁澶辫触, 鎶婃姤閿欒创鍥炴潵, 鎴戞寜 搂10.17 鑷娴佺▼瀹氫綅淇銆?
 
 ---
 
-> **本模块版本**: v1.0 (2026-07-06)
+> **鏈ā鍧楃増鏈?*: v1.0 (2026-07-06)
 >
-> **M1 序列全完成**: M1a + M1b + M1c + M1d 全部 done — 双源 LLM 链路打通
+> **M1 搴忓垪鍏ㄥ畬鎴?*: M1a + M1b + M1c + M1d 鍏ㄩ儴 done 鈥?鍙屾簮 LLM 閾捐矾鎵撻€?
 >
-> **下一步**: 进入 M2 序列 (sources-* 数据源), 依赖 M1d 就绪
+> **涓嬩竴姝?*: 杩涘叆 M2 搴忓垪 (sources-* 鏁版嵁婧?, 渚濊禆 M1d 灏辩华
 >
-> **关联**: PRD v1.4 §7.3 路由细节 + §10.5.1 调试日志 + §10.5.2 traceId + §10.11 接口变更协议
+> **鍏宠仈**: PRD v1.4 搂7.3 璺敱缁嗚妭 + 搂10.5.1 璋冭瘯鏃ュ織 + 搂10.5.2 traceId + 搂10.11 鎺ュ彛鍙樻洿鍗忚

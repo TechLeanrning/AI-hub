@@ -38,7 +38,8 @@ export default [
   {
     // WeeklyDetail.vue 用 v-html 渲染 markdown, markdown-it 配置 html: false
     // 已经保证 XSS 防护 (script 等被 escape), v-html 是设计决定 (M6 handoff §4.2)
-    files: ['src/components/weekly/WeeklyDetail.vue'],
+    // v1.1.43: WeeklyList.vue 同样用 v-html 渲染流式 markdown (同一 markdown-it 实例)
+    files: ['src/components/weekly/WeeklyDetail.vue', 'src/components/weekly/WeeklyList.vue'],
     rules: {
       'vue/no-v-html': 'off'
     }

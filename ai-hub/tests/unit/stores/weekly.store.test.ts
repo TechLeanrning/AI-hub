@@ -154,6 +154,25 @@ describe('M8 weekly.store', () => {
 
       expect(store.insights).toHaveLength(1) // 不重复
     })
+
+    it('v1.1.43: generate({ onDelta }) 透传流式回调到 M3b', async () => {
+      mockGenerate.mockResolvedValueOnce(sampleInsight)
+      const onDelta = vi.fn()
+
+      const store = useWeeklyStore()
+      await store.generate({ onDelta })
+
+      expect(mockGenerate).toHaveBeenCalledWith({ enableGithubStats: true, onDelta })
+    })
+
+    it('v1.1.43: 不传 opts → 只透传 Settings 开关 (onDelta undefined, 行为与旧版一致)', async () => {
+      mockGenerate.mockResolvedValueOnce(sampleInsight)
+
+      const store = useWeeklyStore()
+      await store.generate()
+
+      expect(mockGenerate).toHaveBeenCalledWith({ enableGithubStats: true, onDelta: undefined })
+    })
   })
 
   describe('getById', () => {

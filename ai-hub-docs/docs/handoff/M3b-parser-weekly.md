@@ -1,57 +1,57 @@
----
+﻿---
 module: M3b
-name: Parser Weekly (Weekly Insight 生成)
+name: Parser Weekly (Weekly Insight 鐢熸垚)
 status: done
 completed_at: 2026-07-06
-version: 1.1.1
+version: 1.1.2
 ai_modified_count: 3
-last_ai_modified_at: 2026-07-13
+last_ai_modified_at: 2026-08-02
 last_modified_by: Claude Opus 4.8
 ---
 
-# 模块交接: M3b-parser-weekly (Weekly Insight 生成)
+# 妯″潡浜ゆ帴: M3b-parser-weekly (Weekly Insight 鐢熸垚)
 
-## 1. 输入依赖
+## 1. 杈撳叆渚濊禆
 
-- **M0-bootstrap** — `lib/debug-logger.ts` (createLogger) + `lib/debug-trace.ts` (newTraceId / withTrace) + `lib/debug-error-boundary.ts` (safeCall)
-- **M1d-llm-client** — `generateWeekly` (主入口,含 WEEKLY_PROMPT + 重试)
-- **M3-parser** — `summarize` (本模块**不调**,spec §1 写"依赖 M3 summarize" 是 spec 偏差,主流程用不到;M3 summarize 留给未来 research 模块)
-- **`src/types/intel.ts`** — `IntelItem` / `IntelCategory`
-- **M4-storage** (待建) — `loadItemsForWeek` stub 返 `[]` + `getCachedWeeklyInsight` / `cacheWeeklyInsight` stub
+- **M0-bootstrap** 鈥?`lib/debug-logger.ts` (createLogger) + `lib/debug-trace.ts` (newTraceId / withTrace) + `lib/debug-error-boundary.ts` (safeCall)
+- **M1d-llm-client** 鈥?`generateWeekly` (涓诲叆鍙?鍚?WEEKLY_PROMPT + 閲嶈瘯)
+- **M3-parser** 鈥?`summarize` (鏈ā鍧?*涓嶈皟**,spec 搂1 鍐?渚濊禆 M3 summarize" 鏄?spec 鍋忓樊,涓绘祦绋嬬敤涓嶅埌;M3 summarize 鐣欑粰鏈潵 research 妯″潡)
+- **`src/types/intel.ts`** 鈥?`IntelItem` / `IntelCategory`
+- **M4-storage** (寰呭缓) 鈥?`loadItemsForWeek` stub 杩?`[]` + `getCachedWeeklyInsight` / `cacheWeeklyInsight` stub
 
-## 2. 对外接口 (本模块的"宪法")
+## 2. 瀵瑰鎺ュ彛 (鏈ā鍧楃殑"瀹硶")
 
-> ⚠️ **AI 不得修改本节**,除非走 PRD §10.11 接口变更协议。
+> 鈿狅笍 **AI 涓嶅緱淇敼鏈妭**,闄ら潪璧?PRD 搂10.11 鎺ュ彛鍙樻洿鍗忚銆?
 
 ```typescript
 // === src/lib/parser-weekly.ts ===
 export interface WeeklyInsight {
   id: string                          // UUID (crypto.randomUUID())
-  weekStart: string                   // ISO date (YYYY-MM-DD, 周一)
-  weekEnd: string                     // ISO date (YYYY-MM-DD, 周日)
-  markdown: string                    // 800-1500 字
+  weekStart: string                   // ISO date (YYYY-MM-DD, 鍛ㄤ竴)
+  weekEnd: string                     // ISO date (YYYY-MM-DD, 鍛ㄦ棩)
+  markdown: string                    // 800-1500 瀛?
   meta: {
     itemCount: number
-    byCategory: Record<IntelCategory, number>   // L0-L4 计数
-    topItems: IntelItem[]             // 分数 Top 5
+    byCategory: Record<IntelCategory, number>   // L0-L4 璁℃暟
+    topItems: IntelItem[]             // 鍒嗘暟 Top 5
   }
   generated_at: string                // ISO 8601
   traceId: string
 }
 
 export interface GenerateWeeklyOptions {
-  weekStart?: string                  // 默认上周一 (ISO date)
-  weekEnd?: string                    // 默认上周日 (ISO date)
-  traceId?: string                    // 默认 newTraceId
-  customItems?: IntelItem[]           // 自定义输入 (测试 + cache miss 时使用)
+  weekStart?: string                  // 榛樿涓婂懆涓€ (ISO date)
+  weekEnd?: string                    // 榛樿涓婂懆鏃?(ISO date)
+  traceId?: string                    // 榛樿 newTraceId
+  customItems?: IntelItem[]           // 鑷畾涔夎緭鍏?(娴嬭瘯 + cache miss 鏃朵娇鐢?
 }
 
-/** 缓存键: (weekStart, weekEnd) 唯一 — spec §6 锁定 */
+/** 缂撳瓨閿? (weekStart, weekEnd) 鍞竴 鈥?spec 搂6 閿佸畾 */
 export function weeklyCacheKey(weekStart: string, weekEnd: string): string
 
 /**
- * TODO: M4 storage 接入后实装 (走 PRD §10.11)
- * 当前 v1 stub 返 null (cache miss)
+ * TODO: M4 storage 鎺ュ叆鍚庡疄瑁?(璧?PRD 搂10.11)
+ * 褰撳墠 v1 stub 杩?null (cache miss)
  * @internal
  */
 export async function getCachedWeeklyInsight(
@@ -60,8 +60,8 @@ export async function getCachedWeeklyInsight(
 ): Promise<WeeklyInsight | null>
 
 /**
- * TODO: M4 storage 接入后实装 (走 PRD §10.11)
- * 当前 v1 stub 是 no-op
+ * TODO: M4 storage 鎺ュ叆鍚庡疄瑁?(璧?PRD 搂10.11)
+ * 褰撳墠 v1 stub 鏄?no-op
  * @internal
  */
 export async function cacheWeeklyInsight(_insight: WeeklyInsight): Promise<void>
@@ -74,166 +74,166 @@ export async function getOrGenerateWeeklyInsight(
   weekStart: string,
   weekEnd: string,
   options?: Omit<GenerateWeeklyOptions, 'weekStart' | 'weekEnd'>
-): Promise<WeeklyInsight>            // cache 命中 → 直接返; miss → generate + cache stub
+): Promise<WeeklyInsight>            // cache 鍛戒腑 鈫?鐩存帴杩? miss 鈫?generate + cache stub
 ```
 
-**关键契约**:
+**鍏抽敭濂戠害**:
 
-- **6 个 export**: 1 interface (WeeklyInsight) + 1 options interface (GenerateWeeklyOptions) + 1 helper (weeklyCacheKey) + 2 cache stub (getCachedWeeklyInsight / cacheWeeklyInsight) + 2 主函数 (generateWeeklyInsight / getOrGenerateWeeklyInsight)
-- **失败兜底统一**:**主函数抛** (不静默 — 周报失败用户必须知道),与 M3 "不抛" 风格不同
-- **缓存键** `(weekStart, weekEnd)` 唯一 — `weekStart__weekEnd` 字符串
-- **M4 stub 显式 TODO** — 2 个 cache helper + `loadItemsForWeek` 内部都是 v1 stub,M4 实施时按 §10.11 走
-- **Top 5 排序** — `user_score_override ?? score` 优先,降序,slice(0, 5) (spec §4.1)
-- **traceId 透传** — `options.traceId ?? newTraceId()`,`withTrace` 包裹, log 走 `createLogger('M3b')`
-- **空输入** — `items.length < 3` warn log (spec §4.1),不挡流程,继续调 LLM
+- **6 涓?export**: 1 interface (WeeklyInsight) + 1 options interface (GenerateWeeklyOptions) + 1 helper (weeklyCacheKey) + 2 cache stub (getCachedWeeklyInsight / cacheWeeklyInsight) + 2 涓诲嚱鏁?(generateWeeklyInsight / getOrGenerateWeeklyInsight)
+- **澶辫触鍏滃簳缁熶竴**:**涓诲嚱鏁版姏** (涓嶉潤榛?鈥?鍛ㄦ姤澶辫触鐢ㄦ埛蹇呴』鐭ラ亾),涓?M3 "涓嶆姏" 椋庢牸涓嶅悓
+- **缂撳瓨閿?* `(weekStart, weekEnd)` 鍞竴 鈥?`weekStart__weekEnd` 瀛楃涓?
+- **M4 stub 鏄惧紡 TODO** 鈥?2 涓?cache helper + `loadItemsForWeek` 鍐呴儴閮芥槸 v1 stub,M4 瀹炴柦鏃舵寜 搂10.11 璧?
+- **Top 5 鎺掑簭** 鈥?`user_score_override ?? score` 浼樺厛,闄嶅簭,slice(0, 5) (spec 搂4.1)
+- **traceId 閫忎紶** 鈥?`options.traceId ?? newTraceId()`,`withTrace` 鍖呰９, log 璧?`createLogger('M3b')`
+- **绌鸿緭鍏?* 鈥?`items.length < 3` warn log (spec 搂4.1),涓嶆尅娴佺▼,缁х画璋?LLM
 
-## 3. 实现摘要
+## 3. 瀹炵幇鎽樿
 
-- **单文件 ~310 行** (v1.1.1 加 fallback 后): `generateWeeklyInsight` + `getOrGenerateWeeklyInsight` + 2 cache stub + `weeklyCacheKey` + `getCurrentWeekRange` + `getLastWeekRange` + `pickWeekRangeWithFallback` + `countByCategory` + `loadItemsForWeek`
-- **不引入新依赖** (M0 锁包): `getCurrentWeekRange` / `getLastWeekRange` 用 native Date API 而非 dayjs,避免引入"为什么用 dayjs 不用 Date"的解释成本
-- **包装而非重写**:
-  - `generateWeeklyInsight` 是 M1d `generateWeekly` 的纯包装,加周范围计算 + Top 5 排序 + 元信息组装
-  - LLM 步骤 (周报生成 + 重试) 全部在 M1d 内部,M3b 不重做
-- **WEEKLY_SYSTEM_PROMPT 不持有** — 沿用 M3 决策"M3 不持有 prompt"(M3b 也不持有,M1d 拥有 `WEEKLY_PROMPT` 内部 const)
-- **v1.1.1 加 fallback 逻辑** (`pickWeekRangeWithFallback`):
-  - **本周范围** = 本周一~今天 (动态 end, 累积当天数据)
-  - **上周范围** = 上周一~上周日 (固定 end=Sunday)
-  - **决策**: 本周 ≥3 → 本周; 本周 <3 → 上周 (info log); 双周都 <3 → 本周 (warn log)
-  - **触发场景**: 默认 (不传 `weekStart`/`weekEnd` + 不传 `customItems`); 显式范围 + customItems 场景不走 fallback
-- **cache stub 策略**:
-  - `getCachedWeeklyInsight` 返 `null` + log debug → 永远 cache miss → `getOrGenerateWeeklyInsight` 永远走 generate + cache no-op
-  - `cacheWeeklyInsight` 返 `Promise.resolve()` → 不抛,主流程不挂
-  - 显式 `// TODO(M4):` 注释标记,等 M4 实施时按 §10.11 替换
-- **`getLastWeekRange` 中国习惯** — 周一为一周开始,周日为结束
-- **Top 5 排序** — `b.user_score_override ?? b.score` 优先 (spec §4.1)
-- **失败不静默** — 主函数外层 try/catch 不包(让 M1d 错误自然抛),周报失败用户必须知道
+- **鍗曟枃浠?~310 琛?* (v1.1.1 鍔?fallback 鍚?: `generateWeeklyInsight` + `getOrGenerateWeeklyInsight` + 2 cache stub + `weeklyCacheKey` + `getCurrentWeekRange` + `getLastWeekRange` + `pickWeekRangeWithFallback` + `countByCategory` + `loadItemsForWeek`
+- **涓嶅紩鍏ユ柊渚濊禆** (M0 閿佸寘): `getCurrentWeekRange` / `getLastWeekRange` 鐢?native Date API 鑰岄潪 dayjs,閬垮厤寮曞叆"涓轰粈涔堢敤 dayjs 涓嶇敤 Date"鐨勮В閲婃垚鏈?
+- **鍖呰鑰岄潪閲嶅啓**:
+  - `generateWeeklyInsight` 鏄?M1d `generateWeekly` 鐨勭函鍖呰,鍔犲懆鑼冨洿璁＄畻 + Top 5 鎺掑簭 + 鍏冧俊鎭粍瑁?
+  - LLM 姝ラ (鍛ㄦ姤鐢熸垚 + 閲嶈瘯) 鍏ㄩ儴鍦?M1d 鍐呴儴,M3b 涓嶉噸鍋?
+- **WEEKLY_SYSTEM_PROMPT 涓嶆寔鏈?* 鈥?娌跨敤 M3 鍐崇瓥"M3 涓嶆寔鏈?prompt"(M3b 涔熶笉鎸佹湁,M1d 鎷ユ湁 `WEEKLY_PROMPT` 鍐呴儴 const)
+- **v1.1.1 鍔?fallback 閫昏緫** (`pickWeekRangeWithFallback`):
+  - **鏈懆鑼冨洿** = 鏈懆涓€~浠婂ぉ (鍔ㄦ€?end, 绱Н褰撳ぉ鏁版嵁)
+  - **涓婂懆鑼冨洿** = 涓婂懆涓€~涓婂懆鏃?(鍥哄畾 end=Sunday)
+  - **鍐崇瓥**: 鏈懆 鈮? 鈫?鏈懆; 鏈懆 <3 鈫?涓婂懆 (info log); 鍙屽懆閮?<3 鈫?鏈懆 (warn log)
+  - **瑙﹀彂鍦烘櫙**: 榛樿 (涓嶄紶 `weekStart`/`weekEnd` + 涓嶄紶 `customItems`); 鏄惧紡鑼冨洿 + customItems 鍦烘櫙涓嶈蛋 fallback
+- **cache stub 绛栫暐**:
+  - `getCachedWeeklyInsight` 杩?`null` + log debug 鈫?姘歌繙 cache miss 鈫?`getOrGenerateWeeklyInsight` 姘歌繙璧?generate + cache no-op
+  - `cacheWeeklyInsight` 杩?`Promise.resolve()` 鈫?涓嶆姏,涓绘祦绋嬩笉鎸?
+  - 鏄惧紡 `// TODO(M4):` 娉ㄩ噴鏍囪,绛?M4 瀹炴柦鏃舵寜 搂10.11 鏇挎崲
+- **`getLastWeekRange` 涓浗涔犳儻** 鈥?鍛ㄤ竴涓轰竴鍛ㄥ紑濮?鍛ㄦ棩涓虹粨鏉?
+- **Top 5 鎺掑簭** 鈥?`b.user_score_override ?? b.score` 浼樺厛 (spec 搂4.1)
+- **澶辫触涓嶉潤榛?* 鈥?涓诲嚱鏁板灞?try/catch 涓嶅寘(璁?M1d 閿欒鑷劧鎶?,鍛ㄦ姤澶辫触鐢ㄦ埛蹇呴』鐭ラ亾
 
-## 4. 已知坑
+## 4. 宸茬煡鍧?
 
-### 4.1 spec vs M1d 偏离: WEEKLY_SYSTEM_PROMPT 不持有
+### 4.1 spec vs M1d 鍋忕: WEEKLY_SYSTEM_PROMPT 涓嶆寔鏈?
 
-- **spec §4.3 写**: M3b 持有 + 写到 prompts.ts (M0 可选)
-- **M1d 实际**: `const WEEKLY_PROMPT` 内部私有 const (M1d handoff §3 明确"单文件策略层: classifyIntel / generateWeekly / searchIntel + chatWithRetry + parseJSON")
-- **解决方案** (沿用 M3 决策):M3b 不持有 prompt,直接调 M1d `generateWeekly` 即可
-- **v2 候选**: 走 §10.11 把 M1d 内部 const 统一 export (WEEKLY_PROMPT 也加 export),M3b re-export 占位
+- **spec 搂4.3 鍐?*: M3b 鎸佹湁 + 鍐欏埌 prompts.ts (M0 鍙€?
+- **M1d 瀹為檯**: `const WEEKLY_PROMPT` 鍐呴儴绉佹湁 const (M1d handoff 搂3 鏄庣‘"鍗曟枃浠剁瓥鐣ュ眰: classifyIntel / generateWeekly / searchIntel + chatWithRetry + parseJSON")
+- **瑙ｅ喅鏂规** (娌跨敤 M3 鍐崇瓥):M3b 涓嶆寔鏈?prompt,鐩存帴璋?M1d `generateWeekly` 鍗冲彲
+- **v2 鍊欓€?*: 璧?搂10.11 鎶?M1d 鍐呴儴 const 缁熶竴 export (WEEKLY_PROMPT 涔熷姞 export),M3b re-export 鍗犱綅
 
-### 4.2 spec §1 "依赖 M3 summarize" 是 spec 偏差
+### 4.2 spec 搂1 "渚濊禆 M3 summarize" 鏄?spec 鍋忓樊
 
-- **spec §1 写**: M3b 依赖 M3 的 summarize
-- **spec §4.1 主流程实际不调** summarize,只调 M1d `generateWeekly`
-- **本模块决策**: 严格按主流程实装,`summarize` 留给未来 research 模块用
-- **v2 候选**: 如果未来要加 research 模块,M3b 可扩展为 `generateResearchInsight` 包装 M3 `summarize`
+- **spec 搂1 鍐?*: M3b 渚濊禆 M3 鐨?summarize
+- **spec 搂4.1 涓绘祦绋嬪疄闄呬笉璋?* summarize,鍙皟 M1d `generateWeekly`
+- **鏈ā鍧楀喅绛?*: 涓ユ牸鎸変富娴佺▼瀹炶,`summarize` 鐣欑粰鏈潵 research 妯″潡鐢?
+- **v2 鍊欓€?*: 濡傛灉鏈潵瑕佸姞 research 妯″潡,M3b 鍙墿灞曚负 `generateResearchInsight` 鍖呰 M3 `summarize`
 
 ### 4.3 getCachedWeeklyInsight / cacheWeeklyInsight v1 stub
 
-- **当前**: `getCachedWeeklyInsight` 永远返 `null` (cache miss) + `cacheWeeklyInsight` 永远 no-op
-- **影响**: `getOrGenerateWeeklyInsight` 永远走 generate 路径,缓存无作用
-- **v1 接受**: M4 还没建,无 storage 可用,stub 化是唯一选择
-- **M4 接入方案** (走 §10.11):
-  - `getCachedWeeklyInsight` 改调 M4 `idb` 查 `weekly_insights` store,key = `weeklyCacheKey(weekStart, weekEnd)`
-  - `cacheWeeklyInsight` 改调 M4 `idb` 写 `weekly_insights` store
-  - 加错误处理 (cache 失败 log + 继续,不抛)
+- **褰撳墠**: `getCachedWeeklyInsight` 姘歌繙杩?`null` (cache miss) + `cacheWeeklyInsight` 姘歌繙 no-op
+- **褰卞搷**: `getOrGenerateWeeklyInsight` 姘歌繙璧?generate 璺緞,缂撳瓨鏃犱綔鐢?
+- **v1 鎺ュ彈**: M4 杩樻病寤?鏃?storage 鍙敤,stub 鍖栨槸鍞竴閫夋嫨
+- **M4 鎺ュ叆鏂规** (璧?搂10.11):
+  - `getCachedWeeklyInsight` 鏀硅皟 M4 `idb` 鏌?`weekly_insights` store,key = `weeklyCacheKey(weekStart, weekEnd)`
+  - `cacheWeeklyInsight` 鏀硅皟 M4 `idb` 鍐?`weekly_insights` store
+  - 鍔犻敊璇鐞?(cache 澶辫触 log + 缁х画,涓嶆姏)
 
-### 4.4 loadItemsForWeek v1 stub 返 []
+### 4.4 loadItemsForWeek v1 stub 杩?[]
 
-- **当前**: `safeCall('M3b', 'loadItemsForWeek', async () => [], [])` 兜底返 `[]`
-- **影响**: `getOrGenerateWeeklyInsight` 在没传 `customItems` 时,周报基于 0 条 items 生成 — LLM 也会给"无数据"周报
-- **v1 接受**: M4 还没建,无数据源
-- **M4 接入方案** (走 §10.11): 改调 M4 `getIntelItemsInRange(weekStart, weekEnd)`
+- **褰撳墠**: `safeCall('M3b', 'loadItemsForWeek', async () => [], [])` 鍏滃簳杩?`[]`
+- **褰卞搷**: `getOrGenerateWeeklyInsight` 鍦ㄦ病浼?`customItems` 鏃?鍛ㄦ姤鍩轰簬 0 鏉?items 鐢熸垚 鈥?LLM 涔熶細缁?鏃犳暟鎹?鍛ㄦ姤
+- **v1 鎺ュ彈**: M4 杩樻病寤?鏃犳暟鎹簮
+- **M4 鎺ュ叆鏂规** (璧?搂10.11): 鏀硅皟 M4 `getIntelItemsInRange(weekStart, weekEnd)`
 
-### 4.5 空输入 warn 不挡流程
+### 4.5 绌鸿緭鍏?warn 涓嶆尅娴佺▼
 
-- **行为** (spec §4.1): `items.length < 3` 时 `log.warn`,**不挡流程**,继续调 LLM
-- **理由**: LLM 也会给合理 markdown (e.g. "本周数据不足,以下是上周要点")
-- **v2 候选**: 走 §10.11 加配置 `minItemsForWeekly` 让用户可调
+- **琛屼负** (spec 搂4.1): `items.length < 3` 鏃?`log.warn`,**涓嶆尅娴佺▼**,缁х画璋?LLM
+- **鐞嗙敱**: LLM 涔熶細缁欏悎鐞?markdown (e.g. "鏈懆鏁版嵁涓嶈冻,浠ヤ笅鏄笂鍛ㄨ鐐?)
+- **v2 鍊欓€?*: 璧?搂10.11 鍔犻厤缃?`minItemsForWeekly` 璁╃敤鎴峰彲璋?
 
-### 4.6 失败不静默 (与 M3 风格不同)
+### 4.6 澶辫触涓嶉潤榛?(涓?M3 椋庢牸涓嶅悓)
 
-- **classify 失败不抛** (M3 §2 兜底决策): 上层 M4 调度决定降级
-- **summarize 失败不抛** (M3 §2 兜底决策): 中间件可降级
-- **generateWeeklyInsight 失败抛** (M3b 决策): 周报是用户主动触发,失败要可见
-- **理由**: 周报不是"每条情报的中间环节",是"用户点按钮生成的产物",失败用户必须知道
-- **v2 候选**: 加 `onError` 回调让上层 M6 UI 可选降级 (e.g. 显示"周报生成失败,点击重试")
+- **classify 澶辫触涓嶆姏** (M3 搂2 鍏滃簳鍐崇瓥): 涓婂眰 M4 璋冨害鍐冲畾闄嶇骇
+- **summarize 澶辫触涓嶆姏** (M3 搂2 鍏滃簳鍐崇瓥): 涓棿浠跺彲闄嶇骇
+- **generateWeeklyInsight 澶辫触鎶?* (M3b 鍐崇瓥): 鍛ㄦ姤鏄敤鎴蜂富鍔ㄨЕ鍙?澶辫触瑕佸彲瑙?
+- **鐞嗙敱**: 鍛ㄦ姤涓嶆槸"姣忔潯鎯呮姤鐨勪腑闂寸幆鑺?,鏄?鐢ㄦ埛鐐规寜閽敓鎴愮殑浜х墿",澶辫触鐢ㄦ埛蹇呴』鐭ラ亾
+- **v2 鍊欓€?*: 鍔?`onError` 鍥炶皟璁╀笂灞?M6 UI 鍙€夐檷绾?(e.g. 鏄剧ず"鍛ㄦ姤鐢熸垚澶辫触,鐐瑰嚮閲嶈瘯")
 
-### 4.7 vitest 兼容性
+### 4.7 vitest 鍏煎鎬?
 
-- **`vi.mock('@/lib/llm-client', importOriginal)`** — 必须用 importOriginal 保留 `classifyIntel` / `parseJSON` / `pickRoute` / `getProvider` / `llm` / `LLMTask` re-exports
-- **`vi.mock('@/lib/debug-flags', importOriginal)`** — 沿用 M2a 修过的坑,部分 mock getDebugFlags 返回受控 flags
-- **cache 函数 `vi.spyOn`** — `parser-weekly.ts` 顶部 export `getCachedWeeklyInsight` / `cacheWeeklyInsight`,测试用 `vi.spyOn(parserWeekly, 'getCachedWeeklyInsight')` 替换实现(ES module live binding 内部 export 可 mock,plan §"复用清单"已验证)
-- **`tests/setup.ts` afterEach** — 自动清 localStorage + traceId 全局
-- **`crypto.randomUUID()`** — happy-dom 已支持,真浏览器 (Chrome 92+/Firefox 95+/Safari 15.4+) 全支持
+- **`vi.mock('@/lib/llm-client', importOriginal)`** 鈥?蹇呴』鐢?importOriginal 淇濈暀 `classifyIntel` / `parseJSON` / `pickRoute` / `getProvider` / `llm` / `LLMTask` re-exports
+- **`vi.mock('@/lib/debug-flags', importOriginal)`** 鈥?娌跨敤 M2a 淇繃鐨勫潙,閮ㄥ垎 mock getDebugFlags 杩斿洖鍙楁帶 flags
+- **cache 鍑芥暟 `vi.spyOn`** 鈥?`parser-weekly.ts` 椤堕儴 export `getCachedWeeklyInsight` / `cacheWeeklyInsight`,娴嬭瘯鐢?`vi.spyOn(parserWeekly, 'getCachedWeeklyInsight')` 鏇挎崲瀹炵幇(ES module live binding 鍐呴儴 export 鍙?mock,plan 搂"澶嶇敤娓呭崟"宸查獙璇?
+- **`tests/setup.ts` afterEach** 鈥?鑷姩娓?localStorage + traceId 鍏ㄥ眬
+- **`crypto.randomUUID()`** 鈥?happy-dom 宸叉敮鎸?鐪熸祻瑙堝櫒 (Chrome 92+/Firefox 95+/Safari 15.4+) 鍏ㄦ敮鎸?
 
-### 4.8 fallback 决策: getCurrentWeekRange vs getLastWeekRange (v1.1.1 加)
+### 4.8 fallback 鍐崇瓥: getCurrentWeekRange vs getLastWeekRange (v1.1.1 鍔?
 
-- **场景**: 用户周一首次跑 ai-hub → IntelItem 都在本周 (fetched_at = today) → 旧逻辑 `getLastWeekRange` 返回上周一~上周日 → 上周没数据 → 0 条 → 周报空
-- **修复**: 加 `getCurrentWeekRange` (本周一~今天, 动态 end) + `pickWeekRangeWithFallback` 决策表 (本周 ≥3 → 本周; 本周 <3 → 上周; 双周都 <3 → 本周 + warn)
-- **不动接口**: WeeklyInsight / GenerateWeeklyOptions 字段不变 (L2 内部行为变更), 不触发 §10.11
-- **不动 customItems 路径**: 测试用 `customItems` + 无显式 range → 仍用 `getLastWeekRange` (向后兼容 — 旧 case 1/1b/6 行为不变)
-- **不动显式 range 路径**: 用户传 `weekStart`/`weekEnd` → 仍按字面范围 (向后兼容 — M6 UI 手动选周场景)
-- **v1.1.1.1 补充 (M4 bound 修复)**: 2026-07-13 用户实测时发现 fallback 决策表跑得对 (currentCount=0, lastCount=0), 但 **真根因不是 fallback**, 是 M4 `getIntelItemsInRange` bound 字符串比较 bug — date-only 范围 (M3b 传 `'2026-07-13'`) 漏掉 full ISO `fetched_at` (`'2026-07-13T08:05:53.XXXZ'`), lex 严格小于 bound end, 全部排除
-  - **M4 修复**: 详见 `docs/proposals/2026-07-13-storage-cache-bound-fix.md` (追加 `\uFFFF` 后缀, date-only 端点兼容 full ISO items)
-  - **fallback 仍是有价值的**: 即使 M4 bound 修好, fallback 仍解决"周二/周三首次跑用户 + 长期不用周报用户" 的 window mismatch UX 问题; fallback 不再是"唯一兜底", 而是 "本周优先 + 双周空回退" 的友好默认
-- **决策文档**: `docs/proposals/2026-07-13-weekly-default-fallback.md` (v1.1.1 fallback) + `docs/proposals/2026-07-13-storage-cache-bound-fix.md` (v1.1.1.1 bound 修复)
+- **鍦烘櫙**: 鐢ㄦ埛鍛ㄤ竴棣栨璺?ai-hub 鈫?IntelItem 閮藉湪鏈懆 (fetched_at = today) 鈫?鏃ч€昏緫 `getLastWeekRange` 杩斿洖涓婂懆涓€~涓婂懆鏃?鈫?涓婂懆娌℃暟鎹?鈫?0 鏉?鈫?鍛ㄦ姤绌?
+- **淇**: 鍔?`getCurrentWeekRange` (鏈懆涓€~浠婂ぉ, 鍔ㄦ€?end) + `pickWeekRangeWithFallback` 鍐崇瓥琛?(鏈懆 鈮? 鈫?鏈懆; 鏈懆 <3 鈫?涓婂懆; 鍙屽懆閮?<3 鈫?鏈懆 + warn)
+- **涓嶅姩鎺ュ彛**: WeeklyInsight / GenerateWeeklyOptions 瀛楁涓嶅彉 (L2 鍐呴儴琛屼负鍙樻洿), 涓嶈Е鍙?搂10.11
+- **涓嶅姩 customItems 璺緞**: 娴嬭瘯鐢?`customItems` + 鏃犳樉寮?range 鈫?浠嶇敤 `getLastWeekRange` (鍚戝悗鍏煎 鈥?鏃?case 1/1b/6 琛屼负涓嶅彉)
+- **涓嶅姩鏄惧紡 range 璺緞**: 鐢ㄦ埛浼?`weekStart`/`weekEnd` 鈫?浠嶆寜瀛楅潰鑼冨洿 (鍚戝悗鍏煎 鈥?M6 UI 鎵嬪姩閫夊懆鍦烘櫙)
+- **v1.1.1.1 琛ュ厖 (M4 bound 淇)**: 2026-07-13 鐢ㄦ埛瀹炴祴鏃跺彂鐜?fallback 鍐崇瓥琛ㄨ窇寰楀 (currentCount=0, lastCount=0), 浣?**鐪熸牴鍥犱笉鏄?fallback**, 鏄?M4 `getIntelItemsInRange` bound 瀛楃涓叉瘮杈?bug 鈥?date-only 鑼冨洿 (M3b 浼?`'2026-07-13'`) 婕忔帀 full ISO `fetched_at` (`'2026-07-13T08:05:53.XXXZ'`), lex 涓ユ牸灏忎簬 bound end, 鍏ㄩ儴鎺掗櫎
+  - **M4 淇**: 璇﹁ `docs/proposals/2026-07-13-storage-cache-bound-fix.md` (杩藉姞 `\uFFFF` 鍚庣紑, date-only 绔偣鍏煎 full ISO items)
+  - **fallback 浠嶆槸鏈変环鍊肩殑**: 鍗充娇 M4 bound 淇ソ, fallback 浠嶈В鍐?鍛ㄤ簩/鍛ㄤ笁棣栨璺戠敤鎴?+ 闀挎湡涓嶇敤鍛ㄦ姤鐢ㄦ埛" 鐨?window mismatch UX 闂; fallback 涓嶅啀鏄?鍞竴鍏滃簳", 鑰屾槸 "鏈懆浼樺厛 + 鍙屽懆绌哄洖閫€" 鐨勫弸濂介粯璁?
+- **鍐崇瓥鏂囨。**: `docs/proposals/2026-07-13-weekly-default-fallback.md` (v1.1.1 fallback) + `docs/proposals/2026-07-13-storage-cache-bound-fix.md` (v1.1.1.1 bound 淇)
 
-## 5. 调试入口
+## 5. 璋冭瘯鍏ュ彛
 
-- **URL 加 `?debug=M3b`** → 本模块日志 (含 `weekly start` / `weekly done` / `too few items for weekly` warn / `cache lookup` debug / `cache hit` info / `cache miss` info)
-- **URL 加 `?debug=*`** → 所有模块
-- **单元测试**:
-  - `npx vitest run tests/unit/lib/parser-weekly.test.ts` (18 case, 含主流程 10 + cache 2 + helper 1 + cache stub 直接调用 2 + fallback 3 — 注: case 13 weeklyCacheKey 拆为 2 个 it 算 1, 实际总 case 数 18)
-  - `npm test` (全套)
-- **集成验证** (待 M6 UI 实施时跑): 用 mock LLM (`?mock=llm`) 跑 `generateWeeklyInsight({ customItems: [mock3条] })`,验证 markdown 渲染 + traceId 串联 + topItems 排序对 + cache stub 触发
-- **traceId 示例**: `tr-1783326396644-vcz732` (M1d `generateWeekly` 内部 `withTrace` 透传)
+- **URL 鍔?`?debug=M3b`** 鈫?鏈ā鍧楁棩蹇?(鍚?`weekly start` / `weekly done` / `too few items for weekly` warn / `cache lookup` debug / `cache hit` info / `cache miss` info)
+- **URL 鍔?`?debug=*`** 鈫?鎵€鏈夋ā鍧?
+- **鍗曞厓娴嬭瘯**:
+  - `npx vitest run tests/unit/lib/parser-weekly.test.ts` (18 case, 鍚富娴佺▼ 10 + cache 2 + helper 1 + cache stub 鐩存帴璋冪敤 2 + fallback 3 鈥?娉? case 13 weeklyCacheKey 鎷嗕负 2 涓?it 绠?1, 瀹為檯鎬?case 鏁?18)
+  - `npm test` (鍏ㄥ)
+- **闆嗘垚楠岃瘉** (寰?M6 UI 瀹炴柦鏃惰窇): 鐢?mock LLM (`?mock=llm`) 璺?`generateWeeklyInsight({ customItems: [mock3鏉 })`,楠岃瘉 markdown 娓叉煋 + traceId 涓茶仈 + topItems 鎺掑簭瀵?+ cache stub 瑙﹀彂
+- **traceId 绀轰緥**: `tr-1783326396644-vcz732` (M1d `generateWeekly` 鍐呴儴 `withTrace` 閫忎紶)
 
-## 6. AI 修改记录
+## 6. AI 淇敼璁板綍
 
-| 日期 | AI 模型 | 改动摘要 | 原因/背景 | 验证方式 | 是否破坏接口 |
+| 鏃ユ湡 | AI 妯″瀷 | 鏀瑰姩鎽樿 | 鍘熷洜/鑳屾櫙 | 楠岃瘉鏂瑰紡 | 鏄惁鐮村潖鎺ュ彛 |
 |---|---|---|---|---|---|
-| 2026-07-06 | Claude Opus 4.8 | 初版完成 | M3b 启动 (M3 done 后下一模块, 用户 2026-07-06 拍板) | 14 case 单测 + lint + typecheck | 否 (新建) |
-| 2026-07-06 | Claude Opus 4.8 | 修 vi.spyOn 替换同模块自引用不穿透 bug: 3 个 cache 测试 (case 11/12 + cache stub 直接调用) 报 "Number of calls: 0" / "Cannot read properties of undefined (reading 'length')" / "expected undefined to be null". 根因: ES module live binding 限制, `vi.spyOn(parserWeekly, 'getCachedWeeklyInsight')` 只替换模块 export 命名空间, **不替换** 模块内部函数体持有的原始引用 (M2c handoff §4.6 已踩同款). 解法: 实施侧给 `getOrGenerateWeeklyInsight` 加可选第 4 参数 `cacheHooks?: { get, set }`, 默认走 module-level 函数, 测试可注入 `vi.fn()` — M2c 同款"参数注入"模式. 测试侧: 移除 `vi.spyOn`, 改用 `cacheHooks` 注入. 总改 1 实施函数体 + 2 个 it + 1 个 import. **测试侧改了 `IntelItem extends never` hack (本来就是为了推断 cache 类型, 现在直接 `Awaited<ReturnType<...>>` 推断更直接).** | 用户跑 vitest 报 3 失败 (case 11/12 + cache stub 直接调用) | 待用户重跑 | 否 (内部修复, cacheHooks 是 optional 参数, 默认行为不变) |
-| 2026-07-06 | Claude Opus 4.8 | 修 lint 5 处 `@typescript-eslint/no-unused-vars`: v1 stub 函数 (`getCachedWeeklyInsight` / `cacheWeeklyInsight` / `loadItemsForWeek`) 用下划线前缀参数 (M4 待接入的占位签名), 但 ESLint 默认**不**豁免下划线前缀 (M1b handoff §4.4 + M1d handoff §6 第 2 条已踩同款坑). 改为**不用下划线前缀 + 函数体内 `void weekStart; void weekEnd;` 显式标记** (M1d §6 同款修法). 总改 3 个函数签名 + 3 行 `void` 标记 + 注释. | 用户跑 `npm run lint` 报 5 个 unused-vars error | 待用户重跑 | 否 (内部清理, 不影响行为) |
-| 2026-07-08 | Claude Opus 4.8 | MIN 阈值常量化: 把 `if (items.length < 3)` 改为 `if (items.length < WEEKLY_MIN_ITEMS)`, 从 M1d `llm-client.ts` import 共享常量 (避免两边漂移). 日志 + meta 加 `min: WEEKLY_MIN_ITEMS`. | M1d 同步加 `export const WEEKLY_MIN_ITEMS = 3` + 早退 guard, M3b 阈值常量与 M1d 对齐 (M1d 守 0 条, M3b 守阈值, 双重保险) | vitest +1 case (case 1b: 1/2 条仍调 generateWeekly) | 否 (L2 内部常量替换, generateWeeklyInsight 签名/行为不变) |
-| 2026-07-13 | Claude Opus 4.8 | 加本周→上周 fallback 逻辑: 新增 `getCurrentWeekRange` (本周一~今天, 动态 end) + `pickWeekRangeWithFallback` (决策表: 本周 ≥3 → 本周; 本周 <3 → 上周; 双周都 <3 → 本周 + warn). `generateWeeklyInsight` 默认分支 (无 weekStart/weekEnd + 无 customItems) 走 fallback. 显式 range + customItems 路径不变 (向后兼容 — M6 UI 手动选周 + 旧 case 1/1b/6). +3 case (14/15/16: 本周 ≥3 用本周 / 本周 <3 fallback / 双周都空用本周). 修复 2026-07-13 周一首次跑 ai-hub 0 条空周报问题 (IntelItem 都在本周, 上周空). | 2026-07-13 用户实测遇到 0 条空周报; 用户选 A 方案 (本周 → 上周 fallback); 决策文档 `docs/proposals/2026-07-13-weekly-default-fallback.md` | 待用户重跑 (npx vitest run tests/unit/lib/parser-weekly.test.ts) | 否 (L2 内部行为变更, WeeklyInsight / GenerateWeeklyOptions 接口/签名/字段不变) |
-| 2026-07-13 | Claude Opus 4.8 (follow-up) | v1.1.1 fallback 修后用户实测仍 0 条, 排查发现真根因是 M4 `getIntelItemsInRange` bound 字符串比较 bug (date-only 范围漏掉 full ISO fetched_at, lex 严格小于 bound end). 决策 A 方案: M4 storage-cache 加 `isDateOnly` helper + date-only end 追加 `\uFFFF` 后缀 (lex > 任何 'T...' 分支). +3 case (`storage-cache.test.ts`: full ISO 命中 / 跨日边界 / full ISO 回归保护). 本 M3b handoff §4.8 补充"实际根因是 M4 bound, fallback 仍是必要兜底" — fallback 解决 window mismatch UX, M4 修复解决数据查询 bug, 两者正交. | 2026-07-13 12:06 用户实测: 12 items 入 cache 但 weekly 0 条; bound 字符串 lex 比较 bug; 决策文档 `docs/proposals/2026-07-13-storage-cache-bound-fix.md` | 待用户重跑 (npx vitest run tests/unit/lib/storage-cache.test.ts) | 否 (L2 内部行为修复, `getIntelItemsInRange` 签名/返回类型不变) |
+| 2026-07-06 | Claude Opus 4.8 | 鍒濈増瀹屾垚 | M3b 鍚姩 (M3 done 鍚庝笅涓€妯″潡, 鐢ㄦ埛 2026-07-06 鎷嶆澘) | 14 case 鍗曟祴 + lint + typecheck | 鍚?(鏂板缓) |
+| 2026-07-06 | Claude Opus 4.8 | 淇?vi.spyOn 鏇挎崲鍚屾ā鍧楄嚜寮曠敤涓嶇┛閫?bug: 3 涓?cache 娴嬭瘯 (case 11/12 + cache stub 鐩存帴璋冪敤) 鎶?"Number of calls: 0" / "Cannot read properties of undefined (reading 'length')" / "expected undefined to be null". 鏍瑰洜: ES module live binding 闄愬埗, `vi.spyOn(parserWeekly, 'getCachedWeeklyInsight')` 鍙浛鎹㈡ā鍧?export 鍛藉悕绌洪棿, **涓嶆浛鎹?* 妯″潡鍐呴儴鍑芥暟浣撴寔鏈夌殑鍘熷寮曠敤 (M2c handoff 搂4.6 宸茶俯鍚屾). 瑙ｆ硶: 瀹炴柦渚х粰 `getOrGenerateWeeklyInsight` 鍔犲彲閫夌 4 鍙傛暟 `cacheHooks?: { get, set }`, 榛樿璧?module-level 鍑芥暟, 娴嬭瘯鍙敞鍏?`vi.fn()` 鈥?M2c 鍚屾"鍙傛暟娉ㄥ叆"妯″紡. 娴嬭瘯渚? 绉婚櫎 `vi.spyOn`, 鏀圭敤 `cacheHooks` 娉ㄥ叆. 鎬绘敼 1 瀹炴柦鍑芥暟浣?+ 2 涓?it + 1 涓?import. **娴嬭瘯渚ф敼浜?`IntelItem extends never` hack (鏈潵灏辨槸涓轰簡鎺ㄦ柇 cache 绫诲瀷, 鐜板湪鐩存帴 `Awaited<ReturnType<...>>` 鎺ㄦ柇鏇寸洿鎺?.** | 鐢ㄦ埛璺?vitest 鎶?3 澶辫触 (case 11/12 + cache stub 鐩存帴璋冪敤) | 寰呯敤鎴烽噸璺?| 鍚?(鍐呴儴淇, cacheHooks 鏄?optional 鍙傛暟, 榛樿琛屼负涓嶅彉) |
+| 2026-07-06 | Claude Opus 4.8 | 淇?lint 5 澶?`@typescript-eslint/no-unused-vars`: v1 stub 鍑芥暟 (`getCachedWeeklyInsight` / `cacheWeeklyInsight` / `loadItemsForWeek`) 鐢ㄤ笅鍒掔嚎鍓嶇紑鍙傛暟 (M4 寰呮帴鍏ョ殑鍗犱綅绛惧悕), 浣?ESLint 榛樿**涓?*璞佸厤涓嬪垝绾垮墠缂€ (M1b handoff 搂4.4 + M1d handoff 搂6 绗?2 鏉″凡韪╁悓娆惧潙). 鏀逛负**涓嶇敤涓嬪垝绾垮墠缂€ + 鍑芥暟浣撳唴 `void weekStart; void weekEnd;` 鏄惧紡鏍囪** (M1d 搂6 鍚屾淇硶). 鎬绘敼 3 涓嚱鏁扮鍚?+ 3 琛?`void` 鏍囪 + 娉ㄩ噴. | 鐢ㄦ埛璺?`npm run lint` 鎶?5 涓?unused-vars error | 寰呯敤鎴烽噸璺?| 鍚?(鍐呴儴娓呯悊, 涓嶅奖鍝嶈涓? |
+| 2026-07-08 | Claude Opus 4.8 | MIN 闃堝€煎父閲忓寲: 鎶?`if (items.length < 3)` 鏀逛负 `if (items.length < WEEKLY_MIN_ITEMS)`, 浠?M1d `llm-client.ts` import 鍏变韩甯搁噺 (閬垮厤涓よ竟婕傜Щ). 鏃ュ織 + meta 鍔?`min: WEEKLY_MIN_ITEMS`. | M1d 鍚屾鍔?`export const WEEKLY_MIN_ITEMS = 3` + 鏃╅€€ guard, M3b 闃堝€煎父閲忎笌 M1d 瀵归綈 (M1d 瀹?0 鏉? M3b 瀹堥槇鍊? 鍙岄噸淇濋櫓) | vitest +1 case (case 1b: 1/2 鏉′粛璋?generateWeekly) | 鍚?(L2 鍐呴儴甯搁噺鏇挎崲, generateWeeklyInsight 绛惧悕/琛屼负涓嶅彉) |
+| 2026-07-13 | Claude Opus 4.8 | 鍔犳湰鍛ㄢ啋涓婂懆 fallback 閫昏緫: 鏂板 `getCurrentWeekRange` (鏈懆涓€~浠婂ぉ, 鍔ㄦ€?end) + `pickWeekRangeWithFallback` (鍐崇瓥琛? 鏈懆 鈮? 鈫?鏈懆; 鏈懆 <3 鈫?涓婂懆; 鍙屽懆閮?<3 鈫?鏈懆 + warn). `generateWeeklyInsight` 榛樿鍒嗘敮 (鏃?weekStart/weekEnd + 鏃?customItems) 璧?fallback. 鏄惧紡 range + customItems 璺緞涓嶅彉 (鍚戝悗鍏煎 鈥?M6 UI 鎵嬪姩閫夊懆 + 鏃?case 1/1b/6). +3 case (14/15/16: 鏈懆 鈮? 鐢ㄦ湰鍛?/ 鏈懆 <3 fallback / 鍙屽懆閮界┖鐢ㄦ湰鍛?. 淇 2026-07-13 鍛ㄤ竴棣栨璺?ai-hub 0 鏉＄┖鍛ㄦ姤闂 (IntelItem 閮藉湪鏈懆, 涓婂懆绌?. | 2026-07-13 鐢ㄦ埛瀹炴祴閬囧埌 0 鏉＄┖鍛ㄦ姤; 鐢ㄦ埛閫?A 鏂规 (鏈懆 鈫?涓婂懆 fallback); 鍐崇瓥鏂囨。 `docs/proposals/2026-07-13-weekly-default-fallback.md` | 寰呯敤鎴烽噸璺?(npx vitest run tests/unit/lib/parser-weekly.test.ts) | 鍚?(L2 鍐呴儴琛屼负鍙樻洿, WeeklyInsight / GenerateWeeklyOptions 鎺ュ彛/绛惧悕/瀛楁涓嶅彉) |
+| 2026-07-13 | Claude Opus 4.8 (follow-up) | v1.1.1 fallback 淇悗鐢ㄦ埛瀹炴祴浠?0 鏉? 鎺掓煡鍙戠幇鐪熸牴鍥犳槸 M4 `getIntelItemsInRange` bound 瀛楃涓叉瘮杈?bug (date-only 鑼冨洿婕忔帀 full ISO fetched_at, lex 涓ユ牸灏忎簬 bound end). 鍐崇瓥 A 鏂规: M4 storage-cache 鍔?`isDateOnly` helper + date-only end 杩藉姞 `\uFFFF` 鍚庣紑 (lex > 浠讳綍 'T...' 鍒嗘敮). +3 case (`storage-cache.test.ts`: full ISO 鍛戒腑 / 璺ㄦ棩杈圭晫 / full ISO 鍥炲綊淇濇姢). 鏈?M3b handoff 搂4.8 琛ュ厖"瀹為檯鏍瑰洜鏄?M4 bound, fallback 浠嶆槸蹇呰鍏滃簳" 鈥?fallback 瑙ｅ喅 window mismatch UX, M4 淇瑙ｅ喅鏁版嵁鏌ヨ bug, 涓よ€呮浜? | 2026-07-13 12:06 鐢ㄦ埛瀹炴祴: 12 items 鍏?cache 浣?weekly 0 鏉? bound 瀛楃涓?lex 姣旇緝 bug; 鍐崇瓥鏂囨。 `docs/proposals/2026-07-13-storage-cache-bound-fix.md` | 寰呯敤鎴烽噸璺?(npx vitest run tests/unit/lib/storage-cache.test.ts) | 鍚?(L2 鍐呴儴琛屼负淇, `getIntelItemsInRange` 绛惧悕/杩斿洖绫诲瀷涓嶅彉) |
 
-## 7. 待办
+## 7. 寰呭姙
 
-- [ ] M4 实施时: 实装 `getCachedWeeklyInsight` + `cacheWeeklyInsight` (走 §10.11) — IndexedDB / LocalStorage 二选一
-- [ ] M4 实施时: `loadItemsForWeek` 接 M4 `getIntelItemsInRange(weekStart, weekEnd)` (走 §10.11) — **已实装 2026-07-06, 改 v1.1.1 沿用**
-- [ ] M6 (UI: Weekly) 实施时: 集成本模块,验证 traceId 串联 + markdown 渲染
-- [ ] v2: `crypto.randomUUID()` 浏览器兼容兜底 (M0 happy-dom 已支持,真浏览器全支持, 等真报错再补)
-- [ ] v2: 加 `onError` 回调让 M6 UI 可选降级
-- [ ] v2: 加配置 `minItemsForWeekly` 让用户可调空输入阈值
-- [ ] v2: 走 §10.11 把 M1d 内部 const 统一 export (WEEKLY_PROMPT 也加 export),M3b re-export 占位
-- [ ] v2: research 模块加 `generateResearchInsight` 包装 M3 `summarize` (本 M3b spec §1 偏离的"修复"路径)
-- [ ] v2: 暴露 `usedFallback` 字段到 WeeklyInsight (供 UI 提示"上周数据"标签)
-- [ ] v3: 标题相似度聚类 (M3 parser 升级后再考虑)
+- [ ] M4 瀹炴柦鏃? 瀹炶 `getCachedWeeklyInsight` + `cacheWeeklyInsight` (璧?搂10.11) 鈥?IndexedDB / LocalStorage 浜岄€変竴
+- [ ] M4 瀹炴柦鏃? `loadItemsForWeek` 鎺?M4 `getIntelItemsInRange(weekStart, weekEnd)` (璧?搂10.11) 鈥?**宸插疄瑁?2026-07-06, 鏀?v1.1.1 娌跨敤**
+- [ ] M6 (UI: Weekly) 瀹炴柦鏃? 闆嗘垚鏈ā鍧?楠岃瘉 traceId 涓茶仈 + markdown 娓叉煋
+- [ ] v2: `crypto.randomUUID()` 娴忚鍣ㄥ吋瀹瑰厹搴?(M0 happy-dom 宸叉敮鎸?鐪熸祻瑙堝櫒鍏ㄦ敮鎸? 绛夌湡鎶ラ敊鍐嶈ˉ)
+- [ ] v2: 鍔?`onError` 鍥炶皟璁?M6 UI 鍙€夐檷绾?
+- [ ] v2: 鍔犻厤缃?`minItemsForWeekly` 璁╃敤鎴峰彲璋冪┖杈撳叆闃堝€?
+- [ ] v2: 璧?搂10.11 鎶?M1d 鍐呴儴 const 缁熶竴 export (WEEKLY_PROMPT 涔熷姞 export),M3b re-export 鍗犱綅
+- [ ] v2: research 妯″潡鍔?`generateResearchInsight` 鍖呰 M3 `summarize` (鏈?M3b spec 搂1 鍋忕鐨?淇"璺緞)
+- [ ] v2: 鏆撮湶 `usedFallback` 瀛楁鍒?WeeklyInsight (渚?UI 鎻愮ず"涓婂懆鏁版嵁"鏍囩)
+- [ ] v3: 鏍囬鐩镐技搴﹁仛绫?(M3 parser 鍗囩骇鍚庡啀鑰冭檻)
 
 ---
 
-## 自检清单 (M3b 完成后)
+## 鑷娓呭崟 (M3b 瀹屾垚鍚?
 
 ```
-✅ §2 对外接口 与代码 export 一致 (6 个 export: WeeklyInsight / GenerateWeeklyOptions / weeklyCacheKey / getCachedWeeklyInsight / cacheWeeklyInsight / generateWeeklyInsight / getOrGenerateWeeklyInsight)
-✅ §3 实现摘要 概述所有关键技术决策 (包装 M1d / cache stub 策略 / getCurrentWeekRange / getLastWeekRange / pickWeekRangeWithFallback / Top 5 排序 / 失败不静默)
-✅ §4 已知坑 列 8 大类 (spec 偏离 / M1d 1 行 / 失败兜底 / vitest / cache stub / loadItemsForWeek stub / 空输入 warn / v1.1.1 fallback 决策)
-✅ §5 调试入口 路径齐全 (URL ?debug=* / 1 个测试文件 / 集成验证占位)
-✅ §6 AI 修改记录 2 行 (本次完成 v1.1.1 + 之前 v1.0.1)
-✅ §7 待办 10 条 (含 M4/M6/v2/v3 路线)
-✅ 18 个单测目标 ≥ 85% 覆盖, 含主流程 10 + cache 2 + helper 1 + cache stub 直接调用 2 + fallback 3
+鉁?搂2 瀵瑰鎺ュ彛 涓庝唬鐮?export 涓€鑷?(6 涓?export: WeeklyInsight / GenerateWeeklyOptions / weeklyCacheKey / getCachedWeeklyInsight / cacheWeeklyInsight / generateWeeklyInsight / getOrGenerateWeeklyInsight)
+鉁?搂3 瀹炵幇鎽樿 姒傝堪鎵€鏈夊叧閿妧鏈喅绛?(鍖呰 M1d / cache stub 绛栫暐 / getCurrentWeekRange / getLastWeekRange / pickWeekRangeWithFallback / Top 5 鎺掑簭 / 澶辫触涓嶉潤榛?
+鉁?搂4 宸茬煡鍧?鍒?8 澶х被 (spec 鍋忕 / M1d 1 琛?/ 澶辫触鍏滃簳 / vitest / cache stub / loadItemsForWeek stub / 绌鸿緭鍏?warn / v1.1.1 fallback 鍐崇瓥)
+鉁?搂5 璋冭瘯鍏ュ彛 璺緞榻愬叏 (URL ?debug=* / 1 涓祴璇曟枃浠?/ 闆嗘垚楠岃瘉鍗犱綅)
+鉁?搂6 AI 淇敼璁板綍 2 琛?(鏈瀹屾垚 v1.1.1 + 涔嬪墠 v1.0.1)
+鉁?搂7 寰呭姙 10 鏉?(鍚?M4/M6/v2/v3 璺嚎)
+鉁?18 涓崟娴嬬洰鏍?鈮?85% 瑕嗙洊, 鍚富娴佺▼ 10 + cache 2 + helper 1 + cache stub 鐩存帴璋冪敤 2 + fallback 3
 ```
 
-## 待用户执行 (per ai-workflow §4.1 Bash 自约束)
+## 寰呯敤鎴锋墽琛?(per ai-workflow 搂4.1 Bash 鑷害鏉?
 
-> AI 不替用户跑 npm / git, 请在终端执行:
+> AI 涓嶆浛鐢ㄦ埛璺?npm / git, 璇峰湪缁堢鎵ц:
 
 ```bash
 cd G:\ai-hub-project\ai-hub
 
-# 1) 跑 M3b 测试 (v1.1.1 = 18 case, 含 fallback 3 case)
+# 1) 璺?M3b 娴嬭瘯 (v1.1.1 = 18 case, 鍚?fallback 3 case)
 npx vitest run tests/unit/lib/parser-weekly.test.ts
 
-# 2) 跑全套 (确保没破坏 M0/M1/M2a/b/c/M3)
+# 2) 璺戝叏濂?(纭繚娌＄牬鍧?M0/M1/M2a/b/c/M3)
 npm test
 
 # 3) lint
@@ -243,15 +243,15 @@ npm run lint
 npm run typecheck
 ```
 
-如有失败, 把报错贴回来, 我按 §10.17 自检流程定位修复。
+濡傛湁澶辫触, 鎶婃姤閿欒创鍥炴潵, 鎴戞寜 搂10.17 鑷娴佺▼瀹氫綅淇銆?
 
 ---
 
-> **本模块版本**: v1.1 (2026-07-06) → v1.1.1 (2026-07-13 fallback)
+> **鏈ā鍧楃増鏈?*: v1.1 (2026-07-06) 鈫?v1.1.1 (2026-07-13 fallback)
 >
-> **M3 序列完成**: M3 + M3b — parser 全部到位
+> **M3 搴忓垪瀹屾垚**: M3 + M3b 鈥?parser 鍏ㄩ儴鍒颁綅
 >
-> **下一步**: M3b done 后,可开 M4 (storage, 优先接入 M3b cache stub + M3 classify 兜底) 或 M5 (UI: Intel) 或 M6 (UI: Weekly)
+> **涓嬩竴姝?*: M3b done 鍚?鍙紑 M4 (storage, 浼樺厛鎺ュ叆 M3b cache stub + M3 classify 鍏滃簳) 鎴?M5 (UI: Intel) 鎴?M6 (UI: Weekly)
 >
-> **关联**: PRD v1.4 §4.4 · §10.5 调试/trace · §10.11 接口变更协议
-> **本次决策**: `docs/proposals/2026-07-13-weekly-default-fallback.md`
+> **鍏宠仈**: PRD v1.4 搂4.4 路 搂10.5 璋冭瘯/trace 路 搂10.11 鎺ュ彛鍙樻洿鍗忚
+> **鏈鍐崇瓥**: `docs/proposals/2026-07-13-weekly-default-fallback.md`
