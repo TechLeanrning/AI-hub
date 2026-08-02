@@ -1,11 +1,12 @@
 <script setup lang="ts">
 // src/components/weekly/GitHubWeeklyCard.vue
-// v1.1.39 (per 用户需求): 周报 GitHub 板块 — 本周新增 AI 项目语言占比饼图 + 万星 Top3 链接
+// v1.1.39 (per 用户需求): 周报 GitHub 板块 — 本周新增 AI 项目领域占比饼图 + 万星 Top3 链接
+// v1.1.42: 饼图维度从"语言"改为"AI 领域" (LLM/Agent/MCP/多模态等, 用户需求 "分类了解 ai 的趋势占比")
 //
 // 设计要点:
 // - 零依赖 SVG 饼图 (项目 M0 锁包, 不引 ECharts); hover 扇区高亮 + legend 联动
 // - 点击 legend 行展开该类 Top5 repo 列表 (交互增值项)
-// - 万星 Top3 卡片: 可点击外链 + star 数; fallback=true 时显示 "本周活跃" 徽标
+// - 万星 Top3 卡片: 可点击外链 + star 数 + 项目简介 (GitHub 原生描述, v1.1.42 无描述时显示语言/星数兜底); fallback=true 时显示 "本周活跃" 徽标
 // - stat 由 parser-weekly 写入 WeeklyInsight.meta.github (旧周报无该字段 → 父组件 v-if 不渲染)
 // - 空态: 本周无新增 AI 项目时显示提示
 
@@ -116,14 +117,14 @@ const isEmpty = computed(() => slices.value.length === 0)
     </div>
 
     <template v-else>
-      <!-- ① 语言占比饼图 + legend -->
+      <!-- ① AI 领域占比饼图 + legend -->
       <div class="grid gap-6 md:grid-cols-[auto_1fr]">
         <div class="relative mx-auto h-48 w-48">
           <svg
             viewBox="0 0 200 200"
             class="h-full w-full"
             role="img"
-            aria-label="GitHub 新增 AI 项目语言占比饼图"
+            aria-label="GitHub 新增 AI 项目领域占比饼图"
             data-test="github-pie"
           >
             <path
@@ -250,12 +251,20 @@ const isEmpty = computed(() => slices.value.length === 0)
             <div class="mt-1 flex items-center gap-1 text-xs text-gray-500 dark:text-gray-400">
               <span>⭐ {{ formatStars(repo.stars) }}</span>
               <span v-if="repo.language">· {{ repo.language }}</span>
+              <span v-else>· AI 开源项目</span>
             </div>
             <p
               v-if="repo.description"
               class="mt-1 line-clamp-2 text-xs text-gray-500 dark:text-gray-400"
             >
               {{ repo.description }}
+            </p>
+            <p
+              v-else
+              class="mt-1 line-clamp-2 text-xs text-gray-400 dark:text-gray-500"
+              data-test="repo-no-desc"
+            >
+              {{ repo.fallback ? '本周社区活跃的 AI 开源项目' : '本周新增的高星 AI 开源项目' }}
             </p>
           </a>
         </div>

@@ -11,9 +11,9 @@ const baseStat: GitHubWeeklyStat = {
   weekEnd: '2026-08-02',
   total: 42,
   typeDistribution: [
-    { label: 'Python', count: 20, percent: 47.6, repos: [{ fullName: 'py/a', url: 'https://github.com/py/a', stars: 500 }] },
-    { label: 'TypeScript', count: 12, percent: 28.6, repos: [] },
-    { label: 'Rust', count: 10, percent: 23.8, repos: [] }
+    { label: '大模型 LLM', count: 20, percent: 47.6, repos: [{ fullName: 'py/a', url: 'https://github.com/py/a', stars: 500 }] },
+    { label: '智能体 Agent', count: 12, percent: 28.6, repos: [] },
+    { label: 'MCP 协议', count: 10, percent: 23.8, repos: [] }
   ],
   topRepos: [
     { fullName: 'openai/agent-sdk', url: 'https://github.com/openai/agent-sdk', stars: 32000, description: 'Agent SDK', language: 'Python', fallback: false },
@@ -46,9 +46,9 @@ describe('v1.1.39 GitHubWeeklyCard', () => {
     const w = mountCard(baseStat)
     const legends = w.findAll('[data-test^="legend-"]')
     expect(legends).toHaveLength(3)
-    expect(w.text()).toContain('Python')
+    expect(w.text()).toContain('大模型 LLM')
     expect(w.text()).toContain('47.6%')
-    expect(w.text()).toContain('TypeScript')
+    expect(w.text()).toContain('智能体 Agent')
   })
 
   it('万星 Top3: 渲染链接 + star 格式化 (万)', () => {

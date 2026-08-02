@@ -5,7 +5,7 @@
 // - 周报生成时额外调 GitHub search API (与 Daily 抓取互不干扰, Daily 每 topic 只 2 条不够统计)
 // - 主查询: created:>weekStart (本周新增) × 4 AI topic, sort=stars, 各 per_page=50 → 合并去重
 //   (GitHub search API 不支持跨 topic OR — 422, 与 sources-github.ts 同款拆分策略)
-// - 聚合: primary language 占比 (纯统计, 不调 LLM 不烧配额)
+// - 聚合: AI 领域占比 (v1.1.42: 按 topics 关键词归类 — LLM/Agent/MCP/多模态/推理/工具/数据, 非编程语言)
 // - 万星 Top3: stargazers_count > 10000 降序取 3; 无万星 → 本周活跃 (pushed) Top1 兜底
 // - 单 topic 失败 allSettled 吞掉 (与其他源一致); 全部失败 → null (parser 层 safeCall 再兜一层)
 // - 请求量: 主查询 4 次 + 兜底最多 4 次 = 8 req/h (无 token 60/h 限制内, 周报生成频率低)
@@ -28,11 +28,38 @@ interface GHRepo {
   language: string | null
   description: string | null
   pushed_at: string
+  /** v1.1.42: GitHub topics 数组 — 领域分类依据 */
+  topics?: string[]
 }
 
 interface SearchResponse {
   total_count: number
   items: GHRepo[]
+}
+
+// === v1.1.42: AI 领域分类规则 (topics 关键词 → 领域, 按优先级匹配) ===
+// 用户需求: "分类了解 ai 的趋势占比" — 不再按编程语言 (Python/TS) 聚合, 改按 AI 领域
+// 规则顺序 = 优先级 (MCP 最具体放最前, 数据/工具最宽泛放最后); 无匹配 → '其他'
+
+const DOMAIN_RULES: Array<{ label: string; keywords: string[] }> = [
+  { label: 'MCP 协议', keywords: ['mcp', 'model-context-protocol'] },
+  { label: '智能体 Agent', keywords: ['agent', 'ai-agent', 'multi-agent', 'autonomous', 'copilot'] },
+  { label: '大模型 LLM', keywords: ['llm', 'large-language', 'gpt', 'openai', 'chatbot', 'rag', 'prompt', 'transformer', 'finetun', 'fine-tun'] },
+  { label: '多模态', keywords: ['multimodal', 'vision', 'image', 'audio', 'speech', 'asr', 'tts', 'video'] },
+  { label: '推理与训练', keywords: ['inference', 'training', 'serving', 'cuda', 'gpu', 'accelerat'] },
+  { label: '开发者工具', keywords: ['tool', 'sdk', 'api', 'cli', 'framework', 'developer-tools', 'ide', 'plugin', 'library'] },
+  { label: '数据与向量库', keywords: ['dataset', 'data', 'embedding', 'vector', 'database', 'retrieval'] }
+]
+
+/** 单个 repo → AI 领域 (topics 关键词匹配, 无 topics/无匹配 → '其他') */
+export function classifyDomain(topics: string[] | undefined): string {
+  if (!topics || topics.length === 0) return '其他'
+  for (const rule of DOMAIN_RULES) {
+    if (rule.keywords.some((k) => topics.some((t) => t.toLowerCase().includes(k)))) {
+      return rule.label
+    }
+  }
+  return '其他'
 }
 
 /** 单次 topic 查询; 失败抛错 (调用方 allSettled 处理) */
@@ -90,16 +117,16 @@ async function searchAI(
   return { repos, total, succeeded }
 }
 
-/** 按 primary language 聚合 → 占比切片 (top 8 类 + 其余并 '其他') */
-export function aggregateByLanguage(repos: GHRepo[]): GitHubTypeSlice[] {
+/** 按 AI 领域聚合 → 占比切片 (top 8 类 + 其余并 '其他') — v1.1.42: language → domain */
+export function aggregateByDomain(repos: GHRepo[]): GitHubTypeSlice[] {
   if (repos.length === 0) return []
 
   const groups = new Map<string, GHRepo[]>()
   for (const repo of repos) {
-    const lang = repo.language ?? 'Unknown'
-    const list = groups.get(lang)
+    const domain = classifyDomain(repo.topics)
+    const list = groups.get(domain)
     if (list) list.push(repo)
-    else groups.set(lang, [repo])
+    else groups.set(domain, [repo])
   }
 
   const sorted = [...groups.entries()]
@@ -137,6 +164,9 @@ export function aggregateByLanguage(repos: GHRepo[]): GitHubTypeSlice[] {
   }))
 }
 
+/** 兼容旧名 (v1.1.39 按语言聚合, v1.1.42 已改领域 — 保留别名避免破旧调用) */
+export const aggregateByLanguage = aggregateByDomain
+
 /**
  * 拉取并聚合本周 GitHub 数据 (周报 meta.github)
  * @param weekStart 周一 YYYY-MM-DD (created:> 边界)
@@ -157,8 +187,8 @@ export async function fetchGitHubWeeklyStats(
       return null
     }
 
-    // 2. 类型占比 (language)
-    const typeDistribution = aggregateByLanguage(repos)
+    // 2. 领域占比 (AI 领域, v1.1.42: 语言 → 领域)
+    const typeDistribution = aggregateByDomain(repos)
 
     // 3. 万星 Top3 (本周新增)
     let topRepos: GitHubTopRepo[] = repos

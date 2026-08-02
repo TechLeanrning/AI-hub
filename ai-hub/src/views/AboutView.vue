@@ -1,9 +1,8 @@
 <script setup lang="ts">
 // src/views/AboutView.vue
-// M9 静态关于页 → v1.1.41 改造 (per 用户需求 "说明是免费开源的, 可以提供赞赏码"):
-// - 定位从"私有商业化"改为"免费开源" (v1 定位, v2 再考虑商业化)
-// - 新增赞赏码区块 (public/reward.jpg, 微信赞赏码)
-// - 保留项目介绍 / 规格 / LLM 供应商 / 数据源 / 架构原则
+// M9 静态关于页 → v1.1.41 改造 (per 用户需求):
+//   - 版本更新 + 保留「免费开源」「产品定位」, 下方改为功能介绍 (不暴露技术细节)
+//   - 移除: PRD/圣经/模块状态/技术栈/数据源/LLM 供应商/架构原则 (内部信息)
 // 不引依赖, 不调 store, 纯静态
 </script>
 
@@ -17,11 +16,11 @@
         🧠 AI Hub
       </h1>
       <p class="mt-2 text-sm text-gray-600 dark:text-gray-400">
-        AI Intelligence Hub · v0.1 · M0-M9 done
+        AI Intelligence Hub · 版本 v1.1.41
       </p>
     </header>
 
-    <!-- v1.1.41: 免费开源声明 (原"私有商业化"定位移除, v2 再考虑商业化) -->
+    <!-- 免费开源声明 (保留) -->
     <div
       class="rounded-lg border border-green-200 bg-green-50 p-4 dark:border-green-800 dark:bg-green-900/30"
       data-test="open-source"
@@ -36,6 +35,7 @@
       </p>
     </div>
 
+    <!-- 赞赏码 -->
     <div
       class="rounded-lg border border-gray-200 bg-white p-4 text-center dark:border-gray-700 dark:bg-gray-800"
       data-test="reward"
@@ -54,6 +54,7 @@
       </p>
     </div>
 
+    <!-- 产品定位 (保留) -->
     <div
       class="rounded-lg border border-blue-200 bg-blue-50 p-4 dark:border-blue-800 dark:bg-blue-900/30"
       data-test="positioning"
@@ -66,55 +67,74 @@
         不是 AI 助手, 不是 AI 搜索, 不是 AI 资讯 ——
         而是<strong>帮你理解 AI 正在发生什么变化、哪些变化重要、该关注什么、该做什么</strong>。
       </p>
-      <p class="mt-2 text-xs text-blue-700 dark:text-blue-400">
-        —— 圣经 v1.2 §A 一句话定位
-      </p>
     </div>
 
-    <section data-test="specs">
-      <h2 class="mb-2 text-base font-semibold text-gray-900 dark:text-gray-100">
-        规格 & 文档
+    <!-- v1.1.41: 功能介绍 (面向用户, 不暴露技术细节) -->
+    <section data-test="features">
+      <h2 class="mb-3 text-base font-semibold text-gray-900 dark:text-gray-100">
+        ✨ 功能介绍
       </h2>
-      <ul class="space-y-1 text-sm text-gray-700 dark:text-gray-300">
-        <li>📘 <strong>PRD</strong>: v1.5 (2026-07-03) — 9.5/10 工程宪法</li>
-        <li>📕 <strong>产品圣经</strong>: v1.2 (2026-07-07 修补) — 13/13 决策拍板</li>
-        <li>🛠️ <strong>模块</strong>: M0-M9 全部 done (15 个模块)</li>
-        <li>📦 <strong>技术栈</strong>: Vue 3.5 + TypeScript strict + Vite + Pinia + Tailwind + IndexedDB</li>
-      </ul>
-    </section>
+      <div class="space-y-3">
+        <div
+          class="rounded-lg border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-800"
+          data-test="feature-daily"
+        >
+          <h3 class="text-sm font-semibold text-gray-900 dark:text-gray-100">
+            ⭐ Today's Pick
+          </h3>
+          <p class="mt-1 text-sm text-gray-600 dark:text-gray-400">
+            每天精选最重要的 AI 情报, 5 分钟掌握行业动态。汇集 GitHub 热点、AI 新闻、官方博客等多元信息源, 自动筛选出值得关注的内容。
+          </p>
+        </div>
 
-    <section data-test="llm-providers">
-      <h2 class="mb-2 text-base font-semibold text-gray-900 dark:text-gray-100">
-        LLM 供应商
-      </h2>
-      <ul class="space-y-1 text-sm text-gray-700 dark:text-gray-300">
-        <li>🔥 <strong>DeepSeek V4-Flash</strong>: 主力 (v1.1.25 全切, Responses API) — chat 推理 + 内置联网搜索</li>
-        <li>⭐ <strong>Today's Pick</strong>: 每天 1 条 Top Pick (Top 1 of the day, 5 分钟认知仪式)</li>
-      </ul>
-    </section>
+        <div
+          class="rounded-lg border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-800"
+          data-test="feature-weekly"
+        >
+          <h3 class="text-sm font-semibold text-gray-900 dark:text-gray-100">
+            📊 Weekly Insight
+          </h3>
+          <p class="mt-1 text-sm text-gray-600 dark:text-gray-400">
+            每周趋势洞察与深度总结, 附 GitHub 本周 AI 趋势 (热门项目、技术方向占比), 帮你把握一周的行业脉络。
+          </p>
+        </div>
 
-    <section data-test="data-sources">
-      <h2 class="mb-2 text-base font-semibold text-gray-900 dark:text-gray-100">
-        数据采集 (v2 五源)
-      </h2>
-      <ul class="space-y-1 text-sm text-gray-700 dark:text-gray-300">
-        <li>📡 <strong>直接抓取</strong>: GitHub Trending + 国内 RSS (雷锋/开源中国/36氪) + 官方镜像 (OpenAI/DeepMind/arXiv/HF)</li>
-        <li>🤖 <strong>联网搜索</strong>: DeepSeek web_search + 博查 + Tavily (三源融合)</li>
-        <li>⏰ <strong>服务端预抓取</strong>: 宝塔计划任务每天 03:00 跑 scripts/prefetch.mjs, 打开即见今日内容</li>
-      </ul>
-    </section>
+        <div
+          class="rounded-lg border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-800"
+          data-test="feature-infra"
+        >
+          <h3 class="text-sm font-semibold text-gray-900 dark:text-gray-100">
+            💸 Infra 模型市场
+          </h3>
+          <p class="mt-1 text-sm text-gray-600 dark:text-gray-400">
+            主流 AI 模型多维能力对比、厂商动态与活动、LLM API 价格参考 —— 选型、比价一目了然。
+          </p>
+        </div>
 
-    <section data-test="architecture">
-      <h2 class="mb-2 text-base font-semibold text-gray-900 dark:text-gray-100">
-        架构原则
-      </h2>
-      <ul class="space-y-1 text-sm text-gray-700 dark:text-gray-300">
-        <li>🧩 <strong>解耦优先</strong>: 9 个 lib/* 模块独立可测、独立替换</li>
-        <li>📐 <strong>上下文可控</strong>: 每模块规格 &lt; 30k tokens</li>
-        <li>🤝 <strong>AI 友好协作</strong>: 标准化工作流 + 交接文档 + 单元测试强制</li>
-        <li>💰 <strong>成本可控</strong>: DeepSeek 单源路由 + 每天 1 轮预抓取 + 手动抓取</li>
-        <li>🔒 <strong>隐私优先</strong>: 用户偏好存 LocalStorage, 不上传任何行为</li>
-      </ul>
+        <div
+          class="rounded-lg border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-800"
+          data-test="feature-decision"
+        >
+          <h3 class="text-sm font-semibold text-gray-900 dark:text-gray-100">
+            🎯 决策卡
+          </h3>
+          <p class="mt-1 text-sm text-gray-600 dark:text-gray-400">
+            每条情报附带 AI 行动建议: 影响等级、风险提示、具体行动项与时间窗口 —— 不止是看, 更是"该做什么"。
+          </p>
+        </div>
+
+        <div
+          class="rounded-lg border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-800"
+          data-test="feature-admin"
+        >
+          <h3 class="text-sm font-semibold text-gray-900 dark:text-gray-100">
+            🔐 管理员模式
+          </h3>
+          <p class="mt-1 text-sm text-gray-600 dark:text-gray-400">
+            管理员登录后可按需手动刷新 Daily / Weekly / Infra 数据, 随时获取最新内容。
+          </p>
+        </div>
+      </div>
     </section>
 
     <footer class="text-center">

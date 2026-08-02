@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // src/components/layout/AppHeader.vue
 // M0 + M9: 顶部 nav 升级 3 → 5 Tab (Home / Daily / Weekly / Infra / Settings)
-// 圣经 K.4 拍板 (v1.2) — 严格 5 路由, About 不放顶部 nav (Settings 底部链接可达)
+// 圣经 K.4 拍板 (v1.2) — 严格 5 路由
+// v1.1.41 破例: 加 About (用户需求 "关于页面没显示出来" — 原只在 Home/Settings 底部小链接, 找不到) + Login 入口
 // 不接 AppSidebar / ui.store.sidebarOpen (M9 范围外, v2 再优化)
 
 import { RouterLink } from 'vue-router'
@@ -71,6 +72,14 @@ function handleLogout(): void {
             data-test="tab-settings"
           >
             Settings
+          </RouterLink>
+          <RouterLink
+            to="/about"
+            class="hover:underline"
+            active-class="font-bold text-blue-600 dark:text-blue-400"
+            data-test="tab-about"
+          >
+            About
           </RouterLink>
         </nav>
       </div>

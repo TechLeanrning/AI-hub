@@ -62,10 +62,10 @@ export interface WeeklyInsight {
 
 // === v1.1.39 GitHub 周报板块类型 (proposal 2026-08-02) ===
 
-/** 单个类型切片 (饼图扇区) */
+/** 单个类型切片 (饼图扇区) — v1.1.42: label 为 AI 领域 (LLM/Agent/MCP 等), 非编程语言 */
 export interface GitHubTypeSlice {
-  label: string // primary language, 'Unknown' 兜底
-  count: number // 该语言 repo 数
+  label: string // AI 领域, '其他' 兜底
+  count: number // 该领域 repo 数
   percent: number // 0-100, 1 位小数
   repos: Array<{ fullName: string; url: string; stars: number }> // 该类 Top 5 (交互展开用)
 }

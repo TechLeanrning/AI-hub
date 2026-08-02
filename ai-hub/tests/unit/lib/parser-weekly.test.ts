@@ -399,7 +399,7 @@ describe('M3b parser-weekly', () => {
       weekStart: '2026-07-27',
       weekEnd: '2026-08-02',
       total: 42,
-      typeDistribution: [{ label: 'Python', count: 20, percent: 47.6, repos: [] }],
+      typeDistribution: [{ label: '大模型 LLM', count: 20, percent: 47.6, repos: [] }],
       topRepos: [{ fullName: 'openai/agent-sdk', url: 'https://github.com/openai/agent-sdk', stars: 32000, language: 'Python', fallback: false }],
       generatedAt: '2026-08-02T00:00:00Z'
     }

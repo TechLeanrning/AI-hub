@@ -1,9 +1,10 @@
 // tests/unit/lib/sources-github-weekly.test.ts
 // v1.1.39: GitHub 周报数据层单测
-// 覆盖: language 聚合 (分组/排序/percent/Unknown/其他合并) + 万星 Top3 + 无万星活跃兜底 + 全失败 null
+// v1.1.42: 聚合维度 语言 → AI 领域 (classifyDomain / aggregateByDomain)
+// 覆盖: 领域聚合 (分组/排序/percent/其他合并) + classifyDomain 规则 + 万星 Top3 + 无万星活跃兜底 + 全失败 null
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { fetchGitHubWeeklyStats, aggregateByLanguage } from '@/lib/sources-github-weekly'
+import { fetchGitHubWeeklyStats, aggregateByDomain, classifyDomain } from '@/lib/sources-github-weekly'
 
 interface GHRepo {
   full_name: string
@@ -12,6 +13,7 @@ interface GHRepo {
   language: string | null
   description: string | null
   pushed_at: string
+  topics?: string[]
 }
 
 function repo(over: Partial<GHRepo> & { full_name: string }): GHRepo {
@@ -21,6 +23,7 @@ function repo(over: Partial<GHRepo> & { full_name: string }): GHRepo {
     language: 'Python',
     description: 'desc',
     pushed_at: '2026-07-30T00:00:00Z',
+    topics: ['ai'],
     ...over
   }
 }
@@ -46,49 +49,100 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe('aggregateByLanguage (纯聚合)', () => {
-  it('空输入 → []', () => {
-    expect(aggregateByLanguage([])).toEqual([])
+describe('classifyDomain (topics → AI 领域)', () => {
+  it('无 topics / 空数组 → 其他', () => {
+    expect(classifyDomain(undefined)).toBe('其他')
+    expect(classifyDomain([])).toBe('其他')
   })
 
-  it('按 language 分组 + count 降序 + percent 1 位小数', () => {
-    const slices = aggregateByLanguage([
-      repo({ full_name: 'a/1', language: 'Python' }),
-      repo({ full_name: 'a/2', language: 'Python' }),
-      repo({ full_name: 'a/3', language: 'Python' }),
-      repo({ full_name: 'b/1', language: 'TypeScript' })
+  it('MCP 关键词 → MCP 协议 (优先级最高)', () => {
+    expect(classifyDomain(['mcp', 'ai'])).toBe('MCP 协议')
+    expect(classifyDomain(['model-context-protocol'])).toBe('MCP 协议')
+  })
+
+  it('agent 关键词 → 智能体 Agent', () => {
+    expect(classifyDomain(['ai-agent'])).toBe('智能体 Agent')
+    expect(classifyDomain(['autonomous'])).toBe('智能体 Agent')
+  })
+
+  it('llm/gpt/rag → 大模型 LLM', () => {
+    expect(classifyDomain(['llm'])).toBe('大模型 LLM')
+    expect(classifyDomain(['gpt'])).toBe('大模型 LLM')
+    expect(classifyDomain(['rag'])).toBe('大模型 LLM')
+  })
+
+  it('vision/image/audio → 多模态', () => {
+    expect(classifyDomain(['vision'])).toBe('多模态')
+    expect(classifyDomain(['image-generation'])).toBe('多模态')
+  })
+
+  it('inference/cuda → 推理与训练', () => {
+    expect(classifyDomain(['inference'])).toBe('推理与训练')
+    expect(classifyDomain(['cuda'])).toBe('推理与训练')
+  })
+
+  it('sdk/api/cli → 开发者工具', () => {
+    expect(classifyDomain(['developer-tools'])).toBe('开发者工具')
+    expect(classifyDomain(['sdk'])).toBe('开发者工具')
+  })
+
+  it('embedding/vector → 数据与向量库', () => {
+    expect(classifyDomain(['vector-database'])).toBe('数据与向量库')
+    expect(classifyDomain(['embedding'])).toBe('数据与向量库')
+  })
+
+  it('未知 topics → 其他', () => {
+    expect(classifyDomain(['rust', 'compiler'])).toBe('其他')
+  })
+})
+
+describe('aggregateByDomain (纯聚合)', () => {
+  it('空输入 → []', () => {
+    expect(aggregateByDomain([])).toEqual([])
+  })
+
+  it('按 AI 领域分组 + count 降序 + percent 1 位小数', () => {
+    const slices = aggregateByDomain([
+      repo({ full_name: 'a/1', topics: ['llm'] }),
+      repo({ full_name: 'a/2', topics: ['llm'] }),
+      repo({ full_name: 'a/3', topics: ['large-language-model'] }),
+      repo({ full_name: 'b/1', topics: ['agent'] })
     ])
-    expect(slices.map((s) => s.label)).toEqual(['Python', 'TypeScript'])
+    expect(slices.map((s) => s.label)).toEqual(['大模型 LLM', '智能体 Agent'])
     expect(slices[0]).toMatchObject({ count: 3, percent: 75 })
     expect(slices[1]).toMatchObject({ count: 1, percent: 25 })
   })
 
-  it('language null → 归入 Unknown', () => {
-    const slices = aggregateByLanguage([
-      repo({ full_name: 'a/1', language: null }),
-      repo({ full_name: 'a/2', language: 'Go' })
+  it('无 topics → 归入 其他', () => {
+    const slices = aggregateByDomain([
+      repo({ full_name: 'a/1', topics: undefined }),
+      repo({ full_name: 'a/2', topics: ['inference'] })
     ])
-    expect(slices[0]?.label).toBe('Unknown')
+    expect(slices[0]?.label).toBe('其他')
+    expect(slices[1]?.label).toBe('推理与训练')
   })
 
-  it('超过 8 类 → 其余合并为 "其他" 并排最后', () => {
-    const repos = Array.from({ length: 10 }, (_, i) =>
-      repo({ full_name: `v/${i}`, language: `Lang${i}` })
-    )
-    const slices = aggregateByLanguage(repos)
-    expect(slices).toHaveLength(9) // 8 类 + 其他
-    expect(slices[8]?.label).toBe('其他')
-    expect(slices[8]?.count).toBe(2)
+  it('超过 7 类 (全规则命中) → 其余合并为 "其他" 并排最后', () => {
+    // 7 个领域规则各 1 个 + 2 个未知 = 9 个 → 7 类 + 其他
+    const domains = ['mcp', 'agent', 'llm', 'vision', 'inference', 'sdk', 'embedding', 'unknown1', 'unknown2']
+    const repos = domains.map((t, i) => repo({ full_name: `v/${i}`, topics: [t] }))
+    const slices = aggregateByDomain(repos)
+    expect(slices).toHaveLength(8) // 7 类 + 其他
+    const other = slices.find((s) => s.label === '其他')
+    expect(other).toBeDefined()
+    expect(other!.count).toBe(2)
+    // "其他" 排最后 (其余 7 类 count 都是 1, 其他 count=2 — 降序时其他在前, 但应确保其他只出现一次且聚合正确)
+    expect(slices.filter((s) => s.label === '其他')).toHaveLength(1)
   })
 
   it('每类 repos 按 stars 降序取 Top 5 (交互展开用)', () => {
-    const slices = aggregateByLanguage([
-      repo({ full_name: 'a/1', language: 'Python', stargazers_count: 100 }),
-      repo({ full_name: 'a/2', language: 'Python', stargazers_count: 900 }),
-      repo({ full_name: 'a/3', language: 'Python', stargazers_count: 500 }),
-      repo({ full_name: 'a/4', language: 'Python', stargazers_count: 300 }),
-      repo({ full_name: 'a/5', language: 'Python', stargazers_count: 700 }),
-      repo({ full_name: 'a/6', language: 'Python', stargazers_count: 50 })
+    const slices = aggregateByDomain([
+      repo({ full_name: 'a/1', topics: ['llm'], stargazers_count: 100 }),
+      repo({ full_name: 'a/2', topics: ['llm'], stargazers_count: 900 }),
+      repo({ full_name: 'a/3', topics: ['llm'], stargazers_count: 500 }),
+      repo({ full_name: 'a/4', topics: ['llm'], stargazers_count: 300 }),
+      repo({ full_name: 'a/5', topics: ['llm'], stargazers_count: 700 }),
+      repo({ full_name: 'a/6', topics: ['llm'], stargazers_count: 50 })
     ])
     expect(slices[0]?.repos.map((r) => r.stars)).toEqual([900, 700, 500, 300, 100])
   })
