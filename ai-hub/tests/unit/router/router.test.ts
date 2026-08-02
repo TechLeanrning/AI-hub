@@ -30,12 +30,12 @@ beforeEach(() => {
 })
 
 describe('M9 router', () => {
-  it('路由表 9 条 (5 主 + insight + event + about + not-found)', () => {
-    expect(router.getRoutes()).toHaveLength(9)
+  it('路由表 10 条 (5 主 + insight + event + about + login + not-found)', () => {
+    expect(router.getRoutes()).toHaveLength(10)
   })
 
-  it('5 主路由 + insight + about 全部懒加载 (component 是函数)', () => {
-    const mainRoutes = ['home', 'brief', 'weekly', 'infra', 'insight', 'settings', 'about']
+  it('5 主路由 + insight + about + login 全部懒加载 (component 是函数)', () => {
+    const mainRoutes = ['home', 'brief', 'weekly', 'infra', 'insight', 'settings', 'about', 'login']
     for (const name of mainRoutes) {
       const r = router.getRoutes().find((x) => x.name === name)
       expect(r, `route ${name} exists`).toBeDefined()

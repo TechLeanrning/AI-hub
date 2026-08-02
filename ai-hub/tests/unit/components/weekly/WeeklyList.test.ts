@@ -1,8 +1,9 @@
 // tests/unit/components/weekly/WeeklyList.test.ts
 // M6 WeeklyList: 列表 + "生成本周" 按钮 + 5 状态
 
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, beforeEach } from 'vitest'
 import { mount } from '@vue/test-utils'
+import { setActivePinia, createPinia } from 'pinia'
 import WeeklyList from '@/components/weekly/WeeklyList.vue'
 import type { WeeklyInsight } from '@/types/intel'
 
@@ -21,6 +22,10 @@ const makeInsight = (id: string): WeeklyInsight => ({
 })
 
 describe('M6 WeeklyList', () => {
+  beforeEach(() => {
+    localStorage.setItem('ai-hub:auth', '1') // v1.1.41: 管理员登录态 (生成本周按钮可见)
+    setActivePinia(createPinia())
+  })
   describe('5 状态切换', () => {
     it('loading=true → 显示骨架屏 3 个 placeholder', () => {
       const w = mount(WeeklyList, { props: { insights: [], loading: true } })

@@ -12,6 +12,7 @@
 
 import type { PricingRecord } from '@/types/source'
 import { getVendorColor } from '@/lib/utils/vendorColor'
+import { useAuthStore } from '@/stores/auth.store'
 
 export interface PricingBoardProps {
   /** v1.1.3: 来自 llm-pricing source 的最新抓取 (vendor 动态, LLM 自由返回) */
@@ -24,6 +25,9 @@ const props = withDefaults(defineProps<PricingBoardProps>(), { loading: false })
 
 // v1.1.5: refresh emit — 父组件绑 refreshLlmPricing
 const emit = defineEmits<{ (e: 'refresh'): void }>()
+
+// v1.1.41: 仅管理员登录后显示刷新按钮
+const auth = useAuthStore()
 
 // v1.1.20: 统一单位"元/百万 tokens" (官方定价页标准)
 // - 来源单位: official/openrouter 原生 /百万; LLM 抓取 (llm-fetched) prompt 要求 /千 → ×1000
@@ -85,6 +89,7 @@ function sourceLabel(record: PricingRecord): { text: string; cls: string } {
       </div>
       <!-- v1.1.5: refresh 按钮 (与 RankingList / CampaignList 一致) -->
       <button
+        v-if="auth.isLoggedIn"
         type="button"
         class="rounded bg-blue-500 px-3 py-1 text-xs text-white hover:bg-blue-600 disabled:opacity-50"
         :disabled="props.loading"

@@ -11,6 +11,7 @@ import { computed, ref } from 'vue'
 import type { VendorCampaign, CampaignGroup } from '@/types/source'
 import { GROUP_LABELS, VALID_GROUPS } from '@/types/source'
 import { getVendorColor } from '@/lib/utils/vendorColor'
+import { useAuthStore } from '@/stores/auth.store'
 
 export interface CampaignListProps {
   items: VendorCampaign[]
@@ -20,6 +21,9 @@ export interface CampaignListProps {
 const props = withDefaults(defineProps<CampaignListProps>(), { loading: false })
 
 const emit = defineEmits<{ (e: 'refresh'): void }>()
+
+// v1.1.41: 仅管理员登录后显示刷新按钮
+const auth = useAuthStore()
 
 type AudienceFilter = 'all' | 'developer' | 'user'
 const audienceFilter = ref<AudienceFilter>('all')
@@ -85,6 +89,7 @@ function formatDeadline(deadline?: string): string {
           </option>
         </select>
         <button
+          v-if="auth.isLoggedIn"
           type="button"
           class="rounded bg-blue-500 px-3 py-1 text-xs text-white hover:bg-blue-600 disabled:opacity-50"
           :disabled="loading"

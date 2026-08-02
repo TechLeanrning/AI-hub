@@ -25,6 +25,7 @@ import type { ModelRanking, RankingDimension, Vendor } from '@/types/source'
 import { DIMENSION_LABELS, VALID_DIMENSIONS } from '@/types/source'
 import { getVendorColor } from '@/lib/utils/vendorColor'
 import { computeWeightedScore } from '@/lib/sources-ranking-llm'
+import { useAuthStore } from '@/stores/auth.store'
 
 export interface RankingListProps {
   items: ModelRanking[]
@@ -34,6 +35,9 @@ export interface RankingListProps {
 const props = withDefaults(defineProps<RankingListProps>(), { loading: false })
 
 const emit = defineEmits<{ (e: 'refresh'): void }>()
+
+// v1.1.41: 仅管理员登录后显示刷新按钮
+const auth = useAuthStore()
 
 /** 唯一 model 行: 用 vendor+model 拼接作 key */
 interface ModelRow {
@@ -138,6 +142,7 @@ function medalColor(rank: number): string {
         </p>
       </div>
       <button
+        v-if="auth.isLoggedIn"
         type="button"
         class="rounded bg-blue-500 px-3 py-1 text-xs text-white hover:bg-blue-600 disabled:opacity-50"
         :disabled="loading"

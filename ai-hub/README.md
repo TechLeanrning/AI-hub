@@ -10,12 +10,13 @@
 | **Weekly Insight** | 周报: 基于本周情报 + 联网搜索,LLM 生成 800-1500 字 markdown;v1.1.39 起带 GitHub 板块 (language 占比饼图 + 万星 Top3) |
 | **Infra 模型市场** | 三区块: 模型多维排名 (8 维评分, 国内 7:3 海外) / 厂商活动与计划 / LLM API 价格 |
 | **决策卡** | 每条事件带 AI 建议: recommendation + impact_level + 行动项 + 风险 + 时间窗口 |
+| **管理员登录** | v1.1.41: 登录 (VITE_ADMIN_PASSWORD) 后 Daily/Weekly/Infra 刷新按钮才可用, 防止误触发 LLM 消耗 |
 
 ## 技术栈
 
 - Vue 3 + TypeScript + Vite + Pinia
 - IndexedDB (idb) 本地存储, 7 天窗口
-- 测试: Vitest (808+ cases)
+- 测试: Vitest (819+ cases)
 
 ## LLM 链路 (v1.1.38+)
 
@@ -68,7 +69,7 @@ npm run typecheck  # vue-tsc
 npm run build      # 产物 dist/
 ```
 
-环境变量 (`.env`): `VITE_DEEPSEEK_API_KEY` (必填) / `VITE_BOCHA_API_KEY` / `VITE_TAVILY_API_KEY` / `VITE_GITHUB_TOKEN`。
+环境变量 (`.env`): `VITE_DEEPSEEK_API_KEY` (必填) / `VITE_BOCHA_API_KEY` / `VITE_TAVILY_API_KEY` / `VITE_GITHUB_TOKEN` / `VITE_ADMIN_PASSWORD` (管理员登录密码, 默认 `admin123`)。
 
 ## 目录结构
 
@@ -85,7 +86,7 @@ src/
 │   ├── sources-pricing-*.ts    # OpenRouter / 官方定价页 / 内置参考价
 │   ├── scheduler.ts        # 定时调度
 │   └── storage-*.ts        # IndexedDB 缓存
-├── stores/                 # Pinia (intel / infra / config / weekly)
+├── stores/                 # Pinia (intel / infra / config / weekly / auth)
 ├── components/             # EventCard / PricingBoard / RankingList / CampaignList / GitHubWeeklyCard...
 └── views/                  # Brief / Weekly / Infra / EventDetail...
 scripts/

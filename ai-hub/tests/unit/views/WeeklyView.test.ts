@@ -61,6 +61,7 @@ const makeInsight = (id: string): WeeklyInsight => ({
 describe('M7 WeeklyView', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
+    localStorage.setItem('ai-hub:auth', '1') // v1.1.41: 管理员登录态 (生成本周按钮可见)
     ;(mocks.insights as { value: WeeklyInsight[] }).value = []
     ;(mocks.loading as { value: boolean }).value = false
     mocks.loadAll.mockReset()

@@ -1,8 +1,9 @@
 // tests/unit/components/infra/PricingBoard.test.ts
 // M7 (v1.1.3 重做) PricingBoard 组件 — 只显示 LLM 抓取价格, 砍 legacyPricing prop
 
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, beforeEach } from 'vitest'
 import { mount } from '@vue/test-utils'
+import { setActivePinia, createPinia } from 'pinia'
 import PricingBoard from '@/components/infra/PricingBoard.vue'
 import type { PricingRecord } from '@/types/source'
 
@@ -17,6 +18,10 @@ const makeLlmRecord = (overrides: Partial<PricingRecord> = {}): PricingRecord =>
 })
 
 describe('M7 PricingBoard (v1.1.3)', () => {
+  beforeEach(() => {
+    localStorage.setItem('ai-hub:auth', '1') // v1.1.41: 管理员登录态 (刷新按钮可见)
+    setActivePinia(createPinia())
+  })
   it('空数据 → 显示 "暂无价格数据"', () => {
     const w = mount(PricingBoard, { props: { llmPricing: [] } })
     expect(w.text()).toContain('暂无价格数据')

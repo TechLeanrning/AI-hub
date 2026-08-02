@@ -2,8 +2,9 @@
 // M7 (v1.1.3 重做) CampaignList 组件 — 按 group 分桶渲染
 // proposal §2.3: 数据源 useInfra().campaigns (VendorCampaign[], 含 group 字段)
 
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, beforeEach } from 'vitest'
 import { mount } from '@vue/test-utils'
+import { setActivePinia, createPinia } from 'pinia'
 import CampaignList from '@/components/infra/CampaignList.vue'
 import type { VendorCampaign } from '@/types/source'
 
@@ -23,6 +24,10 @@ const makeCampaign = (overrides: Partial<VendorCampaign> = {}): VendorCampaign =
 })
 
 describe('M7 CampaignList (v1.1.3 group 分桶)', () => {
+  beforeEach(() => {
+    localStorage.setItem('ai-hub:auth', '1') // v1.1.41: 管理员登录态 (刷新按钮可见)
+    setActivePinia(createPinia())
+  })
   it('空数据 → 显示 "暂无活动数据"', () => {
     const w = mount(CampaignList, { props: { items: [], loading: false } })
     expect(w.text()).toContain('暂无活动数据')

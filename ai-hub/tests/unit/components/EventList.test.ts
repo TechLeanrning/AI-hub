@@ -55,6 +55,7 @@ function makeYesterdayEvent(id: string, over: Partial<Event> = {}): Event {
 const emptyQueue = { pending: 0, processing: 0, done: 0, failed: 0, total: 0 }
 
 beforeEach(() => {
+  localStorage.setItem('ai-hub:auth', '1')
   setActivePinia(createPinia())
 })
 

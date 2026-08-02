@@ -1,11 +1,16 @@
 // tests/unit/components/intel/RefreshButton.test.ts
 // M5 RefreshButton: 抓取按钮 + loading 态
 
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, beforeEach } from 'vitest'
 import { mount } from '@vue/test-utils'
+import { setActivePinia, createPinia } from 'pinia'
 import RefreshButton from '@/components/intel/RefreshButton.vue'
 
 describe('M5 RefreshButton', () => {
+  beforeEach(() => {
+    localStorage.setItem('ai-hub:auth', '1') // v1.1.41: 管理员登录态 (按钮可见)
+    setActivePinia(createPinia())
+  })
   it('默认: 显示自定义 label 或默认 "🔄 抓取最新"', () => {
     const w = mount(RefreshButton, { props: { loading: false } })
     expect(w.text()).toContain('🔄 抓取最新')

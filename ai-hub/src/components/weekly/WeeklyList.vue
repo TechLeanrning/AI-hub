@@ -5,6 +5,7 @@
 
 import type { WeeklyInsight } from '@/types/intel'
 import WeeklyCard from './WeeklyCard.vue'
+import { useAuthStore } from '@/stores/auth.store'
 
 export interface WeeklyListProps {
   insights: WeeklyInsight[]
@@ -17,6 +18,9 @@ const emit = defineEmits<{
   (e: 'generate'): void
   (e: 'open', id: string): void
 }>()
+
+// v1.1.41: 仅管理员登录后显示 "生成本周" 按钮
+const auth = useAuthStore()
 </script>
 
 <template>
@@ -29,6 +33,7 @@ const emit = defineEmits<{
         📊 Weekly Insight
       </h2>
       <button
+        v-if="auth.isLoggedIn"
         type="button"
         :disabled="loading"
         :class="[

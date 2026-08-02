@@ -2,8 +2,9 @@
 // M5 IntelList: 核心装配, 圣经 §B.4 5 分钟仪式
 // v1.1.14 (2026-08-01) 回归 Today's Pick Top 1: 只显示今日最高分 1 条, score<6 降级徽章, 永远显示
 
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, beforeEach } from 'vitest'
 import { mount } from '@vue/test-utils'
+import { setActivePinia, createPinia } from 'pinia'
 import IntelList from '@/components/intel/IntelList.vue'
 import type { IntelItem } from '@/types/intel'
 
@@ -37,6 +38,10 @@ function makeYesterday(id: string, overrides: Partial<IntelItem> = {}): IntelIte
 const emptyQueue = { pending: 0, processing: 0, done: 0, failed: 0, total: 0 }
 
 describe('M5 IntelList', () => {
+  beforeEach(() => {
+    localStorage.setItem('ai-hub:auth', '1') // v1.1.41: 管理员登录态 (刷新按钮可见)
+    setActivePinia(createPinia())
+  })
   describe('加载态', () => {
     it('loading=true → 显示骨架屏 (1 个 placeholder)', () => {
       const w = mount(IntelList, {

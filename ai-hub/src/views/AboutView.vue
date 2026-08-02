@@ -1,6 +1,9 @@
 <script setup lang="ts">
 // src/views/AboutView.vue
-// M9 静态关于页: 项目介绍 + 圣经 §A 定位 + PRD 版本 + 模块状态 + 双 LLM 供应商 + license
+// M9 静态关于页 → v1.1.41 改造 (per 用户需求 "说明是免费开源的, 可以提供赞赏码"):
+// - 定位从"私有商业化"改为"免费开源" (v1 定位, v2 再考虑商业化)
+// - 新增赞赏码区块 (public/reward.jpg, 微信赞赏码)
+// - 保留项目介绍 / 规格 / LLM 供应商 / 数据源 / 架构原则
 // 不引依赖, 不调 store, 纯静态
 </script>
 
@@ -17,6 +20,39 @@
         AI Intelligence Hub · v0.1 · M0-M9 done
       </p>
     </header>
+
+    <!-- v1.1.41: 免费开源声明 (原"私有商业化"定位移除, v2 再考虑商业化) -->
+    <div
+      class="rounded-lg border border-green-200 bg-green-50 p-4 dark:border-green-800 dark:bg-green-900/30"
+      data-test="open-source"
+    >
+      <h2 class="mb-2 text-sm font-semibold text-green-900 dark:text-green-200">
+        🆓 免费开源
+      </h2>
+      <p class="text-sm text-green-800 dark:text-green-300">
+        本项目 <strong>免费开源</strong>, 欢迎大家使用、提出建议、参与改进。
+        <br>
+        如果你觉得它有帮助, 可以扫码赞赏支持一下 —— 每一份支持都是继续开发的动力 💚
+      </p>
+    </div>
+
+    <div
+      class="rounded-lg border border-gray-200 bg-white p-4 text-center dark:border-gray-700 dark:bg-gray-800"
+      data-test="reward"
+    >
+      <h2 class="mb-3 text-sm font-semibold text-gray-900 dark:text-gray-100">
+        ☕ 赞赏支持
+      </h2>
+      <img
+        src="/reward.jpg"
+        alt="微信赞赏码"
+        class="mx-auto h-48 w-48 rounded object-contain"
+        data-test="reward-qr"
+      >
+      <p class="mt-3 text-xs text-gray-500 dark:text-gray-400">
+        微信扫一扫, 赞赏一杯咖啡 ☕
+      </p>
+    </div>
 
     <div
       class="rounded-lg border border-blue-200 bg-blue-50 p-4 dark:border-blue-800 dark:bg-blue-900/30"
@@ -80,14 +116,6 @@
         <li>🔒 <strong>隐私优先</strong>: 用户偏好存 LocalStorage, 不上传任何行为</li>
       </ul>
     </section>
-
-    <div
-      class="rounded-lg border border-gray-200 bg-gray-50 p-3 text-xs text-gray-600 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-400"
-      data-test="license"
-    >
-      <strong>License</strong>: 私有项目 (圣经 K.12 拍板: 永远不公开源码, 商业化为唯一路线)。<br>
-      1 人项目, 2026 Q3 上线 v1。
-    </div>
 
     <footer class="text-center">
       <RouterLink

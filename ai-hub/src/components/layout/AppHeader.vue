@@ -6,8 +6,14 @@
 
 import { RouterLink } from 'vue-router'
 import { useDebugStore } from '@/stores/debug.store'
+import { useAuthStore } from '@/stores/auth.store'
 
 const debug = useDebugStore()
+const auth = useAuthStore()
+
+function handleLogout(): void {
+  auth.logout()
+}
 </script>
 
 <template>
@@ -74,6 +80,38 @@ const debug = useDebugStore()
         class="rounded bg-yellow-100 px-2 py-1 text-xs text-yellow-900"
       >
         DEBUG: {{ debug.flags.modules.join(', ') }}
+      </div>
+
+      <!-- v1.1.41: 管理员登录状态入口 (登录/退出) -->
+      <div class="flex items-center gap-2">
+        <RouterLink
+          v-if="!auth.isLoggedIn"
+          to="/login"
+          class="rounded border border-gray-300 px-3 py-1 text-xs text-gray-600 transition hover:bg-gray-100 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-700"
+          data-test="login-link"
+        >
+          🔐 登录
+        </RouterLink>
+        <span
+          v-else
+          class="flex items-center gap-2"
+        >
+          <span
+            class="flex items-center gap-1 text-xs text-green-600 dark:text-green-400"
+            data-test="logged-in-badge"
+          >
+            <span>✅</span>
+            管理员
+          </span>
+          <button
+            type="button"
+            class="rounded border border-gray-300 px-3 py-1 text-xs text-gray-600 transition hover:bg-gray-100 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-700"
+            data-test="logout-btn"
+            @click="handleLogout"
+          >
+            退出
+          </button>
+        </span>
       </div>
     </div>
   </header>

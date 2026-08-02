@@ -13,6 +13,7 @@ import IntelCard from './IntelCard.vue'
 import RefreshButton from './RefreshButton.vue'
 import FilterBar from './FilterBar.vue'
 import QueueStatusPanel from './QueueStatusPanel.vue'
+import { useAuthStore } from '@/stores/auth.store'
 
 export interface IntelListProps {
   items: IntelItem[]
@@ -36,6 +37,9 @@ const emit = defineEmits<{
   (e: 'item-click', id: string): void
   (e: 'classify-pending'): void
 }>()
+
+// v1.1.41: 仅管理员登录后显示刷新相关操作 (RefreshButton 内部也 gating, 这里管"立即补处理")
+const auth = useAuthStore()
 
 // v1.1.14: FilterBar 保留 (装饰性, Top 1 不可过滤, 07-10 D 决策留待 view-all 模式)
 const selectedCategory = ref<IntelCategory | 'all'>('all')
@@ -132,6 +136,7 @@ const lowPriority = computed(() => {
     >
       队列中还有 {{ queueStats.pending }} 条待解析。
       <button
+        v-if="auth.isLoggedIn"
         type="button"
         class="ml-2 underline hover:no-underline"
         @click="emit('classify-pending')"

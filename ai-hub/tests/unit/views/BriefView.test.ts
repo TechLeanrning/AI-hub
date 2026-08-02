@@ -84,6 +84,7 @@ describe('M7 BriefView', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     localStorage.clear() // v1.1.16: config.store 默认 daily, 清残留
+    localStorage.setItem('ai-hub:auth', '1') // v1.1.41: 管理员登录态 (刷新按钮可见)
     itemsRef().value = []
     loadingRef().value = false
     lastFetchAtRef().value = new Date().toISOString() // 新鲜 → 不 stale

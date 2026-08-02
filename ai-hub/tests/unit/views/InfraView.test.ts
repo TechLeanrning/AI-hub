@@ -63,6 +63,7 @@ import InfraView from '@/views/InfraView.vue'
 describe('M9 InfraView (v1.1.3)', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
+    localStorage.setItem('ai-hub:auth', '1') // v1.1.41: 管理员登录态 (刷新按钮可见)
     ;(mocks.loading as { value: boolean }).value = false
     ;(mocks.modelRanking as { value: ModelRanking[] }).value = []
     ;(mocks.campaigns as { value: VendorCampaign[] }).value = []

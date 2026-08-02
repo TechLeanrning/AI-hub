@@ -2,8 +2,9 @@
 // M7 (v1.1.5) RankingList 组件 — 综合排名 + 8 维表格 (cost→tool, score 字段)
 // v1.1.5: 8 维能力评分, score 1-10 (10=最强, 1=最弱), 比例 7:3 国内:海外
 
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, beforeEach } from 'vitest'
 import { mount } from '@vue/test-utils'
+import { setActivePinia, createPinia } from 'pinia'
 import RankingList from '@/components/infra/RankingList.vue'
 import type { ModelRanking, RankingDimension } from '@/types/source'
 
@@ -20,6 +21,10 @@ const makeRanking = (overrides: Partial<ModelRanking> = {}): ModelRanking => ({
 })
 
 describe('M7 RankingList (v1.1.5 综合排名 + 8 维评分)', () => {
+  beforeEach(() => {
+    localStorage.setItem('ai-hub:auth', '1') // v1.1.41: 管理员登录态 (刷新按钮可见)
+    setActivePinia(createPinia())
+  })
   it('渲染: 空数据 → 占位 + refresh 按钮', () => {
     const w = mount(RankingList, { props: { items: [], loading: false } })
     expect(w.find('[data-test="ranking-list"]').exists()).toBe(true)

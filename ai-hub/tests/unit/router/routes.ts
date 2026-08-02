@@ -44,6 +44,13 @@ export const routes: RouteRecordRaw[] = [
     meta: { title: '设置' }
   },
   {
+    // v1.1.41: 管理员登录页
+    path: '/login',
+    name: 'login',
+    component: () => import('@/views/LoginView.vue'),
+    meta: { title: '管理员登录' }
+  },
+  {
     path: '/about',
     name: 'about',
     component: () => import('@/views/AboutView.vue'),
