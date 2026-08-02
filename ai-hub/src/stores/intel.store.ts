@@ -299,6 +299,26 @@ export const useIntelStore = defineStore('intel', () => {
   }
 
   /**
+   * v1.1.39: 今日是否已有数据 (数据维度, 供 Brief 自动抓取去重用)
+   * - 本地自然日 00:00 ~ now 范围查 IndexedDB (v2: events.evaluated_at / v1: intel.fetched_at)
+   * - 今天有数据 → 返回 true, 调用方跳过自动抓取 (省 LLM 配额)
+   * - 与 lastFetchAt 时间维度互补: prefetch 合并不更新 lastFetchAt, 数据维度判断更准
+   */
+  async function hasTodayData(): Promise<boolean> {
+    const start = new Date()
+    start.setHours(0, 0, 0, 0)
+    const todayStart = start.toISOString()
+    const now = new Date().toISOString()
+    const legacy = useLegacyClassify()
+    if (legacy) {
+      const items = await getIntelItemsInRange(todayStart, now)
+      return items.length > 0
+    }
+    const events = await getEventsInRange(todayStart, now)
+    return events.length > 0
+  }
+
+  /**
    * v1.1 改: 手动补处理 - 走 consumeBatch 单次拉 N 条 (取代 v1.0 循环 consumeOne)
    * @param limit - 本次最多处理多少条 (默认 5)
    * @returns 实际处理成功的条数
@@ -386,6 +406,7 @@ export const useIntelStore = defineStore('intel', () => {
     triggerFetch,
     loadFromStorage,
     loadEventsFromStorage,
+    hasTodayData,
     overrideScore,
     filterByCategory,
     classifyPending,

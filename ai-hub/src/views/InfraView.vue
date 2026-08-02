@@ -13,8 +13,11 @@
 //
 // v1.1.5 改造 (per 用户 2026-07-14 反馈 "厂商活动与计划与 LLM 价格市场 (实时抓取) 没有同步刷新"):
 //   - PricingBoard 补 refresh 按钮 (与 RankingList / CampaignList 一致, 之前没有)
-//   - header 加 "刷新全部" 按钮 → 调 refreshAll 并行刷 3 section (一次点击 3 数据源都同步更新)
 //   - 保留单 section refresh 按钮 — 用户可按需只刷某一块 (省配额)
+//
+// v1.1.39 改造 (per 用户需求 "不要全部刷新, 每个刷新都是单独的"):
+//   - 移除 header "刷新全部" 按钮 + handleRefreshAll (v1.1.5 加的)
+//   - 只保留 3 个 section 独立刷新按钮; 定时调度也拆 3 个独立 (main.ts, 各维度今天已刷则跳过)
 //
 // 严守 PRD §6.3: 视图不直接 import store, 经 useInfra composable 透传
 
@@ -35,8 +38,6 @@ const {
   refreshRanking,
   refreshCampaigns,
   refreshLlmPricing,
-  // v1.1.5: 页面级 "刷新全部" (并行刷 3 section, 解决同步刷新诉求)
-  refreshAll,
   // v1.1.13: 初始化从 IndexedDB 读缓存
   initFromCache,
   // v1.1.3 dev 工具
@@ -52,13 +53,6 @@ async function refreshQuotaInfo(): Promise<void> {
 async function handleResetQuota(): Promise<void> {
   await resetDailyQuota()
   await refreshQuotaInfo()
-}
-
-// v1.1.5: 页面级 "刷新全部" 包装 — 让 3 个 section 同步刷新 (避免 user 手动各点一次)
-// 真正并行刷在 store.refreshAll 里 (Promise.all 3 个, 各 try/catch)
-async function handleRefreshAll(): Promise<void> {
-  await refreshAll()
-  await refreshQuotaInfo()  // 刷新后配额数也更新一下
 }
 
 // v1.1.4: 不再 onMounted 自动 refreshAll (用户决策) — 进页面默认读 IndexedDB 缓存
@@ -87,17 +81,8 @@ void refreshQuotaInfo()
           上次自动刷新: {{ lastAutoRefresh }}
         </p>
       </div>
-      <!-- v1.1.5: 页面级 "刷新全部" 按钮 — 并行刷 3 section, 解决 user "没有同步刷新" 反馈 -->
+      <!-- v1.1.39: 移除 "刷新全部" 按钮 — 每个 section 独立刷新 (下方 3 个 section 各带按钮) -->
       <div class="flex items-center gap-2">
-        <button
-          type="button"
-          class="rounded bg-blue-500 px-3 py-1 text-xs text-white hover:bg-blue-600 disabled:opacity-50"
-          :disabled="loading"
-          data-test="refresh-all-btn"
-          @click="handleRefreshAll"
-        >
-          {{ loading ? '刷新中...' : '🔄 刷新全部' }}
-        </button>
         <!-- v1.1.3 dev: 配额状态 + 重置按钮 (测试期间 30 calls/天 用完后用) -->
         <div
           v-if="quotaInfo"

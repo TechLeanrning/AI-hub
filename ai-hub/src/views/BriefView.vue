@@ -13,6 +13,11 @@
 //   - 打开页面时若数据过期 (lastFetchAt 为空 或 超过 fetchIntervalHours) 自动 triggerFetch 一次
 //   - 解决"早上打开看到旧数据" (配合 main.ts auto-fetch 定时)
 //   - 'manual' 模式不自动抓; loading 中不重复抓
+//
+// v1.1.39 (per 用户需求 "当天有数据就不用更新"): 数据维度去重
+//   - prefetch 合并后, 先查 IndexedDB 今天 (本地自然日) 是否有事件数据 (hasTodayData)
+//   - 今天已有数据 → 跳过自动抓取 (即使 lastFetchAt 过期 / prefetch 文件缺失)
+//   - 今天无数据 → 才走原 isStale 时间维度判断
 
 import { computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
@@ -35,6 +40,8 @@ const {
   fetch,
   loadFromStorage,
   loadEventsFromStorage,
+  // v1.1.39: 今日数据判定
+  hasTodayData,
   classifyPending
 } = useIntel()
 
@@ -68,16 +75,22 @@ onMounted(async () => {
   }
 
   // v1.1.17: 拉服务端预抓取数据 (宝塔计划任务每天 03:00 生成) → 合并进 IndexedDB
-  // - 文件新鲜 (今天) → 视为"今日基线已建立", 跳过 stale 自动抓取 (省 LLM 配额)
-  // - 文件缺失/过期/dev 环境 → 静默降级, 走原 stale 自动抓逻辑
+  // - 文件新鲜 (今天) → 今日基线已建立 (合并后由 hasTodayData 判定, 无需额外 return)
+  // - 文件缺失/过期/dev 环境 → 静默降级, 走今日数据判定
   const prefetch = await fetchPrefetchEvents()
   if (prefetch.merged) {
-    log.info('prefetch fresh, skip auto fetch', { meta: { eventCount: prefetch.eventCount } })
+    log.info('prefetch merged', { meta: { eventCount: prefetch.eventCount } })
     if (isLegacyMode.value) {
       await loadFromStorage()
     } else {
       await loadEventsFromStorage()
     }
+  }
+
+  // v1.1.39: 今天 (本地自然日) 已有事件数据 → 跳过自动抓取 (省 LLM 配额)
+  // 数据维度优先: 不依赖 lastFetchAt (prefetch 合并不更新它) / prefetch 文件日期
+  if (await hasTodayData()) {
+    log.info('today data exists, skip auto fetch', { meta: { mode: config.fetchIntervalHours } })
     return
   }
 

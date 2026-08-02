@@ -17,7 +17,10 @@ const mockStore = {
   refreshRanking: vi.fn(),
   refreshCampaigns: vi.fn(),
   refreshLlmPricing: vi.fn(),
-  refreshAll: vi.fn()
+  // v1.1.39: 定时专用 IfDue (refreshAll 已移除)
+  refreshRankingIfDue: vi.fn(),
+  refreshCampaignsIfDue: vi.fn(),
+  refreshLlmPricingIfDue: vi.fn()
 }
 
 vi.mock('@/stores/infra.store', () => ({
@@ -74,10 +77,27 @@ describe('M7 useInfra composable (v1.1.3)', () => {
     expect(mockStore.refreshLlmPricing).toHaveBeenCalledOnce()
   })
 
-  it('refreshAll → 透传 store.refreshAll', async () => {
+  it('v1.1.39: refreshRankingIfDue → 透传 store.refreshRankingIfDue', async () => {
     const r = useInfra()
-    await r.refreshAll()
-    expect(mockStore.refreshAll).toHaveBeenCalledOnce()
+    await r.refreshRankingIfDue()
+    expect(mockStore.refreshRankingIfDue).toHaveBeenCalledOnce()
+  })
+
+  it('v1.1.39: refreshCampaignsIfDue → 透传 store.refreshCampaignsIfDue', async () => {
+    const r = useInfra()
+    await r.refreshCampaignsIfDue()
+    expect(mockStore.refreshCampaignsIfDue).toHaveBeenCalledOnce()
+  })
+
+  it('v1.1.39: refreshLlmPricingIfDue → 透传 store.refreshLlmPricingIfDue', async () => {
+    const r = useInfra()
+    await r.refreshLlmPricingIfDue()
+    expect(mockStore.refreshLlmPricingIfDue).toHaveBeenCalledOnce()
+  })
+
+  it('v1.1.39: useInfra 返回对象上不再有 refreshAll', () => {
+    const r = useInfra() as unknown as Record<string, unknown>
+    expect(r.refreshAll).toBeUndefined()
   })
 
   it('v1.1.3 砍: useInfra 返回对象上没有 9 个旧字段', () => {

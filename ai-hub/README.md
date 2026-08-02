@@ -7,7 +7,7 @@
 | 模块 | 说明 |
 |---|---|
 | **Today's Pick** | 每日事件流: 抓取 → 实体抽取 → signature 聚类 → LLM 评估 (final_score) → 显示今日高于重要性阈值的全部事件 |
-| **Weekly Insight** | 周报: 基于本周情报 + 联网搜索,LLM 生成 800-1500 字 markdown |
+| **Weekly Insight** | 周报: 基于本周情报 + 联网搜索,LLM 生成 800-1500 字 markdown;v1.1.39 起带 GitHub 板块 (language 占比饼图 + 万星 Top3) |
 | **Infra 模型市场** | 三区块: 模型多维排名 (8 维评分, 国内 7:3 海外) / 厂商活动与计划 / LLM API 价格 |
 | **决策卡** | 每条事件带 AI 建议: recommendation + impact_level + 行动项 + 风险 + 时间窗口 |
 
@@ -15,7 +15,7 @@
 
 - Vue 3 + TypeScript + Vite + Pinia
 - IndexedDB (idb) 本地存储, 7 天窗口
-- 测试: Vitest (768+ cases)
+- 测试: Vitest (808+ cases)
 
 ## LLM 链路 (v1.1.38+)
 
@@ -35,6 +35,13 @@
 | Tavily | AI 搜索 (事件补充) | ✅ |
 
 抓取: 默认每天 1 次 (凌晨 3 点, Settings 可改 3/6/12h/manual), 窗口 7 天, 5 源并行拉取。
+
+## 周报 GitHub 板块 (v1.1.39)
+
+- 生成周报时并行抓取本周 GitHub 数据 (4 个 AI 主题拆分查询, created 本周内)
+- 输出: language 占比 (top8 + 其余合并) + 万星 Top3 仓库 + 本周活跃 Top1 (fallback)
+- 展示: `GitHubWeeklyCard.vue` 纯 SVG 饼图 (hover 高亮 + legend 点击展开 repo 列表 + Top3 链接卡片)
+- 开关: Settings → `weeklyGithubEnabled` (默认 true, 关闭省 GitHub API 配额)
 
 ## Infra 数据链路 (价格市场)
 
@@ -74,11 +81,12 @@ src/
 │   ├── event-cluster.ts    # 实体抽取 + signature 聚类 + 晋升门槛
 │   ├── event-ranker.ts     # LLM 事件评估 (impact/决策卡/final_score)
 │   ├── sources-ranking-llm.ts  # Infra: ranking/campaigns/pricing + DS 搜索通道
+│   ├── sources-github-weekly.ts  # 周报 GitHub 统计 (4 topic 拆分 + language 聚合 + Top3)
 │   ├── sources-pricing-*.ts    # OpenRouter / 官方定价页 / 内置参考价
 │   ├── scheduler.ts        # 定时调度
 │   └── storage-*.ts        # IndexedDB 缓存
 ├── stores/                 # Pinia (intel / infra / config / weekly)
-├── components/             # EventCard / PricingBoard / RankingList / CampaignList...
+├── components/             # EventCard / PricingBoard / RankingList / CampaignList / GitHubWeeklyCard...
 └── views/                  # Brief / Weekly / Infra / EventDetail...
 scripts/
 └── prefetch.mjs            # 服务端预抓取 (宝塔计划任务)

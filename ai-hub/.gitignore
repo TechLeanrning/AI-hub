@@ -31,3 +31,7 @@ coverage
 *.njsproj
 *.sln
 *.sw?
+
+# 工具产物 (agent 会话状态 / codegraph 缓存) — 2026-08-02 补
+.omo/
+.codegraph/

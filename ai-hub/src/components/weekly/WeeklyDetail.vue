@@ -17,6 +17,8 @@ import { computed, ref } from 'vue'
 import type { WeeklyInsight, IntelItem } from '@/types/intel'
 import { renderMarkdown } from '@/lib/utils/markdown'
 import { createLogger } from '@/lib/debug-logger'
+// v1.1.39: GitHub 周报板块 (markdown 下方独立卡片)
+import GitHubWeeklyCard from './GitHubWeeklyCard.vue'
 
 const log = createLogger('M6-weekly')
 
@@ -301,6 +303,12 @@ function onTopItemClick(item: IntelItem) {
         />
       </div>
     </section>
+
+    <!-- ④b v1.1.39: GitHub 周报板块 (markdown 下方独立卡片; 旧周报无 meta.github 不渲染) -->
+    <GitHubWeeklyCard
+      v-if="insight.meta.github"
+      :stat="insight.meta.github"
+    />
 
     <!-- ⑤ Sticky 操作条 -->
     <div

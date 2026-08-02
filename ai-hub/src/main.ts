@@ -24,10 +24,20 @@ app.use(router)
 app.mount('#app')
 
 // v1.1.2: 启动每日凌晨 3 点定时刷新 (排名 + 活动 + 价格 + LLM 抓取)
+// v1.1.39 改造 (per 用户需求 "不要全部刷新, 每个刷新都是单独的"):
+//   - 不再调 refreshAll (已删除), 拆成 3 个独立调度器
+//   - 每个维度走 refreshXxxIfDue: 当天已刷过 → 跳过该维度 (不消耗配额)
+//   - 任一维度失败/跳过不影响其他
 // Pinia 必须在 useInfraStore() 之前 install, 已上面 app.use(pinia) 完成
 const infraStore = useInfraStore()
 startDailyScheduler(async () => {
-  await infraStore.refreshAll()
+  await infraStore.refreshRankingIfDue()
+}, 3)
+startDailyScheduler(async () => {
+  await infraStore.refreshCampaignsIfDue()
+}, 3)
+startDailyScheduler(async () => {
+  await infraStore.refreshLlmPricingIfDue()
 }, 3)
 
 // v1.1.16: Daily 自动抓取 — 默认每天 1 次 (凌晨 3 点, 用户拍板), Settings 可改 3/6/12h/manual

@@ -24,7 +24,9 @@ const mocks = vi.hoisted(() => ({
   markFailed: vi.fn(),
   getQueueStats: vi.fn(),
   setCachedIntel: vi.fn(),
-  getIntelItemsInRange: vi.fn()
+  getIntelItemsInRange: vi.fn(),
+  // v1.1.39: hasTodayData v2 路径用
+  getEventsInRange: vi.fn()
 }))
 
 vi.mock('@/lib/sources-github', () => ({
@@ -51,7 +53,9 @@ vi.mock('@/lib/storage-queue', () => ({
 }))
 vi.mock('@/lib/storage-cache', () => ({
   setCachedIntel: (...args: unknown[]) => mocks.setCachedIntel(...args),
-  getIntelItemsInRange: (...args: unknown[]) => mocks.getIntelItemsInRange(...args)
+  getIntelItemsInRange: (...args: unknown[]) => mocks.getIntelItemsInRange(...args),
+  // v1.1.39: hasTodayData v2 路径用
+  getEventsInRange: (...args: unknown[]) => mocks.getEventsInRange(...args)
 }))
 
 import { useIntelStore } from '@/stores/intel.store'
@@ -291,6 +295,57 @@ describe('M8 intel.store', () => {
       const result = await store.getById('non-existent')
 
       expect(result).toBeNull()
+    })
+  })
+
+  describe('v1.1.39 hasTodayData (当天有数据就不用更新)', () => {
+    it('v1 模式: 今日有 intel 数据 → true', async () => {
+      mocks.getIntelItemsInRange.mockResolvedValueOnce([sampleIntel])
+
+      const store = useIntelStore()
+      const result = await store.hasTodayData()
+
+      expect(result).toBe(true)
+      // 查询范围: 起点是今天 00:00 (本地时区), 终点 now
+      expect(mocks.getIntelItemsInRange).toHaveBeenCalledOnce()
+      expect(mocks.getIntelItemsInRange.mock.calls[0]?.[0]).toEqual(expect.any(String))
+      expect(mocks.getIntelItemsInRange.mock.calls[0]?.[1]).toEqual(expect.any(String))
+    })
+
+    it('v1 模式: 今日无数据 → false', async () => {
+      mocks.getIntelItemsInRange.mockResolvedValueOnce([])
+
+      const store = useIntelStore()
+      const result = await store.hasTodayData()
+
+      expect(result).toBe(false)
+    })
+
+    it('v2 模式 (无 ?legacy=classify): 查 events 表, 今日有事件 → true', async () => {
+      if (typeof window !== 'undefined') {
+        window.history.replaceState({}, '', '/')
+      }
+      mocks.getEventsInRange.mockResolvedValueOnce([{ id: 'evt-1' } as never])
+
+      const store = useIntelStore()
+      const result = await store.hasTodayData()
+
+      expect(result).toBe(true)
+      expect(mocks.getEventsInRange).toHaveBeenCalledOnce()
+      expect(mocks.getIntelItemsInRange).not.toHaveBeenCalled()
+    })
+
+    it('v2 模式: events 今日无数据 → false', async () => {
+      if (typeof window !== 'undefined') {
+        window.history.replaceState({}, '', '/')
+      }
+      mocks.getEventsInRange.mockResolvedValueOnce([])
+
+      const store = useIntelStore()
+      const result = await store.hasTodayData()
+
+      expect(result).toBe(false)
+      expect(mocks.getIntelItemsInRange).not.toHaveBeenCalled()
     })
   })
 })

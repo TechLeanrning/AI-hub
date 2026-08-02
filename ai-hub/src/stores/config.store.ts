@@ -16,6 +16,8 @@ interface Config {
   // v1.1.33: rss-mirror 默认关 (用户反馈"抓取太慢, 不需要的源先屏蔽" — GFW 反代最慢,
   //   openai/deepmind 官方 RSS 与 blogs-deepmind 内容重叠, 可在 Settings 重新开启)
   enabledSources: Record<string, boolean>
+  // v1.1.39: 周报 GitHub 板块 (language 占比饼图 + 万星 Top3), 关闭省 GitHub API 配额
+  weeklyGithubEnabled: boolean
   // v1.1.18: 移除 defaultModel (审计 A3 拍板: 死配置, 路由已全切 glm-5.2 无选择必要; v2 账号系统时再支持)
 }
 
@@ -23,7 +25,8 @@ const DEFAULTS: Config = {
   theme: 'auto',
   fetchIntervalHours: 'daily',
   importanceThreshold: 6.0,
-  enabledSources: { github: true, 'llm-search': true, blogs: true, 'rss-mirror': false, tavily: true }
+  enabledSources: { github: true, 'llm-search': true, blogs: true, 'rss-mirror': false, tavily: true },
+  weeklyGithubEnabled: true
 }
 
 function load(): Config {
@@ -46,13 +49,15 @@ export const useConfigStore = defineStore('config', () => {
   const fetchIntervalHours = ref<Config['fetchIntervalHours']>(initial.fetchIntervalHours)
   const importanceThreshold = ref(initial.importanceThreshold)
   const enabledSources = ref(initial.enabledSources)
+  const weeklyGithubEnabled = ref(initial.weeklyGithubEnabled)
 
   function save() {
     const data: Config = {
       theme: theme.value,
       fetchIntervalHours: fetchIntervalHours.value,
       importanceThreshold: importanceThreshold.value,
-      enabledSources: enabledSources.value
+      enabledSources: enabledSources.value,
+      weeklyGithubEnabled: weeklyGithubEnabled.value
     }
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(data))
@@ -61,9 +66,9 @@ export const useConfigStore = defineStore('config', () => {
     }
   }
 
-  watch([theme, fetchIntervalHours, importanceThreshold, enabledSources], save, {
+  watch([theme, fetchIntervalHours, importanceThreshold, enabledSources, weeklyGithubEnabled], save, {
     deep: true
   })
 
-  return { theme, fetchIntervalHours, importanceThreshold, enabledSources }
+  return { theme, fetchIntervalHours, importanceThreshold, enabledSources, weeklyGithubEnabled }
 })

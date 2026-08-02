@@ -722,6 +722,20 @@ export async function readCacheStale<T>(key: string): Promise<T | null> {
   return (cached as CachedPayload<T>).value
 }
 
+/**
+ * v1.1.39: 读缓存写入时间 (定时调度 "当天已刷则跳过" 判断用)
+ * - 缓存不存在 / 无 updatedAt 字段 → null (视为未刷, 应执行刷新)
+ * - 不校验 TTL: 只关心写入日, 过期与否由 IfDue 调用方语义决定
+ *
+ * @param key meta key (e.g. 'last-known-ranking-v3')
+ * @returns 写入时间的 full ISO, miss → null
+ */
+export async function readCacheUpdatedAt(key: string): Promise<string | null> {
+  const cached = await getMeta(key)
+  if (!cached || typeof cached !== 'object' || !('updatedAt' in cached)) return null
+  return (cached as CachedPayload<unknown>).updatedAt
+}
+
 // === 1. Ranking Source (LLM 实时搜 Top 10 × 8 维) ===
 
 // v1.1.9 (per user 2026-07-21 反馈 "7 国内 3 国外"): prompt 严格 7:3 强约束

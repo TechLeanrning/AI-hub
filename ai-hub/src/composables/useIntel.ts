@@ -17,6 +17,8 @@ export interface UseIntelReturn {
   queueStats: ComputedRef<ReturnType<typeof useIntelStore>['queueStats']>
   fetch: () => Promise<void>
   loadFromStorage: () => Promise<void>
+  // v1.1.39: 今日是否已有数据 (数据维度去重, Brief 自动抓取用)
+  hasTodayData: () => Promise<boolean>
   overrideScore: (id: string, newScore: number) => Promise<void>
   filterByCategory: (cat?: IntelCategory) => IntelItem[]
   classifyPending: (limit?: number) => Promise<number>
@@ -43,6 +45,7 @@ export function useIntel(): UseIntelReturn {
     queueStats: computed(() => store.queueStats),
     fetch: () => store.triggerFetch(),
     loadFromStorage: () => store.loadFromStorage(),
+    hasTodayData: () => store.hasTodayData(),
     overrideScore: (id, newScore) => store.overrideScore(id, newScore),
     filterByCategory: (cat) => store.filterByCategory(cat),
     classifyPending: (limit) => store.classifyPending(limit),

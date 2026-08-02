@@ -99,7 +99,7 @@ function sourceLabel(record: PricingRecord): { text: string; cls: string } {
       v-if="llmPricing.length === 0"
       class="py-8 text-center text-sm text-gray-500 dark:text-gray-400"
     >
-      暂无价格数据, 点击 "刷新价格" 或页面 "刷新全部" 加载
+      暂无价格数据, 点击 "刷新价格" 加载
     </div>
 
     <div

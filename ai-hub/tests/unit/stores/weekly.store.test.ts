@@ -138,7 +138,8 @@ describe('M8 weekly.store', () => {
       const store = useWeeklyStore()
       const result = await store.generate()
 
-      expect(mockGenerate).toHaveBeenCalledOnce()
+      // v1.1.39: 透传 Settings 开关
+      expect(mockGenerate).toHaveBeenCalledWith({ enableGithubStats: true })
       expect(result).toEqual(sampleInsight)
       expect(store.insights).toHaveLength(1)
       expect(store.insights[0]?.id).toBe('wi-1')
@@ -178,8 +179,8 @@ describe('M8 weekly.store', () => {
       const store = useWeeklyStore()
       const result = await store.getOrGenerate('2026-06-29', '2026-07-05')
 
-      // M8 getOrGenerate 不传 options 第 3 参数 (v1 简化), 所以 M3b 也只接 2 个参数
-      expect(mockGetOrGenerate).toHaveBeenCalledWith('2026-06-29', '2026-07-05')
+      // v1.1.39: 透传 Settings 开关 (enableGithubStats)
+      expect(mockGetOrGenerate).toHaveBeenCalledWith('2026-06-29', '2026-07-05', { enableGithubStats: true })
       expect(result).toEqual(sampleInsight)
       expect(store.insights[0]?.id).toBe('wi-1')
     })

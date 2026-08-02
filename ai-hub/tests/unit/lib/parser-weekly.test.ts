@@ -17,6 +17,11 @@ vi.mock('@/lib/llm-client', async (importOriginal) => {
   }
 })
 
+// v1.1.39: mock GitHub 周报板块 (避免测试环境真发网络请求)
+vi.mock('@/lib/sources-github-weekly', () => ({
+  fetchGitHubWeeklyStats: vi.fn()
+}))
+
 // SUT import (必须在 mock 之后)
 import {
   generateWeeklyInsight,
@@ -29,6 +34,8 @@ import * as llmClient from '@/lib/llm-client'
 import { resetDB } from '@/lib/storage-db'
 // v1.1.1 加: 测试 fallback 需要真实 DB 注入 (loadItemsForWeek 内部调 getIntelItemsInRange)
 import { setCachedIntel } from '@/lib/storage-cache'
+// v1.1.39: GitHub 周报板块 mock
+import { fetchGitHubWeeklyStats } from '@/lib/sources-github-weekly'
 
 // === helpers ===
 
@@ -58,6 +65,9 @@ beforeEach(async () => {
   vi.mocked(llmClient.generateWeekly).mockReset()
   // v1.1.1 加: 每个 case 前重置 fake-indexeddb (之前 generateWeeklyInsight 内部写缓存, 跨 case 污染 meta store)
   await resetDB()
+  // v1.1.39: 默认返回 null (不拉数据), 需要 GitHub 板块的用例单独 mock
+  vi.mocked(fetchGitHubWeeklyStats).mockReset()
+  vi.mocked(fetchGitHubWeeklyStats).mockResolvedValue(null)
 })
 
 // === A. generateWeeklyInsight 主体 (case 1-10) ===
@@ -381,6 +391,51 @@ describe('M3b parser-weekly', () => {
       expect(result.weekStart).toBe(expected.weekStart)
       expect(result.weekEnd).toBe(expected.weekEnd)
       expect(result.meta.itemCount).toBe(0)
+    })
+  })
+
+  describe('v1.1.39 GitHub 周报板块 (meta.github)', () => {
+    const githubStat = {
+      weekStart: '2026-07-27',
+      weekEnd: '2026-08-02',
+      total: 42,
+      typeDistribution: [{ label: 'Python', count: 20, percent: 47.6, repos: [] }],
+      topRepos: [{ fullName: 'openai/agent-sdk', url: 'https://github.com/openai/agent-sdk', stars: 32000, fallback: false }],
+      generatedAt: '2026-08-02T00:00:00Z'
+    }
+
+    it('默认拉取 GitHub 数据 → 写入 meta.github', async () => {
+      vi.mocked(llmClient.generateWeekly).mockResolvedValueOnce('## 周报')
+      vi.mocked(fetchGitHubWeeklyStats).mockResolvedValueOnce(githubStat)
+
+      const result = await generateWeeklyInsight({ customItems: [makeIntelItem()] })
+
+      expect(fetchGitHubWeeklyStats).toHaveBeenCalledTimes(1)
+      expect(fetchGitHubWeeklyStats).toHaveBeenCalledWith(
+        expect.any(String), expect.any(String)
+      )
+      expect(result.meta.github).toEqual(githubStat)
+    })
+
+    it('enableGithubStats=false → 不拉取, meta.github undefined', async () => {
+      vi.mocked(llmClient.generateWeekly).mockResolvedValueOnce('## 周报')
+
+      const result = await generateWeeklyInsight({
+        customItems: [makeIntelItem()],
+        enableGithubStats: false
+      })
+
+      expect(fetchGitHubWeeklyStats).not.toHaveBeenCalled()
+      expect(result.meta.github).toBeUndefined()
+    })
+
+    it('拉取失败 (null) → 不阻塞周报, meta.github undefined', async () => {
+      vi.mocked(llmClient.generateWeekly).mockResolvedValueOnce('## 周报')
+
+      const result = await generateWeeklyInsight({ customItems: [makeIntelItem()] })
+
+      expect(result.meta.github).toBeUndefined()
+      expect(result.meta.itemCount).toBe(1) // 主流程不受影响
     })
   })
 })

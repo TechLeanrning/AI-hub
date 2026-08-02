@@ -21,7 +21,10 @@ const mocks = vi.hoisted(() => ({
   refreshRanking: vi.fn(),
   refreshCampaigns: vi.fn(),
   refreshLlmPricing: vi.fn(),
-  refreshAll: vi.fn(),
+  // v1.1.39: 移除 refreshAll, 定时专用 IfDue (view 不直接用, 仅保 mock 完整性)
+  refreshRankingIfDue: vi.fn(),
+  refreshCampaignsIfDue: vi.fn(),
+  refreshLlmPricingIfDue: vi.fn(),
   // v1.1.13: 初始化从 IndexedDB 读缓存回填 state (2026-08-01 补: v1.1.13 加 action 时未同步测试 mock)
   initFromCache: vi.fn(),
   // v1.1.3 dev 工具
@@ -40,7 +43,9 @@ vi.mock('@/composables/useInfra', () => ({
     refreshRanking: mocks.refreshRanking,
     refreshCampaigns: mocks.refreshCampaigns,
     refreshLlmPricing: mocks.refreshLlmPricing,
-    refreshAll: mocks.refreshAll,
+    refreshRankingIfDue: mocks.refreshRankingIfDue,
+    refreshCampaignsIfDue: mocks.refreshCampaignsIfDue,
+    refreshLlmPricingIfDue: mocks.refreshLlmPricingIfDue,
     initFromCache: mocks.initFromCache,
     resetDailyQuota: mocks.resetDailyQuota,
     getDailyQuotaStatus: mocks.getDailyQuotaStatus
@@ -63,10 +68,12 @@ describe('M9 InfraView (v1.1.3)', () => {
     ;(mocks.campaigns as { value: VendorCampaign[] }).value = []
     ;(mocks.llmPricing as { value: PricingRecord[] }).value = []
     ;(mocks.lastAutoRefresh as { value: string | null }).value = null
-    mocks.refreshAll.mockReset()
     mocks.refreshRanking.mockReset()
     mocks.refreshCampaigns.mockReset()
     mocks.refreshLlmPricing.mockReset()
+    mocks.refreshRankingIfDue.mockReset()
+    mocks.refreshCampaignsIfDue.mockReset()
+    mocks.refreshLlmPricingIfDue.mockReset()
   })
 
   it('渲染根节点 + RankingList + CampaignList + PricingBoard 3 个 section 都存在', () => {
@@ -85,32 +92,18 @@ describe('M9 InfraView (v1.1.3)', () => {
     expect(w.find('[data-test="change-alert"]').exists()).toBe(false)
   })
 
-  it('v1.1.4: 不再 onMounted 自动 refreshAll — 进页面默认不调 LLM', () => {
+  it('v1.1.4: 不再 onMounted 自动刷新 — 进页面默认不调 LLM', () => {
     mount(InfraView)
-    expect(mocks.refreshAll).not.toHaveBeenCalled()
     expect(mocks.refreshRanking).not.toHaveBeenCalled()
     expect(mocks.refreshCampaigns).not.toHaveBeenCalled()
     expect(mocks.refreshLlmPricing).not.toHaveBeenCalled()
   })
 
-  // v1.1.5: 页面级 "刷新全部" 按钮 — 一次点击并行刷 3 section (解决 "没有同步刷新" 反馈)
-  it('v1.1.5: header 有 "刷新全部" 按钮 → 点击触发 refreshAll', async () => {
-    mocks.refreshAll.mockResolvedValue(undefined)
+  // v1.1.39: 移除 "刷新全部" 按钮 (per 用户需求 "不要全部刷新, 每个刷新都是单独的")
+  it('v1.1.39: header 不再有 "刷新全部" 按钮', () => {
     const w = mount(InfraView)
-    const btn = w.find('[data-test="refresh-all-btn"]')
-    expect(btn.exists()).toBe(true)
-    expect(btn.text()).toContain('刷新全部')
-
-    await btn.trigger('click')
-    expect(mocks.refreshAll).toHaveBeenCalledOnce()
-  })
-
-  it('v1.1.5: loading=true → "刷新全部" 按钮禁用', async () => {
-    ;(mocks.loading as { value: boolean }).value = true
-    const w = mount(InfraView)
-    const btn = w.find('[data-test="refresh-all-btn"]')
-    expect(btn.attributes('disabled')).toBeDefined()
-    expect(btn.text()).toContain('刷新中...')
+    expect(w.find('[data-test="refresh-all-btn"]').exists()).toBe(false)
+    expect(w.text()).not.toContain('刷新全部')
   })
 
   // v1.1.5: PricingBoard 绑了 refresh → click 应触发 refreshLlmPricing

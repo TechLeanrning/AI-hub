@@ -26,6 +26,22 @@ const sampleInsight: WeeklyInsight = {
   traceId: 'tr-1'
 }
 
+// v1.1.39: 带 GitHub 板块的周报 (旧周报无 meta.github)
+const insightWithGithub: WeeklyInsight = {
+  ...sampleInsight,
+  meta: {
+    ...sampleInsight.meta,
+    github: {
+      weekStart: '2026-06-29',
+      weekEnd: '2026-07-05',
+      total: 10,
+      typeDistribution: [{ label: 'Python', count: 6, percent: 60, repos: [] }],
+      topRepos: [],
+      generatedAt: '2026-07-06T10:00:00.000Z'
+    }
+  }
+}
+
 describe('M6 WeeklyDetail', () => {
   it('显示周区间 + itemCount + 生成日期', () => {
     const w = mount(WeeklyDetail, { props: { insight: sampleInsight } })
@@ -96,5 +112,17 @@ describe('M6 WeeklyDetail', () => {
     const w = mount(WeeklyDetail, { props: { insight: withTop } })
     expect(w.find('[data-test="top-spotlight"]').exists()).toBe(true)
     expect(w.text()).toContain('Top1')
+  })
+
+  // v1.1.39: GitHub 周报板块
+  it('insight.meta.github 存在 → markdown 下方渲染 GitHubWeeklyCard', () => {
+    const w = mount(WeeklyDetail, { props: { insight: insightWithGithub } })
+    expect(w.find('[data-test="github-weekly-card"]').exists()).toBe(true)
+    expect(w.text()).toContain('GitHub 本周 AI 趋势')
+  })
+
+  it('insight 无 meta.github (旧周报) → 不渲染 GitHubWeeklyCard', () => {
+    const w = mount(WeeklyDetail, { props: { insight: sampleInsight } })
+    expect(w.find('[data-test="github-weekly-card"]').exists()).toBe(false)
   })
 })

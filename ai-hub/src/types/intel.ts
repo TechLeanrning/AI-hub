@@ -52,7 +52,40 @@ export interface WeeklyInsight {
     itemCount: number
     byCategory: Record<IntelCategory, number> // L0-L4 计数
     topItems: IntelItem[] // 分数 Top 5
+    // v1.1.39: GitHub 周报板块 (language 类型占比 + 万星 Top3)
+    //   optional: 旧周报缓存 / 抓取失败 / 用户关闭开关 时无该字段, 渲染端降级不展示
+    github?: GitHubWeeklyStat
   }
   generated_at: string // ISO 8601
   traceId: string
+}
+
+// === v1.1.39 GitHub 周报板块类型 (proposal 2026-08-02) ===
+
+/** 单个类型切片 (饼图扇区) */
+export interface GitHubTypeSlice {
+  label: string // primary language, 'Unknown' 兜底
+  count: number // 该语言 repo 数
+  percent: number // 0-100, 1 位小数
+  repos: Array<{ fullName: string; url: string; stars: number }> // 该类 Top 5 (交互展开用)
+}
+
+/** 热门 repo (万星 Top3 / 活跃兜底 Top1) */
+export interface GitHubTopRepo {
+  fullName: string // e.g. 'openai/agent-sdk'
+  url: string // 可点击外链
+  stars: number
+  description?: string
+  language: string | null
+  fallback: boolean // true = 来自"本周活跃"兜底查询 (非本周新增 created)
+}
+
+/** GitHub 周报结构化数据 (由 sources-github-weekly 聚合, 纯统计不调 LLM) */
+export interface GitHubWeeklyStat {
+  weekStart: string
+  weekEnd: string
+  total: number // 本周新增 AI 相关 repo 总数 (GitHub search total_count 汇总)
+  typeDistribution: GitHubTypeSlice[] // 按 count 降序, 最多 8 类 + 其余并入 '其他'
+  topRepos: GitHubTopRepo[] // 万星 Top3; 无万星 → 本周活跃 Top1 (fallback=true)
+  generatedAt: string
 }

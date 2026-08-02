@@ -18,6 +18,8 @@ import { safeCall } from '@/lib/debug-error-boundary'
 // M4 接入 (2026-07-06): 走 IndexedDB meta store (cache) + storage-cache (loadItemsForWeek)
 import { getMeta, setMeta } from '@/lib/storage-queue'
 import { getIntelItemsInRange, getEventsInRange } from '@/lib/storage-cache'
+// v1.1.39: GitHub 周报板块数据层
+import { fetchGitHubWeeklyStats } from '@/lib/sources-github-weekly'
 
 const log = createLogger('M3b')
 
@@ -32,6 +34,8 @@ export interface GenerateWeeklyOptions {
   weekEnd?: string // 默认上周日
   traceId?: string // 默认 newTraceId
   customItems?: IntelItem[] // 自定义输入 (测试 + cache miss 时使用)
+  // v1.1.39: 是否拉取 GitHub 周报板块 (Settings 开关; 默认 true)
+  enableGithubStats?: boolean
 }
 
 /**
@@ -99,6 +103,19 @@ export async function generateWeeklyInsight(
       endDate: weekEnd
     })
 
+    // v1.1.39: GitHub 周报板块 (language 占比 + 万星 Top3)
+    // - 开关关闭 → 不拉取 (省 GitHub 配额)
+    // - 拉取/聚合失败 → safeCall 兜底 + null 归一为 undefined, 不阻塞周报主流程
+    let github: WeeklyInsight['meta']['github']
+    if (options.enableGithubStats !== false) {
+      github = (await safeCall(
+        'M3b',
+        'generateWeeklyInsight.githubStats',
+        () => fetchGitHubWeeklyStats(weekStart, weekEnd),
+        null
+      )) ?? undefined
+    }
+
     const insight: WeeklyInsight = {
       id: crypto.randomUUID(),
       weekStart,
@@ -110,7 +127,8 @@ export async function generateWeeklyInsight(
         topItems: items
           .slice()
           .sort((a, b) => (b.user_score_override ?? b.score) - (a.user_score_override ?? a.score))
-          .slice(0, 5)
+          .slice(0, 5),
+        github
       },
       generated_at: new Date().toISOString(),
       traceId

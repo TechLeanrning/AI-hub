@@ -9,6 +9,7 @@ import type { WeeklyInsight } from '@/types/intel'
 import { createLogger } from '@/lib/debug-logger'
 import { getMeta } from '@/lib/storage-queue'
 import { generateWeeklyInsight, getOrGenerateWeeklyInsight } from '@/lib/parser-weekly'
+import { useConfigStore } from './config.store'
 
 const log = createLogger('M8-weekly')
 
@@ -22,6 +23,8 @@ export const useWeeklyStore = defineStore('weekly', () => {
   const insights = ref<WeeklyInsight[]>([])
   const current = computed(() => insights.value[0] ?? null)
   const loading = ref(false)
+  // v1.1.39: 周报 GitHub 板块开关 (Settings 配置)
+  const config = useConfigStore()
 
   /**
    * 加载最近 10 篇周报 (从 IndexedDB meta store 读)
@@ -88,7 +91,8 @@ export const useWeeklyStore = defineStore('weekly', () => {
   async function generate(): Promise<WeeklyInsight> {
     loading.value = true
     try {
-      const fresh = await generateWeeklyInsight()
+      // v1.1.39: 透传 Settings 开关 (关闭 → parser 不拉 GitHub)
+      const fresh = await generateWeeklyInsight({ enableGithubStats: config.weeklyGithubEnabled })
       // 头插, 避免等待 loadAll
       insights.value = [fresh, ...insights.value.filter((i) => i.id !== fresh.id)].slice(0, 10)
       return fresh
@@ -112,7 +116,8 @@ export const useWeeklyStore = defineStore('weekly', () => {
   async function getOrGenerate(weekStart: string, weekEnd: string): Promise<WeeklyInsight> {
     loading.value = true
     try {
-      const insight = await getOrGenerateWeeklyInsight(weekStart, weekEnd)
+      // v1.1.39: 透传 Settings 开关
+      const insight = await getOrGenerateWeeklyInsight(weekStart, weekEnd, { enableGithubStats: config.weeklyGithubEnabled })
       // 头插
       insights.value = [insight, ...insights.value.filter((i) => i.id !== insight.id)].slice(0, 10)
       return insight

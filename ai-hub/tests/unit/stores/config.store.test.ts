@@ -50,6 +50,24 @@ describe('v1.1.16 config.store', () => {
     expect(config.enabledSources['tavily']).toBe(true)
   })
 
+  it('v1.1.39: weeklyGithubEnabled 默认 true', () => {
+    const config = useConfigStore()
+    expect(config.weeklyGithubEnabled).toBe(true)
+  })
+
+  it('v1.1.39: 旧 LocalStorage 缺 weeklyGithubEnabled → 补默认 true', () => {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ theme: 'dark' }))
+    const config = useConfigStore()
+    expect(config.weeklyGithubEnabled).toBe(true)
+  })
+
+  it('v1.1.39: 关闭开关 → 持久化, 重读保留', () => {
+    const config = useConfigStore()
+    config.weeklyGithubEnabled = false
+    const reloaded = useConfigStore()
+    expect(reloaded.weeklyGithubEnabled).toBe(false)
+  })
+
   it('无 LocalStorage → 全默认', () => {
     const config = useConfigStore()
     expect(config.theme).toBe('auto')

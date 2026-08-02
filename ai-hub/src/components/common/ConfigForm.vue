@@ -123,6 +123,22 @@ const sourceList = [
       </label>
     </fieldset>
 
+    <!-- v1.1.39: 周报 GitHub 板块开关 (关闭省 GitHub API 配额) -->
+    <div>
+      <label class="flex items-center gap-2 text-sm font-semibold text-gray-700 dark:text-gray-300">
+        <input
+          v-model="config.weeklyGithubEnabled"
+          type="checkbox"
+          class="h-4 w-4"
+          data-test="weekly-github-toggle"
+        >
+        周报 GitHub 板块
+      </label>
+      <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+        生成周报时额外拉取 GitHub 数据 (本周新增 AI 项目语言占比 + 万星 Top3), 关闭可省 GitHub API 配额
+      </p>
+    </div>
+
     <p
       class="border-t border-gray-200 pt-3 text-xs text-gray-500 dark:border-gray-700 dark:text-gray-400"
       data-test="config-note"

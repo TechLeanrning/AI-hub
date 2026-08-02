@@ -22,6 +22,8 @@ const mocks = vi.hoisted(() => ({
   fetch: vi.fn(),
   loadFromStorage: vi.fn(),
   loadEventsFromStorage: vi.fn(),
+  // v1.1.39: 今日数据判定 (默认 false = 今天无数据, 保持既有 stale 测试语义)
+  hasTodayData: vi.fn(),
   overrideScore: vi.fn(),
   filterByCategory: vi.fn(),
   classifyPending: vi.fn(),
@@ -39,6 +41,7 @@ vi.mock('@/composables/useIntel', () => ({
     fetch: mocks.fetch,
     loadFromStorage: mocks.loadFromStorage,
     loadEventsFromStorage: mocks.loadEventsFromStorage,
+    hasTodayData: mocks.hasTodayData,
     overrideScore: mocks.overrideScore,
     filterByCategory: mocks.filterByCategory,
     classifyPending: mocks.classifyPending
@@ -90,6 +93,8 @@ describe('M7 BriefView', () => {
     mocks.loadFromStorage.mockReset()
     mocks.loadEventsFromStorage.mockReset()
     mocks.classifyPending.mockReset()
+    // v1.1.39: 默认今天无数据 (走 stale 判定); 需要跳过自动抓取的用例单独 mock true
+    mocks.hasTodayData.mockResolvedValue(false)
     pushSpy.mockReset()
     // v2: 强制 v1 路径 (?legacy=classify), 现有 7 case 都验 IntelList 接线
     if (typeof window !== 'undefined') {
@@ -179,19 +184,54 @@ describe('M7 BriefView', () => {
   })
 
   describe('v1.1.17 服务端预抓取', () => {
-    it('prefetch 新鲜 (merged=true) → 跳过 stale 自动抓取 (省 LLM 配额)', async () => {
+    it('prefetch 新鲜 (merged=true) + 今日有数据 → 跳过 stale 自动抓取 (省 LLM 配额)', async () => {
       lastFetchAtRef().value = null // 本来会 stale
+      mocks.hasTodayData.mockResolvedValue(true)
       mocks.fetchPrefetchEvents.mockResolvedValue({ merged: true, reason: 'fresh', eventCount: 5 })
+      mount(BriefView)
+      await flushPromises()
+      expect(mocks.fetch).not.toHaveBeenCalled()
+      expect(mocks.hasTodayData).toHaveBeenCalledOnce()
+    })
+
+    it('prefetch 降级 (missing) → 走今日数据判定 + 原 stale 逻辑 (lastFetchAt 空 → 自动抓)', async () => {
+      lastFetchAtRef().value = null
+      mount(BriefView)
+      await flushPromises()
+      expect(mocks.fetch).toHaveBeenCalledOnce()
+    })
+  })
+
+  describe('v1.1.39 今日数据去重 (当天有数据就不用更新)', () => {
+    it('今天已有数据 (hasTodayData=true) → 即使 lastFetchAt 过期也不自动 fetch', async () => {
+      lastFetchAtRef().value = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString()
+      mocks.hasTodayData.mockResolvedValue(true)
       mount(BriefView)
       await flushPromises()
       expect(mocks.fetch).not.toHaveBeenCalled()
     })
 
-    it('prefetch 降级 (missing) → 走原 stale 逻辑 (lastFetchAt 空 → 自动抓)', async () => {
+    it('今天已有数据 (hasTodayData=true) + 从未抓过 → 不自动 fetch', async () => {
       lastFetchAtRef().value = null
+      mocks.hasTodayData.mockResolvedValue(true)
+      mount(BriefView)
+      await flushPromises()
+      expect(mocks.fetch).not.toHaveBeenCalled()
+    })
+
+    it('今天无数据 (hasTodayData=false) + lastFetchAt 过期 → 自动 fetch', async () => {
+      lastFetchAtRef().value = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString()
+      mocks.hasTodayData.mockResolvedValue(false)
       mount(BriefView)
       await flushPromises()
       expect(mocks.fetch).toHaveBeenCalledOnce()
+    })
+
+    it('今天无数据 (hasTodayData=false) + lastFetchAt 新鲜 → 不自动 fetch', async () => {
+      mocks.hasTodayData.mockResolvedValue(false)
+      mount(BriefView)
+      await flushPromises()
+      expect(mocks.fetch).not.toHaveBeenCalled()
     })
   })
 })
