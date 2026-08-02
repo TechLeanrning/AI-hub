@@ -32,6 +32,8 @@ const routes: RouteRecordRaw[] = [
   { path: '/infra',    name: 'infra',    component: () => import('@/views/InfraView.vue') },
   { path: '/insight/:id', name: 'insight', component: () => import('@/views/InsightDetailView.vue') },
   { path: '/settings', name: 'settings', component: () => import('@/views/SettingsView.vue') },
+  // v1.1.41: 管理员登录页 (刷新按钮 gating 入口)
+  { path: '/login',    name: 'login',    component: () => import('@/views/LoginView.vue') },
   { path: '/about',    name: 'about',    component: () => import('@/views/AboutView.vue') }
 ]
 ```

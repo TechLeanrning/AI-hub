@@ -75,6 +75,13 @@ export const useConfigStore = defineStore('config', () => {
   const defaultModel: Ref<'auto' | string>
 })
 
+// === src/stores/auth.store.ts (v1.1.41 新增, 管理员登录 UI gating) ===
+export const useAuthStore = defineStore('auth', () => {
+  const isLoggedIn: Ref<boolean>            // 初始化读 localStorage 'ai-hub:auth'
+  function login(password: string): boolean // 密码 = VITE_ADMIN_PASSWORD ?? 'admin123'
+  function logout(): void
+})
+
 // === src/stores/ui.store.ts ===
 export const useUIStore = defineStore('ui', () => {
   const sidebarOpen: Ref<boolean>

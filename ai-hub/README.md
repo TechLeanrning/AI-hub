@@ -11,6 +11,7 @@
 | **Infra 模型市场** | 三区块: 模型多维排名 (8 维评分, 国内 7:3 海外) / 厂商活动与计划 / LLM API 价格 |
 | **决策卡** | 每条事件带 AI 建议: recommendation + impact_level + 行动项 + 风险 + 时间窗口 |
 | **管理员登录** | v1.1.41: 登录 (VITE_ADMIN_PASSWORD) 后 Daily/Weekly/Infra 刷新按钮才可用, 防止误触发 LLM 消耗 |
+| **关于页** | v1.1.41: 免费开源声明 + 微信赞赏码 (/about, v1 免费开源, v2 再考虑商业化) |
 
 ## 技术栈
 
