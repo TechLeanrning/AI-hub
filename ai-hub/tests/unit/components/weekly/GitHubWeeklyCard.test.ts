@@ -17,7 +17,7 @@ const baseStat: GitHubWeeklyStat = {
   ],
   topRepos: [
     { fullName: 'openai/agent-sdk', url: 'https://github.com/openai/agent-sdk', stars: 32000, description: 'Agent SDK', language: 'Python', fallback: false },
-    { fullName: 'meta/llama-stack', url: 'https://github.com/meta/llama-stack', stars: 15000, description: null, language: 'Python', fallback: false }
+    { fullName: 'meta/llama-stack', url: 'https://github.com/meta/llama-stack', stars: 15000, language: 'Python', fallback: false }
   ],
   generatedAt: '2026-08-02T00:00:00Z'
 }

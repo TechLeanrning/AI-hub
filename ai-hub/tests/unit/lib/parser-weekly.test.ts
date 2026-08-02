@@ -400,7 +400,7 @@ describe('M3b parser-weekly', () => {
       weekEnd: '2026-08-02',
       total: 42,
       typeDistribution: [{ label: 'Python', count: 20, percent: 47.6, repos: [] }],
-      topRepos: [{ fullName: 'openai/agent-sdk', url: 'https://github.com/openai/agent-sdk', stars: 32000, fallback: false }],
+      topRepos: [{ fullName: 'openai/agent-sdk', url: 'https://github.com/openai/agent-sdk', stars: 32000, language: 'Python', fallback: false }],
       generatedAt: '2026-08-02T00:00:00Z'
     }
 

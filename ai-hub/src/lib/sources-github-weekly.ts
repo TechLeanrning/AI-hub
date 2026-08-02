@@ -39,7 +39,7 @@ interface SearchResponse {
 async function searchTopic(
   topic: string,
   since: string,
-  sort: 'stars' | 'pushed',
+  filter: 'stars' | 'pushed' | 'created',
   perPage: number
 ): Promise<SearchResponse> {
   const token = import.meta.env.VITE_GITHUB_TOKEN as string | undefined
@@ -50,20 +50,20 @@ async function searchTopic(
   if (token) headers['Authorization'] = `Bearer ${token}`
 
   const res = await fetch(
-    `${GH_API}?q=topic:${topic}+${sort}:>${since}&sort=stars&order=desc&per_page=${perPage}`,
+    `${GH_API}?q=topic:${topic}+${filter}:>${since}&sort=stars&order=desc&per_page=${perPage}`,
     { headers }
   )
-  if (!res.ok) throw new Error(`GitHub API ${res.status} (topic:${topic}, sort:${sort})`)
+  if (!res.ok) throw new Error(`GitHub API ${res.status} (topic:${topic}, filter:${filter})`)
   return (await res.json()) as SearchResponse
 }
 
 /** 4 topic 并发查询 → 合并去重 (按 full_name) + 汇总 total_count + 成功数 (全失败判定用) */
 async function searchAI(
   since: string,
-  sort: 'stars' | 'pushed',
+  filter: 'stars' | 'pushed' | 'created',
   perPage: number
 ): Promise<{ repos: GHRepo[]; total: number; succeeded: number }> {
-  const settled = await Promise.allSettled(AI_TOPICS.map((topic) => searchTopic(topic, since, sort, perPage)))
+  const settled = await Promise.allSettled(AI_TOPICS.map((topic) => searchTopic(topic, since, filter, perPage)))
 
   const seen = new Set<string>()
   const repos: GHRepo[] = []
@@ -83,7 +83,7 @@ async function searchAI(
     } else {
       log.warn('github weekly topic failed', {
         fn: 'searchAI',
-        meta: { topic: AI_TOPICS[i], sort, error: r.reason instanceof Error ? r.reason.message : String(r.reason) }
+        meta: { topic: AI_TOPICS[i], filter, error: r.reason instanceof Error ? r.reason.message : String(r.reason) }
       })
     }
   }
@@ -119,7 +119,8 @@ export function aggregateByLanguage(repos: GHRepo[]): GitHubTypeSlice[] {
   const rest = sorted.slice(8)
   const restCount = rest.reduce((sum, s) => sum + s.count, 0)
 
-  const slices: GitHubTypeSlice[] = top.map((s) => ({ ...s }))
+  // percent 先补 0 占位, 最后统一按 count 重算 (避免中间态类型不完整)
+  const slices: GitHubTypeSlice[] = top.map((s) => ({ ...s, percent: 0 }))
   if (restCount > 0) {
     slices.push({
       label: '其他',

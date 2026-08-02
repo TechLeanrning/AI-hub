@@ -2,15 +2,21 @@
 // v1.1.41: auth.store 管理员登录状态
 // 覆盖: 默认未登录 / 正确密码登录成功 / 错误密码拒绝 / 持久化 / logout
 
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
 import { useAuthStore } from '@/stores/auth.store'
 
 const STORAGE_KEY = 'ai-hub:auth'
 
+// 固定测试密码: 不依赖本机 .env (VITE_ADMIN_PASSWORD 生产值各不相同)
 beforeEach(() => {
+  vi.stubEnv('VITE_ADMIN_PASSWORD', 'admin123')
   localStorage.clear()
   setActivePinia(createPinia())
+})
+
+afterEach(() => {
+  vi.unstubAllEnvs()
 })
 
 describe('v1.1.41 auth.store', () => {

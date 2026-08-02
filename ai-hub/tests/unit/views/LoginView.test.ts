@@ -2,7 +2,7 @@
 // v1.1.41: LoginView 管理员登录页
 // 覆盖: 未登录显示表单 / 空密码提示 / 错误密码提示 / 正确密码登录 + 跳转 / 已登录显示退出
 
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
 import { routerStubs } from '../../helpers/vue-router-stub'
@@ -17,9 +17,15 @@ import LoginView from '@/views/LoginView.vue'
 
 describe('M9 LoginView (v1.1.41)', () => {
   beforeEach(() => {
+    // 固定测试密码: 不依赖本机 .env (VITE_ADMIN_PASSWORD 生产值各不相同)
+    vi.stubEnv('VITE_ADMIN_PASSWORD', 'admin123')
     localStorage.clear()
     setActivePinia(createPinia())
     pushSpy.mockReset()
+  })
+
+  afterEach(() => {
+    vi.unstubAllEnvs()
   })
 
   it('未登录 → 显示登录表单 (密码输入 + 登录按钮)', () => {
