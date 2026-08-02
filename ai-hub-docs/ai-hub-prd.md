@@ -27,10 +27,10 @@
 | §9 成本 | 20k/月配额模型 + 日限 10 条 | 每天 1 轮服务端预抓取 (scripts/prefetch.mjs, 宝塔计划任务) + 浏览器手动; 配额按 Ark agent plan 实际 | 2026-08-01 v1.1.17 |
 | §4.1 日处理量 | 10 条/天 + 待解析队列 | v2 事件流: 每轮 5 源 ≤8 条/源 → 聚类 → Top 10 事件 (storage-queue 仅 v1 legacy 用) | 2026-07-21 v2 事件层 |
 | §6.2 目录结构 | 9 模块清单 | + sources-ranking-llm / event-cluster / event-ranker / sources-tavily / rss-mirror / auto-fetch / prefetch / DecisionCard 等 | 2026-07-21 ~ 08-01 |
-| §3.1 路由 | 7 路由 | + /weekly/:id (07-07), + /event/:id (07-21) | 各迭代 session |
+| §3.1 路由 | 7 路由 | + /weekly/:id (07-07), + /event/:id (07-21), + /login (08-02 v1.1.41 管理员登录) | 各迭代 session |
 | §12.2 IntelItem | 原字段 | + `decision?` (决策卡, 圣经 §E.2) | 2026-08-01 v1.1.15 |
-| §12 类型 | — | + Event/EventCandidate/Entity (事件层) + ModelRanking/VendorCampaign (Infra) | 2026-07-21 / 07-14 |
-| §4.5 用户配置 | 模型选择/数据源/频率/阈值/主题 | 模型选择已移除 (A3); 数据源/频率/阈值已真接入 | 2026-08-01 v1.1.18 |
+| §12 类型 | — | + Event/EventCandidate/Entity (事件层) + ModelRanking/VendorCampaign (Infra) + GitHubWeeklyStat/GitHubTypeSlice/GitHubTopRepo (周报 GitHub 板块) | 2026-07-21 / 07-14 / 08-02 v1.1.39 |
+| §4.5 用户配置 | 模型选择/数据源/频率/阈值/主题 | 模型选择已移除 (A3); 数据源/频率/阈值已真接入; + weeklyGithubEnabled (周报 GitHub 板块开关, v1.1.39) | 2026-08-01 v1.1.18 / 08-02 v1.1.39 |
 
 **完整决策史**: `docs/sessions/2026-08-01.md` (v1.1.14 → v1.1.18 全部记录) · `docs/proposals/` (各提案)。
 

@@ -3,10 +3,10 @@ module: M6
 name: UI: Weekly (Weekly Insight)
 status: done
 completed_at: 2026-07-07
-version: 1.0.0
-ai_modified_count: 0
-last_ai_modified_at: null
-last_modified_by: Claude Opus 4.8
+version: 1.1.0
+ai_modified_count: 2
+last_ai_modified_at: 2026-08-02
+last_modified_by: DeepSeek V4 Flash
 ---
 
 # 模块交接: M6-ui-weekly (Weekly Insight UI 组件)
@@ -61,6 +61,13 @@ export interface CategoryBreakdownProps {
   byCategory: Record<IntelCategory, number>
 }
 
+// === src/components/weekly/GitHubWeeklyCard.vue (v1.1.39 新增) ===
+// 周报 GitHub 板块: language 占比 SVG 饼图 (零依赖) + legend 展开 repo 列表 + 万星 Top3 链接卡片
+export interface GitHubWeeklyCardProps {
+  stat: GitHubWeeklyStat   // { typeDistribution: GitHubTypeSlice[], topRepos: GitHubTopRepo[] }
+  loading?: boolean
+}
+
 // === src/lib/utils/markdown.ts ===
 export function renderMarkdown(text: string): string
 
@@ -79,12 +86,13 @@ export function useWeekly(): UseWeeklyReturn
 
 **关键契约**:
 
-- **5 组件 + 1 utility + 1 composable** (7 文件, 全部 ≤ 90 行)
+- **6 组件 + 1 utility + 1 composable** (8 文件, 全部 ≤ 120 行)
 - **markdown-it 配置**: `html: false` 安全 + `linkify` + `typographer` + `breaks`
 - **链接安全**: HTTP 链接自动加 `target="_blank" rel="noopener noreferrer"` (防止 window.opener 钓鱼)
 - **CategoryBreakdown max 兜底**: 全 0 时 max=1, 所有 bar 0% 宽 (避免除零)
-- **WeeklyList 5 状态**: 加载骨架 (3 placeholder) / 空 / 列表 / loading 禁用 / 生成按钮
+- **WeeklyList 5 状态**: 加载骨架 (3 placeholder) / 空 / 列表 / loading 禁用 / 生成按钮; v1.1.41 起生成按钮 `v-if="auth.isLoggedIn"` (登录后可见)
 - **WeeklyCard preview 截断**: markdown > 120 字加省略号, ≤ 120 字完整显示
+- **GitHubWeeklyCard (v1.1.39)**: 纯 SVG 饼图无 ECharts 依赖; hover 高亮 (activeIdx) + legend 点击展开 (expandedIdx) Top5 repo 列表 + 万星 Top3 链接卡片; `meta.github` 缺失时整卡隐藏
 - **composable 透传**: 5 方法 1:1 透传 store
 - **不引入新依赖** (markdown-it M0 已装)
 
@@ -228,10 +236,10 @@ npm run typecheck
 
 ---
 
-> **本模块版本**: v1.0 (2026-07-07)
+> **本模块版本**: v1.0 (2026-07-07) · **v1.1.0 增补 (2026-08-02)**: + GitHubWeeklyCard (v1.1.39) + WeeklyList 生成按钮登录 gating (v1.1.41, frontmatter version 1.0.0 → 1.1.0)
 >
-> **下一步**: M6 done 后, 等用户拍板下一个模块:
-> - **M7 (UI: Infra + Opportunity)** — 0.5 天, K.3/K.5c 决定加 OpportunityView (比 spec 复杂, 先写 §10.11 提案)
+> **下一步**: M6 done — 等用户拍板下一个模块
+> - **M7 (UI: Infra + Opportunity)** — 0.5 天, K.3/K.5c 决定 4: OpportunityView (先写 §10.11 提案, spec 复杂)
 > - **M9 (Views + Router)** — 0.5 天, 装配所有 store + view, 让产品真正跑起来
 >
-> **关联**: PRD v1.4 §4.4 Weekly Insight · 圣经 v1.2 §G.4 路由 (K.4) · M6-ui-weekly spec · markdown-it §4.1
+> **关联**: PRD v1.4 §4.4 Weekly Insight · 圣经 v1.2 §G.4 路由 (K.4) · M6-ui-weekly spec · markdown-it §4.1 · session `2026-08-02.md` (v1.1.39 / v1.1.41)

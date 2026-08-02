@@ -3,9 +3,9 @@ module: M9
 name: Views + Router 装配 (5 view + 1 router + 1 AppHeader + 1 ConfigForm)
 status: done
 completed_at: 2026-07-07
-version: 1.0.5
-ai_modified_count: 10
-last_ai_modified_at: 2026-08-01
+version: 1.0.6
+ai_modified_count: 11
+last_ai_modified_at: 2026-08-02
 last_modified_by: DeepSeek V4 Flash
 ---
 
@@ -41,13 +41,15 @@ const routes: RouteRecordRaw[] = [
   { path: '/infra',     name: 'infra',      component: () => import('@/views/InfraView.vue'),      meta: { title: 'Infra Watch' } },
   { path: '/insight/:id', name: 'insight',  component: () => import('@/views/InsightDetailView.vue'), meta: { title: '情报详情' } },
   { path: '/settings',  name: 'settings',   component: () => import('@/views/SettingsView.vue'),   meta: { title: '设置' } },
+  // v1.1.41: 管理员登录页 (刷新按钮 gating 入口)
+  { path: '/login',     name: 'login',      component: () => import('@/views/LoginView.vue'),      meta: { title: '管理员登录' } },
   { path: '/about',     name: 'about',      component: () => import('@/views/AboutView.vue'),      meta: { title: '关于' } },
   { path: '/:pathMatch(.*)*', name: 'not-found', component: () => import('@/views/NotFoundView.vue') }
 ]
 export const router: Router
 ```
 
-**严守圣经 K.4**: 5 主路由 (Home / Daily / Weekly / Infra / Settings) + 详情 + About + 404。**不加 /radar /opportunity /timeline /research /future 占位** (v1.1 走 §10.11 + K.3 隐式机会底座)。
+**严守圣经 K.4**: 5 主路由 (Home / Daily / Weekly / Infra / Settings) + 详情 + Login (v1.1.41) + About + 404。**不加 /radar /opportunity /timeline /research /future 占位** (v1.1 走 §10.11 + K.3 隐式机会底座)。
 
 ### 2.2 Views (7 个, ~530 行总)
 
@@ -81,6 +83,13 @@ export const router: Router
 
 // === src/views/AboutView.vue ===
 // 静态页: 项目名 + 圣经 §A 定位 + PRD v1.5 版本 + 模块状态 + 双 LLM 供应商 + license + 致谢
+// v1.1.41 改造: 定位"私有商业化" → "免费开源" (v1 免费开源, v2 再商业化)
+//               + 新增赞赏码区块 (public/reward.jpg, 微信赞赏码); license 段移除
+
+// === src/views/LoginView.vue ===
+// v1.1.41 新增: 管理员登录页 — 密码输入 (显示/隐藏) + 错误提示 + 已登录态 + 退出
+// 校验 auth.store (VITE_ADMIN_PASSWORD, 默认 admin123); 登录成功跳 '/'
+// 登录态持久化 localStorage 'ai-hub:auth' (刷新保持)
 
 // === src/views/NotFoundView.vue ===
 // 404: 大字 404 + 3 个回首页链接 (Home / Daily / About)
@@ -308,10 +317,10 @@ npm run typecheck
 
 ---
 
-> **本模块版本**: v1.0 (2026-07-07)
+> **本模块版本**: v1.0 (2026-07-07) · **v1.1.41 增补 (2026-08-02)**: + /login 路由 + LoginView + AboutView 免费开源/赞赏码改造 (frontmatter version 1.0.5 → 1.0.6, auth.store 见 M8)
 >
 > **M9 完成标志**: M0-M9 全部 done, 产品可以端到端跑通 "Daily Brief 抓取 → 分类 → 评分 → 展示 → 详情 → 周报 → 价格监控 → 配置 → 关于 → 404 兜底" 完整链路
 >
-> **下一步**: v2 路线 (圣经 K.4 推迟项 /radar /opportunity /timeline /research /future 启动; AppSidebar 替换; Future Watch 引擎 M10; 账号系统 M15)
+> **下一步**: v2 路线 (圣经 K.4 推迟项 /radar /opportunity /timeline /research /future 启动; AppSidebar 替换; Future Watch 引擎 M10; 账号系统 M15 — v1.1.41 的 auth.store 是前端 UI gating, 非 v2 账号系统)
 >
 > **关联**: PRD v1.5 §3.1 Sitemap + §6.3 模块依赖图 + §10.1.1 Bash 自约束 + §10.11 接口变更协议 + 圣经 v1.2 K.4 路由拍板 + K.5a 四问入口 + K.11 账号系统推迟到 v2 + §A 产品定位 + §B.4 5 分钟仪式 + M9 spec + M5/M6/M7/M8 handoff

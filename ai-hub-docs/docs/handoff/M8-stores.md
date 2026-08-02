@@ -3,9 +3,9 @@ module: M8
 name: Pinia Stores (Intel / Weekly / Infra)
 status: done
 completed_at: 2026-07-07
-version: 1.1.8
-ai_modified_count: 9
-last_ai_modified_at: 2026-08-01
+version: 1.1.9
+ai_modified_count: 10
+last_ai_modified_at: 2026-08-02
 last_modified_by: DeepSeek V4 Flash
 ---
 
@@ -72,13 +72,21 @@ export const useInfraStore = defineStore('infra', () => {
   async function refreshLlmPricing(): Promise<void>      // 调 getLlmPricing → 写 llmPricing
   async function refreshAll(): Promise<void>             // orchestrator: 并行 3 个 refresh + 写 lastAutoRefresh
 })
+
+// === src/stores/auth.store.ts (v1.1.41 新增, 管理员登录 UI gating) ===
+export const useAuthStore = defineStore('auth', () => {
+  const isLoggedIn: Ref<boolean>          // 初始化读 localStorage 'ai-hub:auth' === '1'
+  function login(password: string): boolean  // 密码 = VITE_ADMIN_PASSWORD ?? 'admin123'; 成功写 localStorage
+  function logout(): void                  // 清 isLoggedIn + 移除 localStorage
+})
 ```
 
 **关键契约**:
 
-- **3 个 store** (intel / weekly / infra), M0 已建 debug/config/ui 不动
+- **4 个 store** (intel / weekly / infra / auth v1.1.41), M0 已建 debug/config/ui 不动
 - **Intel store** 是核心: 调度 source → 队列 → 解析 → 入库 → reload, 全链路 traceId 串联
 - **Weekly store** 不缓存历史周报到内存, 每次 loadAll 扫 meta store (v1 简化, 最多 12 周)
+- **auth.store (v1.1.41)**: 纯前端 UI gating (非 v2 账号系统 M15); 密码 VITE_ADMIN_PASSWORD 默认 admin123; localStorage 持久化; 只控刷新按钮显隐, 非安全边界
 - **Infra store v1.1.3 大砍**: 4 state + 4 action (vs v1.1.2 9 state + 7 action), 走 §10.11 已记录
   - 砍 5 state: arkPricing / minimaxPricing / arkQuota / minimaxQuota / lastChanges
   - 砍 4 action: refresh / refreshQuotas / getPriceChanges / bumpWeeklySearch
@@ -267,8 +275,8 @@ npm run typecheck
 
 ---
 
-> **本模块版本**: v1.1.5 (2026-07-14)
+> **本模块版本**: v1.1.5 (2026-07-14) · **v1.1.9 增补 (2026-08-02)**: + auth.store (v1.1.41 管理员登录 UI gating, frontmatter version 1.1.8 → 1.1.9)
 >
-> **下一步**: 等用户拍板下一个模块或 v1.1.6 调整
+> **下一步**: 等用户拍板下一个模块或 v1.1.6 调整; v2 账号系统 (M15) 再替换 auth.store 为真实认证
 >
-> **关联**: PRD v1.5 §11 调度 · 圣经 v1.2 §B.4 Habit Loop · §K.5a 四问 · M2a/M3/M4 handoff · proposal `2026-07-14-infra-ranking-v4.md` v1.1.5 (supersedes v3)
+> **关联**: PRD v1.5 §11 调度 · 圣经 v1.2 §B.4 Habit Loop · §K.5a 四问 · M2a/M3/M4 handoff · proposal `2026-07-14-infra-ranking-v4.md` v1.1.5 (supersedes v3) · session `2026-08-02.md` v1.1.41
