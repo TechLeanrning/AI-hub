@@ -69,13 +69,6 @@ import { deepseekWebSearch } from './llm-deepseek'
 // 背景 (用户 2026-08-01 反馈 Infra 准确度): 原只走豆包单一搜索源, 证据不足
 // - 博查: 国内直连 + 真实 URL + summary 长文 (信息量最大)
 // - Tavily: 结构化 + score (AI 搜索质量高, 事件层已验证)
-// - v1.1.25: 豆包腿 → DeepSeek Responses API web_search (火山全量迁移, llm.search 走路由)
-// - 合并: URL 去重, 顺序 = 博查 → Tavily → DeepSeek (信息量降序, LLM 优先看到高质量摘要)
-// - 失败隔离: 任一路失败不影响其他路
-// === v1.1.19: 三源搜索融合 (豆包 + 博查 + Tavily) ===
-// 背景 (用户 2026-08-01 反馈 Infra 准确度): 原只走豆包单一搜索源, 证据不足
-// - 博查: 国内直连 + 真实 URL + summary 长文 (信息量最大)
-// - Tavily: 结构化 + score (AI 搜索质量高, 事件层已验证)
 // - v1.1.25: 豆包腿 → DeepSeek Responses API web_search (llm.search 走路由)
 // - v1.1.29: **DeepSeek web_search 弃用** (生产 126B 请求永久挂起, 用户拍板) →
 //   改走独立 searchWeb (博查 + Tavily 双源, 从 LLM provider 解耦)
