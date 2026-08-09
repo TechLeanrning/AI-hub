@@ -2,7 +2,7 @@
 // M2b-sources-llm-search: LLM 联网搜索数据源 (PRD v1.4 §8.2, module-specs/M2b)
 //
 // 设计要点:
-// - 走 M1d searchIntel() (强制 Minimax, 因 m2.7 是唯一有 search 能力的源)
+// - 走 M1d searchIntel() (v1.1.25 起走 DeepSeek Responses API 内置 web_search; v1.1.29 弃用改独立 searchWeb 博查+Tavily)
 // - 3 个内置模板 (sources-search-templates.ts): 价格变化 / 官方公告兜底 / 周产品
 // - 失败降级: searchIntel 抛错 (含 TOKEN_EXPIRED) → safeCall 兜底返回 []
 //   不阻塞其他源 (与 M2a 同款: 单源失败不影响整条数据链)

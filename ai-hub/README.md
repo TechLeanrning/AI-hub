@@ -17,7 +17,7 @@
 
 - Vue 3 + TypeScript + Vite + Pinia
 - IndexedDB (idb) 本地存储, 7 天窗口
-- 测试: Vitest (885+ cases)
+- 测试: Vitest (887 cases, v1.1.47 移除 minimax 死代码测试)
 
 ## LLM 链路 (v1.1.38+, v1.1.45 中转站, v1.1.46 旗舰识别)
 

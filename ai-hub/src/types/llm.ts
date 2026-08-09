@@ -1,21 +1,14 @@
 // src/types/llm.ts
 // LLM 调用类型 (PRD v1.4 §12.3)
 
-// v1.1.2 �? ranking (LLM 推断 Top 8) / campaigns (LLM 联网抓活�? / pricing (LLM 联网抓价�?
-//   - v2 路由全切 ark glm-5.2 (�?v1.1.2 �?minimax, 2026-07-21 废弃)
-//   - �?§10.11 L3 扩展, 不破�?ROUTE_TABLE 6 �?entry
-//
-// v2 (2026-07-21, proposal 2026-07-21-intelligence-pipeline-v2.md) �?
-//   - entity_extract: LLM �?entity (model/vendor/action/date), �?ark glm-5.2
-//   - event_rank: 事件价值评�?(类似 score, 但输入是 EventCandidate), �?ark glm-5.2
-//     (�?Minimax 因配�?7.75x 担忧已废�? agent plan 配额宽裕)
-//   - embedding: Ark doubao-embedding-vision-250615 (多模�? 纯文本也支持), 用于 event-cluster cosine 聚类兜底
-//   - �?§10.11 L3 扩展, 不破�?ROUTE_TABLE 9 �?entry
-//
+// v1.1.2: ranking / campaigns / pricing 三个 LLM-driven 数据源 task
+// v2 (2026-07-21, proposal 2026-07-21-intelligence-pipeline-v2.md): 加 entity_extract / event_rank
+//   (原走 ark glm-5.2 / minimax, 2026-07-21 后废弃)
 // v1.1.25 (2026-08-01, proposal 2026-08-01-deepseek-migration.md): DeepSeek 全量迁移 (R2)
-//   - Provider: 'ark' → 'deepseek' (Responses API, deepseek-v4-flash); minimax 一并弃用 (用户拍板)
+//   - Provider: 'ark' → 'deepseek'; minimax 一并弃用 (用户拍板)
 //   - LLMTask 删 'embedding' (DeepSeek 无 embedding API, 事件聚类降级 signature)
-//   - 搜索走 Responses API 内置 web_search 工具 (替代豆包搜索)
+//   - 搜索走 Responses API 内置 web_search 工具 (替代豆包搜索); v1.1.29 弃用改独立 searchWeb
+// v1.1.45/47: 默认中转站 https://tokenrhythm.studio/v1 + 模型 deepseek-v4-flash-0731 (用户拍板)
 export type LLMTask =
   | 'summary'
   | 'score'

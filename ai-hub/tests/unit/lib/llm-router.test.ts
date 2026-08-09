@@ -86,53 +86,53 @@ describe('ROUTE_TABLE_PUBLIC', () => {
     expect(ROUTE_TABLE_PUBLIC.code.provider).toBe('deepseek')
     expect(ROUTE_TABLE_PUBLIC.search.provider).toBe('deepseek')
     expect(ROUTE_TABLE_PUBLIC.fallback.provider).toBe('deepseek')
-    expect(ROUTE_TABLE_PUBLIC.fallback.model).toBe('deepseek-v4-flash')
-    // chat 类 task 都用 deepseek-v4-flash
-    expect(ROUTE_TABLE_PUBLIC.summary.model).toBe('deepseek-v4-flash')
-    expect(ROUTE_TABLE_PUBLIC.weekly.model).toBe('deepseek-v4-flash')
-    expect(ROUTE_TABLE_PUBLIC.code.model).toBe('deepseek-v4-flash')
-    expect(ROUTE_TABLE_PUBLIC.search.model).toBe('deepseek-v4-flash')
+    expect(ROUTE_TABLE_PUBLIC.fallback.model).toBe('deepseek-v4-flash-0731')
+    // chat 类 task 都用 deepseek-v4-flash-0731
+    expect(ROUTE_TABLE_PUBLIC.summary.model).toBe('deepseek-v4-flash-0731')
+    expect(ROUTE_TABLE_PUBLIC.weekly.model).toBe('deepseek-v4-flash-0731')
+    expect(ROUTE_TABLE_PUBLIC.code.model).toBe('deepseek-v4-flash-0731')
+    expect(ROUTE_TABLE_PUBLIC.search.model).toBe('deepseek-v4-flash-0731')
     // v1.1.25: embedding entry 删除 (DeepSeek 无 embedding)
     expect(ROUTE_TABLE_PUBLIC).not.toHaveProperty('embedding')
   })
 })
 
 describe('pickRoute', () => {
-  it('summary -> deepseek:deepseek-v4-flash (v1.1.25 全切 DeepSeek)', () => {
+  it('summary -> deepseek:deepseek-v4-flash-0731 (v1.1.25 全切 DeepSeek)', () => {
     const d = pickRoute('summary')
     expect(d.provider).toBe('deepseek')
-    expect(d.model).toBe('deepseek-v4-flash')
+    expect(d.model).toBe('deepseek-v4-flash-0731')
     expect(d.reasoning).toBeTruthy()
   })
 
-  it('score -> deepseek:deepseek-v4-flash', () => {
+  it('score -> deepseek:deepseek-v4-flash-0731', () => {
     const d = pickRoute('score')
     expect(d.provider).toBe('deepseek')
-    expect(d.model).toBe('deepseek-v4-flash')
+    expect(d.model).toBe('deepseek-v4-flash-0731')
   })
 
-  it('weekly -> deepseek:deepseek-v4-flash (周报联网走 deepseek web_search)', () => {
+  it('weekly -> deepseek:deepseek-v4-flash-0731 (周报联网走 deepseek web_search)', () => {
     const d = pickRoute('weekly')
     expect(d.provider).toBe('deepseek')
-    expect(d.model).toBe('deepseek-v4-flash')
+    expect(d.model).toBe('deepseek-v4-flash-0731')
   })
 
-  it('code -> deepseek:deepseek-v4-flash', () => {
+  it('code -> deepseek:deepseek-v4-flash-0731', () => {
     const d = pickRoute('code')
     expect(d.provider).toBe('deepseek')
-    expect(d.model).toBe('deepseek-v4-flash')
+    expect(d.model).toBe('deepseek-v4-flash-0731')
   })
 
-  it('search -> deepseek:deepseek-v4-flash (Responses API web_search)', () => {
+  it('search -> deepseek:deepseek-v4-flash-0731 (Responses API web_search)', () => {
     const d = pickRoute('search')
     expect(d.provider).toBe('deepseek')
-    expect(d.model).toBe('deepseek-v4-flash')
+    expect(d.model).toBe('deepseek-v4-flash-0731')
   })
 
-  it('fallback -> deepseek:deepseek-v4-flash', () => {
+  it('fallback -> deepseek:deepseek-v4-flash-0731', () => {
     const d = pickRoute('fallback')
     expect(d.provider).toBe('deepseek')
-    expect(d.model).toBe('deepseek-v4-flash')
+    expect(d.model).toBe('deepseek-v4-flash-0731')
   })
 
   it('forceProvider + forceModel 覆盖 (v1.1.25: Provider 仅 deepseek, force 改模型)', () => {
@@ -147,13 +147,13 @@ describe('pickRoute', () => {
     // 行为: 忽略 forceProvider, 走默认
     const d = pickRoute('score', { forceProvider: 'deepseek' })
     expect(d.provider).toBe('deepseek') // 走 ROUTE_TABLE
-    expect(d.model).toBe('deepseek-v4-flash') // ROUTE_TABLE 的 model
+    expect(d.model).toBe('deepseek-v4-flash-0731') // ROUTE_TABLE 的 model
   })
 
   it('forceModel only -> 仍走 ROUTE_TABLE 的 provider', () => {
     const d = pickRoute('summary', { forceModel: 'whatever' })
     expect(d.provider).toBe('deepseek') // ROUTE_TABLE.summary.provider = deepseek
-    expect(d.model).toBe('deepseek-v4-flash') // ROUTE_TABLE 的 model
+    expect(d.model).toBe('deepseek-v4-flash-0731') // ROUTE_TABLE 的 model
   })
 
   it('opts 为 undefined 时等价于空 opts', () => {
@@ -165,7 +165,7 @@ describe('pickRoute', () => {
 
 describe('getProvider', () => {
   it('deepseek 决策返回 deepseekProvider 单例 (name==deepseek)', () => {
-    const p = getProvider({ provider: 'deepseek', model: 'deepseek-v4-flash' })
+    const p = getProvider({ provider: 'deepseek', model: 'deepseek-v4-flash-0731' })
     expect(p.name).toBe('deepseek')
   })
 })
@@ -179,7 +179,7 @@ describe('UnifiedLLM.chat', () => {
       messages: [{ role: 'user', content: 'hi' }]
     })
     expect(spy.chatCalls).toHaveLength(1)
-    expect(spy.chatCalls[0]!.model).toBe('deepseek-v4-flash')
+    expect(spy.chatCalls[0]!.model).toBe('deepseek-v4-flash-0731')
     expect(res.content).toBe('{"ok":1}')
   })
 
@@ -187,28 +187,28 @@ describe('UnifiedLLM.chat', () => {
     const spy = createSpyProvider('deepseek')
     const u = new UnifiedLLM(spy)
     await u.chat('score', { system: 'sys', messages: [{ role: 'user', content: 'x' }] })
-    expect(spy.chatCalls[0]!.model).toBe('deepseek-v4-flash')
+    expect(spy.chatCalls[0]!.model).toBe('deepseek-v4-flash-0731')
   })
 
   it('weekly 路由到 deepseek provider (v1.1.25 全切 DeepSeek)', async () => {
     const spy = createSpyProvider('deepseek')
     const u = new UnifiedLLM(spy)
     await u.chat('weekly', { system: 'sys', messages: [{ role: 'user', content: 'x' }] })
-    expect(spy.chatCalls[0]!.model).toBe('deepseek-v4-flash')
+    expect(spy.chatCalls[0]!.model).toBe('deepseek-v4-flash-0731')
   })
 
   it('code 路由到 deepseek provider (v1.1.25 全切 DeepSeek)', async () => {
     const spy = createSpyProvider('deepseek')
     const u = new UnifiedLLM(spy)
     await u.chat('code', { system: 'sys', messages: [{ role: 'user', content: 'x' }] })
-    expect(spy.chatCalls[0]!.model).toBe('deepseek-v4-flash')
+    expect(spy.chatCalls[0]!.model).toBe('deepseek-v4-flash-0731')
   })
 
-  it('fallback 路由到 deepseek:deepseek-v4-flash', async () => {
+  it('fallback 路由到 deepseek:deepseek-v4-flash-0731', async () => {
     const spy = createSpyProvider('deepseek')
     const u = new UnifiedLLM(spy)
     await u.chat('fallback', { system: 'sys', messages: [{ role: 'user', content: 'x' }] })
-    expect(spy.chatCalls[0]!.model).toBe('deepseek-v4-flash')
+    expect(spy.chatCalls[0]!.model).toBe('deepseek-v4-flash-0731')
   })
 
   it('req 字段 (除 model) 透传到 provider', async () => {
@@ -262,7 +262,7 @@ describe('UnifiedLLM.chat', () => {
     })
     expect(spy.chatCalls).toHaveLength(1)
     expect(spy.chatCalls[0]!.req.timeoutMs).toBe(90000)
-    expect(spy.chatCalls[0]!.model).toBe('deepseek-v4-flash')
+    expect(spy.chatCalls[0]!.model).toBe('deepseek-v4-flash-0731')
   })
 })
 

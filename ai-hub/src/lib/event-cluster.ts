@@ -4,7 +4,7 @@
 // 设计要点:
 // - 解决坑 #4 (无事件合并): 100 篇文章 = 5 个事件, 多源报道归到同一 EventCandidate
 // - 算法 (用户决策 B): LLM 抽 entity + embedding 聚类 + signature 兜底
-//   1. LLM entity_extract: 32 条 -> Minimax -> [{ id, title, entities }]
+//   1. LLM entity_extract: 32 条 -> DeepSeek (v1.1.25) -> [{ id, title, entities }]
 //   2. signature 分组 (主): hash(canonicalTitle + model + vendor + action + month)
 //   3. embedding 聚类 (兜底): signature 漏的同事件靠 cosine > 0.85 合并
 //   4. 过滤单源: source_count < 2 不晋升 (单源未验证, 保留待后续)
@@ -172,7 +172,7 @@ export function isPromotable(
 
 /**
  * 调 LLM 抽取 entity + 生成精炼标题
- * - 走 task 'entity_extract' (Ark glm-5.2)
+ * - 走 task 'entity_extract' (v1.1.25 起 DeepSeek; 原 Ark glm-5.2)
  * - batch 10 条/次, 顺序调用 (不并发, 避免配额打爆)
  * - timeoutMs=60s: glm-5.2 处理 batch=10 接近 30s 边缘, 默认 30s 经常超时 (实测 7/8 失败)
  * - maxTokens=3000: 10 条 entity JSON 输出约 2-3k tokens, 2000 边缘会截断
@@ -249,7 +249,7 @@ async function extractEntities(
  * 把 RawItem[] 聚类成 EventCandidate[]
  *
  * 步骤 (proposal §2.3.2):
- * 1. LLM 抽 entity (batch 10, Minimax)
+ * 1. LLM 抽 entity (batch 10, v1.1.25 起 DeepSeek)
  * 2. 生成 signature (canonicalTitle + model + vendor + action + month)
  * 3. signature 分组 (主聚类)
  * 4. embedding 聚类 (兜底, signature 漏的同事件靠 cosine > 0.85 合并)

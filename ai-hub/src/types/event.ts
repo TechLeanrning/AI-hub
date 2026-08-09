@@ -18,7 +18,7 @@ import type { SourceType } from '../lib/source-weights'
 
 /**
  * LLM 抽取的事件实体
- * - 由 task 'entity_extract' (Ark glm-5.2) 从 RawItem.title + snippet 抽出
+ * - 由 task 'entity_extract' (v1.1.25 起 DeepSeek; 原 Ark glm-5.2) 从 RawItem.title + snippet 抽出
  * - 用于 signature 生成 (同事件 = 同 model + vendor + action + month)
  *
  * @example

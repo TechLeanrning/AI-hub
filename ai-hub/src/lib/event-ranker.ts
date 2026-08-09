@@ -5,7 +5,7 @@
 // - 解决坑 #5 (LLM 做发现): LLM 只负责"判断"不负责"发现"
 //   输入: EventCandidate[] (已聚类, 已过滤单源, LLM 不再看 32 条 raw, 只看 5-10 个事件)
 //   输出: Event[] (带 impact + recommendation, Top N)
-// - LLM 评估走新 task 'event_rank' (Minimax, 因 Ark 配额会超 7.75x, proposal §6 决策 #4)
+// - LLM 评估走新 task 'event_rank' (v1.1.25 起 DeepSeek; 原 Ark glm-5.2 / Minimax 配额担忧已废弃)
 // - final_score = impact_score * 0.7 + avg(sources.weight) * 0.3 (源权重融入)
 // - 排序按 final_score desc, 截 Top N (默认 10, 对齐圣经 §B.4 Daily Pick Top 10)
 //
@@ -188,7 +188,7 @@ export function computeFinalScore(impactScore: number, sourceWeightAvg: number):
 
 /**
  * 调 LLM 评估事件
- * - 走 task 'event_rank' (Ark glm-5.2, 原 Minimax 因配额担忧已废弃)
+ * - 走 task 'event_rank' (v1.1.25 起 DeepSeek; 原 Ark glm-5.2 / Minimax 已废弃)
  * - batch 10 个/次 (与 classifyIntel 一致), 顺序调用
  * - timeoutMs=60s: glm-5.2 处理 batch=10 可能接近 30s 边缘 (与 entity_extract 同理)
  * - 失败兜底: 返空数组, 用 confidence 作 final_score
@@ -262,7 +262,7 @@ async function rankCandidates(
  * 把 EventCandidate[] 评估成 Event[]
  *
  * 步骤 (proposal §2.4.1):
- * 1. LLM 评估 (batch 10, Minimax): category + impact + why_it_matters + recommendation + timeframe
+ * 1. LLM 评估 (batch 10, v1.1.25 起 DeepSeek): category + impact + why_it_matters + recommendation + timeframe
  * 2. impact_score = 0.4*model + 0.3*tool + 0.2*cost + 0.1*ecosystem
  * 3. final_score = impact_score * 0.7 + avg(sources.weight) * 0.3
  * 4. 排序按 final_score desc

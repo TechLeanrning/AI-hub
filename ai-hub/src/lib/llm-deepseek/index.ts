@@ -1,9 +1,9 @@
 // src/lib/llm-deepseek/index.ts
 // M1e (v1.1.25, proposal 2026-08-01-deepseek-migration.md): DeepSeek Responses API provider
 // 模块宪法: 本文件 export 的符号即为模块对外接口
-// - chat: POST /v1/responses (deepseek-v4-flash, 2026-07-31 正式版)
+// - chat: POST /v1/responses (deepseek-v4-flash-0731, v1.1.47 用户拍板模型)
 // - search: 显式 web_search_call input item (Responses API 内置, 服务端执行) — 替代豆包搜索
-// - 浏览器直连 api.deepseek.com (CORS 实测反射 Origin + 允许 Authorization, 无需 proxy)
+// - 默认中转站 https://tokenrhythm.studio/v1 (v1.1.45, VITE_DEEPSEEK_BASE_URL 可覆盖)
 
 import type { LLMProvider } from '@/types/llm'
 import { DEEPSEEK_DEFAULTS, type DeepSeekOptions } from './adapters/types'

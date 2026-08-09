@@ -62,7 +62,7 @@ export async function chatWithRetry(
 ): Promise<ChatResponse> {
   const maxRetries = opts.maxRetries ?? 2
   // v1.1.1 改: opts.timeoutMs 注入 req, 走 UnifiedLLM.chat spread → provider.chat(req.timeoutMs ?? provider default)
-  //   - 不传 → 用 provider 默认 (Ark/Minimax 都是 30000)
+  //   - 不传 → 用 provider 默认 (DeepSeek 30000)
   //   - weekly 大 prompt 走 90000 避免 timeout 重试风暴
   const reqWithTimeout = opts.timeoutMs !== undefined ? { ...req, timeoutMs: opts.timeoutMs } : req
   let lastErr: unknown
@@ -227,7 +227,7 @@ export async function classifyIntel(req: ClassifyRequest): Promise<ClassifyResul
   return withTrace(traceId, async () => {
     log.info('classify start', { traceId, fn: 'classifyIntel', meta: { count: req.items.length } })
 
-    // Step 1: summary (走 Minimax 路由, batch 10)
+    // Step 1: summary (v1.1.25 起 DeepSeek 路由, batch 10)
     const summaryTask = (item: RawItem): Promise<SummaryResult> =>
       chatWithRetry('summary', {
         system: SUMMARY_PROMPT,

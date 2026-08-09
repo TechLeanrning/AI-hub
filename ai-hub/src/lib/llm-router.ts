@@ -54,19 +54,19 @@ export interface RouterOptions {
  * ⚠️ 这是路由策略的"宪法", 改这里之前必须走 PRD §10.11 接口变更协议
  */
 const ROUTE_TABLE: Record<LLMTask, RouteDecision> = {
-  summary:        { provider: 'deepseek', model: 'deepseek-v4-flash', reasoning: 'v1.1.25 全切 DeepSeek Responses API' },
-  score:          { provider: 'deepseek', model: 'deepseek-v4-flash', reasoning: 'v1.1.25 全切 DeepSeek' },
-  weekly:         { provider: 'deepseek', model: 'deepseek-v4-flash', reasoning: 'v1.1.25 全切, 周报联网走 deepseek web_search' },
-  code:           { provider: 'deepseek', model: 'deepseek-v4-flash', reasoning: 'v1.1.25 全切 DeepSeek' },
-  search:         { provider: 'deepseek', model: 'deepseek-v4-flash', reasoning: 'v1.1.25 全切; v1.1.29 search 弃用 (生产挂起) — 实际搜索走 web-search.ts (博查+Tavily), 此 entry 仅保留路由完整性' },
-  fallback:       { provider: 'deepseek', model: 'deepseek-v4-flash', reasoning: '智能调度兜底' },
-  ranking:        { provider: 'deepseek', model: 'deepseek-v4-flash', reasoning: 'v1.1.25 全切 DeepSeek' },
-  campaigns:      { provider: 'deepseek', model: 'deepseek-v4-flash', reasoning: 'v1.1.25 全切 DeepSeek' },
-  pricing:        { provider: 'deepseek', model: 'deepseek-v4-flash', reasoning: 'v1.1.25 全切 DeepSeek' },
+  summary:        { provider: 'deepseek', model: 'deepseek-v4-flash-0731', reasoning: 'v1.1.25 全切 DeepSeek; v1.1.47 模型 0731' },
+  score:          { provider: 'deepseek', model: 'deepseek-v4-flash-0731', reasoning: 'v1.1.25 全切 DeepSeek; v1.1.47 模型 0731' },
+  weekly:         { provider: 'deepseek', model: 'deepseek-v4-flash-0731', reasoning: 'v1.1.25 全切; v1.1.47 模型 0731' },
+  code:           { provider: 'deepseek', model: 'deepseek-v4-flash-0731', reasoning: 'v1.1.25 全切 DeepSeek; v1.1.47 模型 0731' },
+  search:         { provider: 'deepseek', model: 'deepseek-v4-flash-0731', reasoning: 'v1.1.25 全切; v1.1.29 search 弃用 (生产挂起) — 实际搜索走 web-search.ts, 此 entry 仅保留路由完整性; v1.1.47 模型 0731' },
+  fallback:       { provider: 'deepseek', model: 'deepseek-v4-flash-0731', reasoning: '智能调度兜底; v1.1.47 模型 0731' },
+  ranking:        { provider: 'deepseek', model: 'deepseek-v4-flash-0731', reasoning: 'v1.1.25 全切 DeepSeek; v1.1.47 模型 0731' },
+  campaigns:      { provider: 'deepseek', model: 'deepseek-v4-flash-0731', reasoning: 'v1.1.25 全切 DeepSeek; v1.1.47 模型 0731' },
+  pricing:        { provider: 'deepseek', model: 'deepseek-v4-flash-0731', reasoning: 'v1.1.25 全切 DeepSeek; v1.1.47 模型 0731' },
   // v2 (2026-07-21, proposal 2026-07-21-intelligence-pipeline-v2.md §2.4.2) 扩:
-  //   entity_extract / event_rank 走 chat 路由 (v1.1.25: 换 deepseek-v4-flash)
-  entity_extract: { provider: 'deepseek', model: 'deepseek-v4-flash', reasoning: 'v2 抽 entity, v1.1.25 换 DeepSeek' },
-  event_rank:     { provider: 'deepseek', model: 'deepseek-v4-flash', reasoning: 'v2 事件评估, v1.1.25 换 DeepSeek' }
+  //   entity_extract / event_rank 走 chat 路由 (v1.1.25: 换 deepseek; v1.1.47: 模型 0731)
+  entity_extract: { provider: 'deepseek', model: 'deepseek-v4-flash-0731', reasoning: 'v2 抽 entity, v1.1.25 换 DeepSeek; v1.1.47 模型 0731' },
+  event_rank:     { provider: 'deepseek', model: 'deepseek-v4-flash-0731', reasoning: 'v2 事件评估, v1.1.25 换 DeepSeek; v1.1.47 模型 0731' }
 }
 
 /** 暴露给测试 + 调试 UI 的路由表 (不可变快照) */

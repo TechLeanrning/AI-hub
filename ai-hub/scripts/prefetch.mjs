@@ -52,8 +52,22 @@ function loadEnv() {
 //   服务端预抓取是纯批量 JSON 流水线, 不需要 Responses API 的 web_search/agentic 能力)
 // - 搜索: 删除豆包搜索腿, llm-search 采集源由博查 (bochaSearch) 承担
 // - key: .env 的 DEEPSEEK_API_KEY (或 VITE_DEEPSEEK_API_KEY)
-const DEEPSEEK_CHAT_URL = 'https://api.deepseek.com/v1/chat/completions'
-const DEEPSEEK_MODEL = 'deepseek-v4-flash'
+// v1.1.47 (2026-08-09): baseUrl/model 支持 env 覆盖, 默认切中转站 + 0731 模型
+//   - baseUrl: DEEPSEEK_BASE_URL || VITE_DEEPSEEK_BASE_URL || https://tokenrhythm.studio/v1
+//     (与前端 DEEPSEEK_DEFAULTS 同步; 之前写死官方 api.deepseek.com → 用户换中转站 key 后每天凌晨 401)
+//   - model: DEEPSEEK_MODEL || VITE_DEEPSEEK_MODEL || deepseek-v4-flash-0731
+const DEEPSEEK_DEFAULT_BASE_URL = 'https://tokenrhythm.studio/v1'
+const DEEPSEEK_DEFAULT_MODEL = 'deepseek-v4-flash-0731'
+
+/** 解析 DeepSeek base URL (去尾斜杠, 支持 env 覆盖) */
+function deepseekBaseUrl(env) {
+  return (env.DEEPSEEK_BASE_URL || env.VITE_DEEPSEEK_BASE_URL || DEEPSEEK_DEFAULT_BASE_URL).replace(/\/+$/, '')
+}
+
+/** 解析 DeepSeek 模型 (支持 env 覆盖) */
+function deepseekModel(env) {
+  return env.DEEPSEEK_MODEL || env.VITE_DEEPSEEK_MODEL || DEEPSEEK_DEFAULT_MODEL
+}
 
 // 同步源: src/lib/event-cluster.ts ENTITY_EXTRACT_PROMPT
 const ENTITY_EXTRACT_PROMPT = `你是 AI 行业情报实体抽取器。从给定的 AI 新闻中抽取关键实体 + 生成精炼事件标题。
@@ -157,7 +171,7 @@ function parseJSONStrict(raw, fallback) {
 
 async function deepseekChat(env, system, userContent, opts = {}) {
   const body = {
-    model: opts.model || DEEPSEEK_MODEL,
+    model: opts.model || deepseekModel(env),
     messages: [{ role: 'system', content: system }, { role: 'user', content: userContent }],
     max_tokens: opts.maxTokens ?? 60000,  // v1.1.26: 4000→60000 (保留 thinking, 上限加一个量级)
     temperature: opts.temperature ?? 0.3
@@ -165,7 +179,7 @@ async function deepseekChat(env, system, userContent, opts = {}) {
   // v1.1.43: 周报是 markdown 长文本, 不强制 json_object (jsonMode: false); JSON 任务保持默认
   // 保留 thinking: 不传 reasoning / 不关 thinking (与前端 generateWeekly 语义一致)
   if (opts.jsonMode !== false) body.response_format = { type: 'json_object' }
-  const res = await fetchWithTimeout(DEEPSEEK_CHAT_URL, {
+  const res = await fetchWithTimeout(`${deepseekBaseUrl(env)}/chat/completions`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
