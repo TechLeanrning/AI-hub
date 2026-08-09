@@ -7,6 +7,11 @@
 
 ---
 
+> **v1.1.44 (2026-08-09) 拆分标注**: 本模块实现从单文件 `sources-ranking-llm.ts` (92KB) 拆分为 4 文件 —
+> `infra-llm-shared.ts` (配额/缓存/搜索融合/宽松重试) + `sources-ranking-llm-ranking.ts` + `sources-ranking-llm-campaigns.ts` + `sources-ranking-llm-pricing.ts`;
+> `sources-ranking-llm.ts` 保留为 re-export 入口。**对外接口不变** (本 §2 契约依然有效, 外部 import 零改动)。
+> 详情: `docs/sessions/2026-08-09.md` §3。
+
 ## 1. 输入依赖
 
 - **M0-bootstrap** — `createLogger`, `safeCall`

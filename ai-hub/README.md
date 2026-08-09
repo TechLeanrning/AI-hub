@@ -90,7 +90,11 @@ src/
 │   ├── web-search.ts       # 博查 + Tavily 双源搜索
 │   ├── event-cluster.ts    # 实体抽取 + signature 聚类 + 晋升门槛
 │   ├── event-ranker.ts     # LLM 事件评估 (impact/决策卡/final_score)
-│   ├── sources-ranking-llm.ts  # Infra: ranking/campaigns/pricing + DS 搜索通道
+│   ├── sources-ranking-llm.ts       # Infra re-export 入口 (v1.1.44 拆分后)
+│   ├── sources-ranking-llm-ranking.ts    # Infra: 模型排名源 (Top 10 × 8 维)
+│   ├── sources-ranking-llm-campaigns.ts  # Infra: 厂商活动源
+│   ├── sources-ranking-llm-pricing.ts    # Infra: API 价格源
+│   ├── infra-llm-shared.ts               # Infra: 配额/缓存/搜索融合 (三源共享)
 │   ├── sources-github-weekly.ts  # 周报 GitHub 统计 (4 topic 拆分 + language 聚合 + Top3)
 │   ├── sources-pricing-*.ts    # OpenRouter / 官方定价页 / 内置参考价
 │   ├── scheduler.ts        # 定时调度
