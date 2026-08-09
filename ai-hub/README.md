@@ -24,6 +24,7 @@
 - **唯一供应商**: DeepSeek V4-Flash — `POST /v1/responses` (浏览器直连, 无 proxy)
 - **v1.1.45**: 默认走**中转站** `https://tokenrhythm.studio/v1` (VITE_DEEPSEEK_BASE_URL 可覆盖), 模型 **deepseek-v4-flash-0731**, key 填 VITE_DEEPSEEK_API_KEY
 - **v1.1.46 旗舰识别**: `identifyFlagshipModels()` 先问 DeepSeek 联网搜索"当前各厂商最新旗舰模型" (缓存 24h), 注入 ranking/pricing prompt — 根治"榜单/价格不是最新模型"
+- **v1.1.49 Infra 修复**: ① `deepseek-v4-flash(-0731)` 特判为官方旗舰 — 不再被 `/\bflash\b/i` 非旗舰黑名单误砍 (排名/价格里 DeepSeek 消失或显示 v4-pro 的根因) ② pricing merge 顺序 OpenRouter 真实 API 价优先于 DS 编造价 (kimi-k3 价不合理根因) ③ campaigns 过期活动过滤覆盖 stale 缓存路径 + fallback 精简为 3 条长期官方入口 ④ Infra 页加"数据新鲜度 + 配额"提示 (默认读缓存, 需手动刷新)
 - **chat**: JSON 任务关 thinking (`reasoning: {effort:'none'}`) + 强制 `text.format json_object`; 周报保留 thinking
 - **联网搜索** (v1.1.45 升级): `searchWeb` = **DeepSeek 原生优先** (`tools:[{type:'web_search'}]` + 时间点指令, 多轮搜索 + open_page 读真实内容, 输出真实 URL JSON) → **博查+Tavily fallback** (防挂起兜底)
 - **搜索+抽取一步** (`deepseekWebSearch`): 价格市场等场景, 非 thinking + json_object, 模型直接输出 JSON

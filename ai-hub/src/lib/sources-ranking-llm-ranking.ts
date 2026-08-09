@@ -161,7 +161,7 @@ ${flagships.length > 0 ? [...flagships].map((m) => `- ${m}`).join('\n') : '- (�
 // v1.1.39: RANKING DS 联网搜索指令 (搜索+8维评分一步出 JSON, 非 thinking + json_object)
 const RANKING_DS_PROMPT = `你是 AI 模型排名分析师。使用联网搜索查找当前最新主流大模型, 输出 10 条排名 (7 个中国模型 + 3 个海外模型)。
 要求:
-1. 模型必须来自搜索结果且真实存在, 每个厂商只 1 个最新旗舰 (不要旧版本/mini/flash/lite/instruct/7b 等变体)
+1. 模型必须来自搜索结果且真实存在, 每个厂商只 1 个最新旗舰 (不要旧版本/mini/lite/instruct/7b 等轻量变体; **DeepSeek 官方当前旗舰就是 v4-flash-0731, 必须包含**)
 2. 输出 JSON 数组, 每条: {"vendor": "英文小写厂商名", "model": "模型名", "scores": {"coding": 1-10, "agent": 1-10, "reasoning": 1-10, "math": 1-10, "multimodal": 1-10, "general": 1-10, "speed": 1-10, "tool": 1-10}, "reason": "≤40字中文"}
 3. 10=最强 1=最弱, 基于搜索到的真实能力评测/文档
 只输出 JSON, 不要任何其他文字。`

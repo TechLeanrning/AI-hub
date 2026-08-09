@@ -82,7 +82,7 @@ const PRICING_SYSTEM = `你是一名 AI API 价格分析师。
 
 每厂商只 1 个旗舰模型:
 - 旗舰 = max/pro/opus/large/ultra/plus 等 OR 最新版本号 (以搜索结果为准, 选当前主推的最新版)
-- 不要列性价比 (mini/flash/lite/haiku/fast) 或小版本变体
+- 不要列性价比 (mini/lite/haiku/fast) 或小版本变体 (**DeepSeek 官方当前旗舰是 v4-flash-0731, 要列**)
 - **优先选搜索证实的当年最新发布模型作为该厂商旗舰**
 
 不要列小版本变体或历史版本.
@@ -129,7 +129,7 @@ const PRICING_SYSTEM = `你是一名 AI API 价格分析师。
 // v1.1.38: DeepSeek web_search 指令 — 非 thinking + json_object, 单位 元/百万 (与前端 ds-search 原生显示一致)
 const DS_WEBSEARCH_PROMPT = `你是 AI 大模型价格分析师。使用联网搜索查找当前主流大模型 API 的官方价格。
 要求:
-1. 每厂商只输出 1 个最新旗舰模型 (当前主推旗舰, 不要 mini/flash/lite/instruct/7b 等变体或旧版本)
+1. 每厂商只输出 1 个最新旗舰模型 (当前主推旗舰, 不要 mini/lite/instruct/7b 等轻量变体或旧版本; **DeepSeek 官方当前旗舰是 v4-flash-0731, 必须包含**)
 2. 价格必须来自搜索结果 (官方定价页/可信来源), 搜索不到就不要输出该条
 3. 输出 JSON 数组, 每条: {"vendor": "英文小写厂商名(如 glm/kimi/qwen/doubao/openai/anthropic/google)", "model": "模型名", "inputPrice": 数字, "outputPrice": 数字, "currency": "CNY"或"USD", "contextWindow": 数字}
 4. 价格单位: 国产 CNY 元/百万tokens, 海外 USD 美元/百万tokens
@@ -386,16 +386,17 @@ export async function getLlmPricing(): Promise<PricingRecord[]> {
             merged.push(r)
           }
         }
-        // v1.1.38: merge 顺序 = 官方(0) → DS 搜索(1) → OpenRouter(2) → 内置参考(3) → LLM(4)
-        //   DS web_search 是搜索证实的旗舰+价格, 用户拍板 "先 DS 搜索, OR 补充"
-        for (const r of dsPricing) {
+        // v1.1.38: merge 顺序 = 官方(0) → OpenRouter(2) → DS 搜索(1) → 内置参考(3) → LLM(4)
+        // v1.1.49: 同模型冲突时 OpenRouter 真实 API 价优先, DS 搜索价只补 OR 缺失的厂商/模型
+        //   (用户 2026-08-09 反馈 "kimi-k3 比 glm-5.2 高不合理" — DS 编造价格会覆盖 OR 真实价)
+        for (const r of cleanOpenRouter) {
           const key = `${r.vendor}|${r.model}`.toLowerCase()
           if (!seen.has(key)) {
             seen.add(key)
             merged.push(r)
           }
         }
-        for (const r of cleanOpenRouter) {
+        for (const r of dsPricing) {
           const key = `${r.vendor}|${r.model}`.toLowerCase()
           if (!seen.has(key)) {
             seen.add(key)

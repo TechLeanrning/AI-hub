@@ -14,6 +14,24 @@ import {
   readCacheStale, writeCache, canCallLLM, log, type LlmCampaignsResult
 } from './infra-llm-shared'
 
+/**
+ * v1.1.49: 过期活动过滤 (fetch raw 输出 + stale cache 共用)
+ * - 有 deadline 且已过期 → 丢弃
+ * - 无 deadline → 保留 (无法判断, UI 已有低置信/兜底标注)
+ * - 泛型约束: 只要求 deadline 字段, LlmCampaignsResult (raw) 和 VendorCampaign (cache) 都兼容
+ */
+function filterExpiredCampaigns<T extends { deadline?: string | null }>(campaigns: T[], todayMs: number): T[] {
+  return campaigns.filter((c) => {
+    if (!c.deadline) return true
+    const d = new Date(c.deadline).getTime()
+    if (!Number.isNaN(d) && d < todayMs) {
+      log.warn('campaigns: filter expired', { fn: 'filterExpiredCampaigns', meta: { deadline: c.deadline } })
+      return false
+    }
+    return true
+  })
+}
+
 // v1.1.39: CAMPAIGNS DS 联网搜索指令 (搜索+活动抽取一步出 JSON)
 // v1.1.46: 加强时效 — 明确"只输出今天仍有效" + deadline 必须可验证晚于今天
 const CAMPAIGNS_DS_PROMPT = `你是 AI 行业活动情报分析师。使用联网搜索查找当前真实有效的 AI 厂商活动。
@@ -236,17 +254,18 @@ async function fetchCampaignsInternal(traceId: string): Promise<VendorCampaign[]
   // 每个 vendor 一个常见活动, 用户至少能看到东西
   // v1.1.20: summary 加兜底标注 — 硬编码数据无 deadline, 可能已过期, 以官网为准 (UI 已有 ⚠️ 低置信度徽章)
   const FALLBACK_CAMPAIGNS: VendorCampaign[] = [
-    { vendor: 'deepseek', title: 'DeepSeek 新用户 credits', summary: '注册送 API 额度 (兜底数据, 可能已过期, 以官网为准)', audience: 'developer', type: 'credits', group: 'pricing', link: 'https://platform.deepseek.com', source: 'auto', confidence: 0.5, fetched_at: new Date().toISOString() },
-    { vendor: 'openai', title: 'OpenAI API $5 免费额度', summary: '新用户注册送 credits (兜底数据, 可能已过期, 以官网为准)', audience: 'developer', type: 'free_tier', group: 'pricing', link: 'https://platform.openai.com', source: 'auto', confidence: 0.5, fetched_at: new Date().toISOString() },
-    { vendor: 'anthropic', title: 'Claude Pro 订阅', summary: 'Claude Pro 月费 plan (兜底数据, 以官网为准)', audience: 'user', type: 'token_plan', group: 'plan', link: 'https://anthropic.com/pro', source: 'auto', confidence: 0.5, fetched_at: new Date().toISOString() },
-    { vendor: 'qwen', title: '通义千问免费 API', summary: '阿里云通义免费试用 (兜底数据, 可能已过期, 以官网为准)', audience: 'developer', type: 'free_tier', group: 'pricing', link: 'https://qwen.ai', source: 'auto', confidence: 0.5, fetched_at: new Date().toISOString() },
-    { vendor: 'glm', title: '智谱 GLM 开放计划', summary: 'GLM-5 注册送 credits (兜底数据, 可能已过期, 以官网为准)', audience: 'developer', type: 'credits', group: 'pricing', link: 'https://glm.cn', source: 'auto', confidence: 0.5, fetched_at: new Date().toISOString() }
+    // v1.1.49: 精简为长期稳定政策 (删掉 "新用户送 credits" 类营销 — 最易过期, 用户反馈 "过期的也在")
+    //   仅保留 3 条确定长期有效的官方入口, 且全部带"可能已过期"标注
+    { vendor: 'deepseek', title: 'DeepSeek 开放平台', summary: '官方 API 开放平台 (兜底数据, 活动以官网为准)', audience: 'developer', type: 'platform', group: 'plan', link: 'https://platform.deepseek.com', source: 'auto', confidence: 0.5, fetched_at: new Date().toISOString() },
+    { vendor: 'openai', title: 'OpenAI API 免费额度', summary: '新用户注册送 credits (兜底数据, 可能已过期, 以官网为准)', audience: 'developer', type: 'free_tier', group: 'pricing', link: 'https://platform.openai.com', source: 'auto', confidence: 0.5, fetched_at: new Date().toISOString() },
+    { vendor: 'anthropic', title: 'Claude Pro 订阅', summary: 'Claude Pro 月费 plan (兜底数据, 以官网为准)', audience: 'user', type: 'token_plan', group: 'plan', link: 'https://anthropic.com/pro', source: 'auto', confidence: 0.5, fetched_at: new Date().toISOString() }
   ]
 
   // v1.1.20: allowedLinks 已在 chatWithRetry 前声明 (注入 prompt 白名单)
   const now = new Date().toISOString()
   const todayMs = new Date(today).getTime()
-  const filtered = combined
+  // v1.1.49: 先滤过期 (LLM 返回含已结束活动), 再走 map 规范化 + 其他校验
+  const filtered = filterExpiredCampaigns(combined, todayMs)
     .map((r): VendorCampaign | null => {
       // v1.1.40: vendor 归一化 (moonshot→kimi 等, DS 输出别名) — 防止同厂商重复
       const vendorRaw = String(r.vendor ?? '').toLowerCase().trim()
@@ -312,7 +331,9 @@ export async function getLlmCampaigns(): Promise<VendorCampaign[]> {
   return withTrace(traceId, async () => {
     if (!(await canCallLLM())) {
       log.warn('quota exceeded, fallback to cache', { fn: 'getLlmCampaigns' })
-      return (await readCacheStale<VendorCampaign[]>('last-known-campaigns-v3')) ?? []
+      // v1.1.49: stale 缓存也可能含过期活动, 返回前先滤掉
+      const cached = (await readCacheStale<VendorCampaign[]>('last-known-campaigns-v3')) ?? []
+      return filterExpiredCampaigns(cached, Date.now())
     }
     return safeCall('M2c-llm-ranking', 'getLlmCampaigns', async () => {
       try {
@@ -321,7 +342,8 @@ export async function getLlmCampaigns(): Promise<VendorCampaign[]> {
         return fresh
       } catch (err) {
         log.warn('fetch failed, fallback to cache', { fn: 'getLlmCampaigns', meta: { error: String(err) } })
-        return (await readCacheStale<VendorCampaign[]>('last-known-campaigns-v3')) ?? []
+        const cached = (await readCacheStale<VendorCampaign[]>('last-known-campaigns-v3')) ?? []
+        return filterExpiredCampaigns(cached, Date.now())
       }
     }, [])
   })

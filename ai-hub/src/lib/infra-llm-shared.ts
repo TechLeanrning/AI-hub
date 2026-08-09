@@ -311,7 +311,7 @@ const LLM_VENDOR_NORMALIZE: Record<string, string> = {
  * 海外厂商白名单 (与 PRICING_SYSTEM prompt 中 "海外: OpenAI/Anthropic/Google/Meta/Mistral/Cohere" 对齐)
  * 用于 fetchRankingInternal 拉 OpenRouter 候选池时过滤, 只保留主流海外 vendor
  */
-const OVERSEAS_WHITELIST = new Set(['openai', 'anthropic', 'google'])
+const OVERSEAS_WHITELIST = new Set(['openai', 'anthropic', 'google', 'meta', 'mistral', 'cohere'])
 
 /**
  * v1.1.11: 海外厂商优先级 (pricing 海外 top 3 选择用, 不按价格排)
@@ -359,10 +359,16 @@ function isOldModel(model: string): boolean {
  */
 const FLAGSHIP_PATTERNS = [
   /\bmax\b/i, /\bpro\b/i, /\bopus\b/i, /\bultra\b/i, /\bplus\b/i, /\bpremium\b/i,
-  /\blarge\b/i, /\bbig\b/i, /\bflagship\b/i, /\btop\b/i, /\bseed\b/i, /\bpangu\b/i
+  /\blarge\b/i, /\bbig\b/i, /\bflagship\b/i, /\btop\b/i, /\bseed\b/i, /\bpangu\b/i,
+  // v1.1.49: DeepSeek 当前官方主推旗舰就是 v4-flash-0731 (用户 2026-08-09 拍板在用模型)
+  /\bflash-0731\b/i
 ]
 
+/** v1.1.49: DeepSeek v4-flash(-0731) 是官方当前旗舰 — flash 在其他厂商是轻量版, 在 DeepSeek 不是 */
+const DS_FLASH_FLAGSHIP = /deepseek-?\s*v4-?\s*flash\b/i
+
 function isFlagship(model: string): boolean {
+  if (DS_FLASH_FLAGSHIP.test(model)) return true
   return FLAGSHIP_PATTERNS.some((p) => p.test(model))
 }
 
@@ -389,6 +395,9 @@ const NON_FLAGSHIP_PATTERNS = [
 ]
 
 function isNonFlagship(model: string): boolean {
+  // v1.1.49: deepseek-v4-flash-0731 是官方旗舰, 不能被 /\bflash\b/i 误判为非旗舰
+  //   (否则排名/价格里 DeepSeek 消失或显示 v4-pro, 用户 2026-08-09 反馈 "没有 7.31 flash")
+  if (DS_FLASH_FLAGSHIP.test(model)) return false
   return NON_FLAGSHIP_PATTERNS.some((p) => p.test(model))
 }
 

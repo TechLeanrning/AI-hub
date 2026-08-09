@@ -80,6 +80,10 @@ void refreshQuotaInfo()
         >
           上次自动刷新: {{ lastAutoRefresh }}
         </p>
+        <!-- v1.1.49: 展示数据新鲜度 — 进页面默认读缓存不自动刷新, 提示用户点各板块刷新按钮获取最新 -->
+        <p class="mt-1 text-xs text-amber-600 dark:text-amber-400">
+          页面默认显示上次缓存数据，点击下方各板块「刷新」按钮获取最新榜单/活动/价格（每次消耗 LLM 配额）
+        </p>
       </div>
       <!-- v1.1.39: 移除 "刷新全部" 按钮 — 每个 section 独立刷新 (下方 3 个 section 各带按钮) -->
       <div class="flex items-center gap-2">

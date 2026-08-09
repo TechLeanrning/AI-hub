@@ -364,13 +364,14 @@ describe('getLlmCampaigns', () => {
   })
 
   // v1.1.5: LLM 完全没返 -> fallback 默认活动 (保证页面不空白)
-  it('v1.1.5: LLM 返回空数组 -> fallback 5 个默认活动', async () => {
+  // v1.1.49: fallback 精简为 3 条确定长期有效的官方入口 (deepseek/openai/anthropic)
+  it('v1.1.5: LLM 返回空数组 -> fallback 3 个默认活动', async () => {
     mockArkSearch.mockResolvedValue([])
     // v1.1.24: 宽松重试二次调用也返空 (mockResolvedValue 常驻)
     mockChat.mockResolvedValue({ content: JSON.stringify([]) })
     const result = await getLlmCampaigns()
-    // fallback 默认 5 个 (deepseek / openai / anthropic / qwen / glm)
-    expect(result).toHaveLength(5)
+    // fallback 默认 3 个 (deepseek / openai / anthropic)
+    expect(result).toHaveLength(3)
     expect(result.map((c) => c.vendor)).toContain('deepseek')
     expect(result.map((c) => c.vendor)).toContain('openai')
     expect(result.map((c) => c.vendor)).toContain('anthropic')
@@ -431,7 +432,8 @@ describe('getLlmPricing', () => {
     expect(qwen.contextWindow).toBe(128000)
     expect(qwen.meta?.source).toBe('official-ref')
     const ds = result.find((r) => r.vendor === 'deepseek')!
-    expect(ds.model).toBe('deepseek-v4-pro')
+    // v1.1.49: deepseek-v4-flash 是官方旗舰, 不再被非旗舰黑名单砍 → 同层最新版本选中 flash
+    expect(ds.model).toBe('deepseek-v4-flash')
     expect(ds.meta?.source).toBe('official-embedded')
     // v1.1.7: 5 个 search query (vs 之前 4, 加国产 top 10 补齐 4 家)
     expect(mockArkSearch).toHaveBeenCalledTimes(5)
@@ -529,7 +531,7 @@ describe('getLlmPricing', () => {
     // v1.1.35/36: 老模型被 hard filter 丢 + 2026 最新保留 + EMBEDDED deepseek + official-ref 4 家
     //   = deepseek-v4-pro, qwen3.8-max-preview, glm-5.2, gpt-5.6, kimi-k3, doubao = 6
     expect(result).toHaveLength(6)
-    expect(result.map((r) => r.model)).toEqual(expect.arrayContaining(['qwen3.8-max-preview', 'glm-5.2', 'gpt-5.6', 'deepseek-v4-pro']))
+    expect(result.map((r) => r.model)).toEqual(expect.arrayContaining(['qwen3.8-max-preview', 'glm-5.2', 'gpt-5.6', 'deepseek-v4-flash']))
     expect(result.find((r) => r.model === 'gpt-4')).toBeUndefined()
     expect(result.find((r) => r.model === 'claude-3-opus')).toBeUndefined()
     expect(result.find((r) => r.model === 'deepseek-v3')).toBeUndefined()
@@ -1629,10 +1631,11 @@ describe('filterFlagshipPerVendor source 优先级 (v1.1.31)', () => {
     mockOfficialFetch.mockResolvedValueOnce([])
 
     const result = await getLlmPricing()
-    const ds = result.filter((r) => r.vendor === 'deepseek' && r.model === 'deepseek-v4-pro')
+    // v1.1.49: deepseek 旗舰 = flash (同层最新版本选中), EMBEDDED 兜底价 (1/2 元) 压掉 LLM 幻觉 435
+    const ds = result.filter((r) => r.vendor === 'deepseek' && r.model === 'deepseek-v4-flash')
     expect(ds).toHaveLength(1)
-    // EMBEDDED 兜底 (3/6 元) 压掉 LLM 幻觉 435
+    // EMBEDDED 兜底 (1/2 元) 压掉 LLM 幻觉 435
     expect(ds[0]!.meta?.source).toBe('official-embedded')
-    expect(ds[0]!.outputPrice).toBe(6)
+    expect(ds[0]!.outputPrice).toBe(2)
   })
 })
