@@ -1,13 +1,15 @@
 # AI Intelligence Hub — 产品需求规格说明书 (PRD)
 
 > 项目代号: **AI Intelligence Hub** (简称 `ai-hub`)
-> 文档版本: v1.6 (2026-08-01 修订)
+> 文档版本: v1.7 (2026-08-09 修订)
 > 编制日期: 2026-07-03
 > 编制: Claude Opus 4.8
 > 关联原始构想: `G:\ai情报系统.md` (v0.1)
-> 关联资源:
-> - **火山方舟 Agent Plan personal-small** (¥40/月, 20,000 单位/月, 12 模型池, 当前默认 glm-5-2)
-> - **Minimax Plus** (月配额约 6 亿 token, 5h + 7天双窗口, Minimax-M2.7 默认, **原生联网搜索**)
+> 关联资源 (v1.7 更新):
+> - **DeepSeek V4-Flash (Responses API)** — 唯一 LLM 供应商 (v1.1.25 全切), 默认中转站 `https://tokenrhythm.studio/v1` + 模型 `deepseek-v4-flash-0731` (v1.1.45/47, 用户拍板)
+> - ~~火山方舟 Agent Plan / Minimax Plus~~ — **已废弃** (v1.1.25, 代码/测试已删, 见 v1.7 覆盖项清单)
+>
+> **v1.7 修订说明 (2026-08-09)**: 在 v1.6 基础上追加 DeepSeek 全量迁移覆盖项 (v1.1.25/45/47)。以下章节原文 (v1.5/v1.6) 仅作历史存档, 实施时以代码与「v1.7 覆盖项清单」为准。
 >
 > **v1.6 修订说明 (2026-08-01)**: 本版不重写章节原文 (宪法保留), 仅标注 2026-07-21 起 v2 决策对 §7/§9/§4/§6/§3/§12 的覆盖项, 防止后续 AI/协作者按过期路由表误解。详见下方「v1.6 覆盖项清单」。
 >
@@ -33,6 +35,23 @@
 | §4.5 用户配置 | 模型选择/数据源/频率/阈值/主题 | 模型选择已移除 (A3); 数据源/频率/阈值已真接入; + weeklyGithubEnabled (周报 GitHub 板块开关, v1.1.39) | 2026-08-01 v1.1.18 / 08-02 v1.1.39 |
 
 **完整决策史**: `docs/sessions/2026-08-01.md` (v1.1.14 → v1.1.18 全部记录) · `docs/proposals/` (各提案)。
+
+---
+
+## v1.7 覆盖项清单 (2026-08-09, DeepSeek 全量迁移, 以代码为准)
+
+> ⚠️ v1.6 覆盖项中 "全切 Ark glm-5.2" 已被 v1.1.25 起 DeepSeek 迁移**再次覆盖**, 以下项以代码/最新 session 为准:
+
+| 章节 | v1.6 记录 | v1.7 实际 (代码现状) | 决策来源 |
+|---|---|---|---|
+| §7.1 路由表 | 全切 Ark glm-5.2, Minimax 仅 fallback | **全切 DeepSeek V4-Flash** (Responses API), 唯一 provider; ark/minimax 代码+测试已删 (v1.1.47) | v1.1.25 (proposal 2026-08-01-deepseek-migration.md) |
+| §7.1 模型 | glm-5.2 / doubao / minimax-m2.7 | **deepseek-v4-flash-0731** (llm-router.ts ROUTE_TABLE 12 task 统一, v1.1.47) | v1.1.45/47 用户拍板 |
+| §7.1 接入地址 | 火山方舟 endpoint | **默认中转站 `https://tokenrhythm.studio/v1`** (VITE_DEEPSEEK_BASE_URL 可覆盖官方 api.deepseek.com); 服务端 prefetch.mjs 同源 (v1.1.47) | v1.1.45 用户拍板 |
+| §4.1.2 路径 B | LLM 联网搜索 (Minimax) | **DeepSeek 原生 web_search 优先** (tools 格式) → 博查/Tavily fallback; infra 三源走 deepseekWebSearch 一步出 JSON | v1.1.38/45/46 |
+| §9 成本 | Ark agent plan 配额 | DeepSeek 按量付费, 无月度固定套餐; 每日配额守门 dailyLlmCallCount 保留 | v1.1.25 |
+| §6.2 目录结构 | + sources-ranking-llm 等 | v1.1.44 拆分为 sources-ranking-llm-{ranking,campaigns,pricing}.ts + infra-llm-shared.ts; llm-ark/llm-minimax 目录已删 | v1.1.44/47 |
+
+**决策史**: `docs/sessions/2026-08-09.md` (v1.1.45/46/47) · `docs/proposals/2026-08-01-deepseek-migration.md` (v1.1.25)。
 
 ---
 

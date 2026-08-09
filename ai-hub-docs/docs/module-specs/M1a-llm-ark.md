@@ -1,5 +1,7 @@
 # 模块规格: M1a-llm-ark (火山方舟 LLM Provider)
 
+> ⛔ **已废弃 (2026-08-01, v1.1.25)**: 本模块代码已删除, 全量迁移 DeepSeek (见 `docs/proposals/2026-08-01-deepseek-migration.md`)。本文档仅作历史存档, **不可作为实施依据**。当前 LLM 唯一供应商见 `docs/module-specs/M1e-llm-deepseek.md` / `M1c-llm-router.md`。
+>
 > **模块**: M1a-llm-ark
 > **依赖**: M0 (脚手架 + 调试基础设施)
 > **预估工期**: 0.5 天
