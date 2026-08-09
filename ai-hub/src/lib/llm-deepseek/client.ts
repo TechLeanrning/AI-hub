@@ -314,6 +314,130 @@ export function createDeepSeekWebSearchImpl(options: DeepSeekOptions, envKey: st
 }
 
 /**
+ * v1.1.45: DeepSeek 原生联网搜索 → 结构化 SearchResult[] (tools web_search + 时间点指令)
+ *
+ * 背景 (用户 2026-08-09 拍板, 中转站 tokenrhythm.studio 实测成功):
+ * - 官方/中转站 Responses API tools:[{type:'web_search'}] 自动多轮搜索 (search + open_page),
+ *   模型能读到页面真实内容 → 输出真实 URL + 高质量摘要 (优于博查/Tavily 的 URL+摘要)
+ * - 指令内置"今天日期 + 优先国内权威源 + 严禁编造 URL", 适配用户"设定时间点作参考"
+ * - 输出 JSON 数组 [{title,url,snippet,publishedAt}], json_object 强制
+ * - 供 src/lib/web-search.ts searchWeb 作主搜索 (博查/Tavily 降级为 fallback)
+ *
+ * @returns SearchResult[] (空数组 = 搜索无结果, 调用方走 fallback)
+ */
+export function createDeepSeekSearchResultsImpl(options: DeepSeekOptions, envKey: string | undefined) {
+  const normalized = normalizeDeepSeekOptions(options, envKey)
+
+  return async function deepseekSearchResults(
+    query: string,
+    maxResults: number,
+    traceId: string | undefined,
+    opts: { maxTokens?: number; timeoutMs?: number } = {}
+  ): Promise<SearchResult[]> {
+    const tid = traceId ?? `tr-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+    return withTrace(tid, async () => {
+      const body = {
+        model: normalized.defaultModel,
+        instructions: buildSearchInstructions(maxResults),
+        input: [{ role: 'user' as const, content: query }],
+        tools: [{ type: 'web_search' as const }],
+        max_output_tokens: opts.maxTokens ?? 4000,
+        reasoning: { effort: 'none' as const },
+        text: { format: { type: 'json_object' as const } }
+      }
+      const raw = await doResponsesCall(
+        DEEPSEEK_DEFAULTS.responsesPath,
+        body,
+        normalized,
+        opts.timeoutMs ?? 60000,
+        tid,
+        'web_search_results'
+      )
+      const parsed = parseDeepSeekResponsesResponse(raw, tid)
+      const results = extractSearchResultsJson(parsed.content, maxResults)
+      log.info('DeepSeek search_results ok', {
+        traceId: tid,
+        fn: 'deepseekSearchResults',
+        meta: {
+          query,
+          input: parsed.usage?.input ?? 0,
+          output: parsed.usage?.output ?? 0,
+          resultCount: results.length
+        }
+      })
+      return results
+    })
+  }
+}
+
+/** 搜索指令: 内置今天日期 (时间点参考) + 国内权威源优先 + 严禁编造 URL */
+function buildSearchInstructions(maxResults: number): string {
+  const now = new Date()
+  const dateLabel = `${now.getFullYear()}年${now.getMonth() + 1}月${now.getDate()}日`
+  const weekdays = ['日', '一', '二', '三', '四', '五', '六']
+  return [
+    `你是 AI 情报检索助手。今天是 ${dateLabel}（星期${weekdays[now.getDay()]}）。`,
+    `请使用联网搜索查找与主题相关的最新、最准确信息，优先权威来源（官方网站、新华社/央视等国内主流媒体、GitHub 官方仓库）。`,
+    `你可以多次搜索并打开搜索结果页面提取真实内容。`,
+    `最终只输出一个 JSON 数组，不要输出解释或 markdown 代码块。`,
+    `数组每项格式：{"title":"标题","url":"真实链接","snippet":"50-200字摘要","publishedAt":"YYYY-MM-DD（未知可省略）"}。`,
+    `严禁编造 URL，url 必须来自搜索结果页面的真实链接。`,
+    `最多 ${maxResults} 条，按相关性与时效性降序排列。`
+  ].join('\n')
+}
+
+/** 从 LLM 输出文本解析 SearchResult[] (防御: 裸数组 / {items:[]} / {results:[]} / 代码块包裹) */
+export function extractSearchResultsJson(content: string, maxResults: number): SearchResult[] {
+  let text = content.trim()
+  // 去 markdown 代码块包裹
+  const fence = text.match(/```(?:json)?\s*([\s\S]*?)```/)
+  if (fence) text = fence[1]!.trim()
+
+  let arr: unknown = null
+  try {
+    arr = JSON.parse(text)
+  } catch {
+    // 尝试提取第一个 [ ... ] 片段
+    const bracket = text.indexOf('[')
+    const end = text.lastIndexOf(']')
+    if (bracket >= 0 && end > bracket) {
+      try {
+        arr = JSON.parse(text.slice(bracket, end + 1))
+      } catch {
+        return []
+      }
+    } else {
+      return []
+    }
+  }
+
+  let list: unknown[] = []
+  if (Array.isArray(arr)) {
+    list = arr
+  } else if (arr && typeof arr === 'object') {
+    const obj = arr as Record<string, unknown>
+    const items = obj.items ?? obj.results ?? obj.data
+    if (Array.isArray(items)) list = items
+  }
+
+  const out: SearchResult[] = []
+  for (const it of list) {
+    const item = it as Record<string, unknown>
+    const title = String(item.title ?? '').trim()
+    const url = String(item.url ?? item.link ?? '').trim()
+    if (!title || !url) continue
+    out.push({
+      title,
+      url,
+      snippet: String(item.snippet ?? item.summary ?? item.description ?? '').trim().slice(0, 500),
+      publishedAt: String(item.publishedAt ?? item.date ?? item.published_date ?? '').trim() || undefined
+    })
+    if (out.length >= maxResults) break
+  }
+  return out
+}
+
+/**
  * 创建 search 实现 (显式 web_search_call input item, 无状态每次带 query)
  *
  * v1.1.29 弃用: 生产实测 126B 请求永久 pending (v1.1.28 加 reasoning none 仍挂起),

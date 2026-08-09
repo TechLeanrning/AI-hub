@@ -19,11 +19,13 @@
 - IndexedDB (idb) 本地存储, 7 天窗口
 - 测试: Vitest (885+ cases)
 
-## LLM 链路 (v1.1.38+)
+## LLM 链路 (v1.1.38+, v1.1.45 中转站)
 
 - **唯一供应商**: DeepSeek V4-Flash — `POST /v1/responses` (浏览器直连, 无 proxy)
+- **v1.1.45**: 默认走**中转站** `https://tokenrhythm.studio/v1` (VITE_DEEPSEEK_BASE_URL 可覆盖), 模型 **deepseek-v4-flash-0731**, key 填 VITE_DEEPSEEK_API_KEY
 - **chat**: JSON 任务关 thinking (`reasoning: {effort:'none'}`) + 强制 `text.format json_object`; 周报保留 thinking
-- **联网搜索** (`deepseekWebSearch`): `tools: [{type:'web_search'}]` + 普通 user message → 模型自动多轮搜索并一步输出 JSON (非 thinking + json_object)
+- **联网搜索** (v1.1.45 升级): `searchWeb` = **DeepSeek 原生优先** (`tools:[{type:'web_search'}]` + 时间点指令, 多轮搜索 + open_page 读真实内容, 输出真实 URL JSON) → **博查+Tavily fallback** (防挂起兜底)
+- **搜索+抽取一步** (`deepseekWebSearch`): 价格市场等场景, 非 thinking + json_object, 模型直接输出 JSON
 - **错误重试**: chatWithRetry (SERVER/NETWORK 退避重试, 2 次)
 - **流式输出** (v1.1.43): 周报走 SSE (`stream:true`, `response.output_text.delta` 事件), 边生成边渲染, 告别 30-90s 白屏等待
 

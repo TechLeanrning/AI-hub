@@ -251,7 +251,7 @@ describe('createDeepSeekSearchImpl', () => {
 
     const fetchMock = vi.mocked(globalThis.fetch)
     const body = JSON.parse(fetchMock.mock.calls[0]![1]!.body as string)
-    expect(body.model).toBe('deepseek-v4-flash')
+    expect(body.model).toBe('deepseek-v4-flash-0731') // v1.1.45 默认模型 (用户拍板, 0731 版)
     expect(body.input).toEqual([{ type: 'web_search_call', query: 'AI 新闻' }])
     expect(body.max_output_tokens).toBe(500)
     expect(body.reasoning).toEqual({ effort: 'none' })  // v1.1.28: search 关闭 thinking (防挂起)

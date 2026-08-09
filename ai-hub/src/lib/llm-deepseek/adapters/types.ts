@@ -30,8 +30,12 @@ export class DeepSeekError extends Error {
 /** DeepSeek provider 构造选项 */
 export interface DeepSeekOptions {
   apiKey?: string
-  /** 默认 https://api.deepseek.com (CORS 实测可浏览器直连, 无需 proxy) */
+  /**
+   * v1.1.45: 默认改为中转站 https://tokenrhythm.studio/v1 (用户拍板, 官方 api.deepseek.com 仍可用)
+   * 可用 VITE_DEEPSEEK_BASE_URL 环境变量覆盖
+   */
   baseUrl?: string
+  /** v1.1.45: 默认 deepseek-v4-flash-0731 (用户拍板) */
   defaultModel?: string
   fetchImpl?: typeof fetch
   timeoutMs?: number
@@ -39,8 +43,10 @@ export interface DeepSeekOptions {
 
 /** DeepSeek 默认值 */
 export const DEEPSEEK_DEFAULTS = {
-  baseUrl: 'https://api.deepseek.com',
-  defaultModel: 'deepseek-v4-flash',
+  /** v1.1.45: 中转站 (用户拍板, 支持 VITE_DEEPSEEK_BASE_URL 覆盖) */
+  baseUrl: 'https://tokenrhythm.studio/v1',
+  /** v1.1.45: 0731 版模型 (用户拍板) */
+  defaultModel: 'deepseek-v4-flash-0731',
   timeoutMs: 30000,
   /** Responses API 路径 */
   responsesPath: '/v1/responses'
