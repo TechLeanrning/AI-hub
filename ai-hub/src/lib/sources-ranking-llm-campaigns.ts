@@ -15,11 +15,13 @@ import {
 } from './infra-llm-shared'
 
 // v1.1.39: CAMPAIGNS DS 联网搜索指令 (搜索+活动抽取一步出 JSON)
+// v1.1.46: 加强时效 — 明确"只输出今天仍有效" + deadline 必须可验证晚于今天
 const CAMPAIGNS_DS_PROMPT = `你是 AI 行业活动情报分析师。使用联网搜索查找当前真实有效的 AI 厂商活动。
 要求:
 1. 真实性优先: 活动必须来自搜索结果且真实存在, 搜索不到就不输出; 已结束活动不要输出
-2. 优先: API 免费额度 / 开发者计划 / Coding Plan / Token Plan / Hackathon / 技术活动 / 社区活动 / 教育资源
-3. 输出 JSON 数组, 每条: {"vendor": "英文小写厂商名", "title": "活动名", "summary": "≤80字中文", "audience": "developer"或"user", "type": "credits/discount/coding_plan/token_plan/free_tier/hackathon/tutorial 等", "group": "plan/pricing/event/education/community/other", "deadline": "YYYY-MM-DD (长期有效省略)", "link": "真实 https URL (来自搜索结果)", "reason": "1句中文为什么真实"}
+2. 时效性: 只输出 ${new Date().getFullYear()}年${new Date().getMonth() + 1}月当前仍有效的活动; 有截止日期的必须写 deadline 且晚于今天 (${new Date().toISOString().slice(0, 10)}), 无法确认是否过期的不要输出
+3. 优先: API 免费额度 / 开发者计划 / Coding Plan / Token Plan / Hackathon / 技术活动 / 社区活动 / 教育资源
+4. 输出 JSON 数组, 每条: {"vendor": "英文小写厂商名", "title": "活动名", "summary": "≤80字中文", "audience": "developer"或"user", "type": "credits/discount/coding_plan/token_plan/free_tier/hackathon/tutorial 等", "group": "plan/pricing/event/education/community/other", "deadline": "YYYY-MM-DD (长期有效省略)", "link": "真实 https URL (来自搜索结果)", "reason": "1句中文为什么真实"}
 只输出 JSON, 不要任何其他文字。`
 // === 2. Campaigns Source (LLM 联网抓活动, type 自由 + group 分桶) ===
 
@@ -58,8 +60,11 @@ const CAMPAIGNS_SYSTEM = `你是一名 AI 行业活动情报分析师。
 时间要求
 ====================
 
-优先：仍有效活动。
+系统会在对话中注入今天日期 (用于判断活动是否过期)。
+
+优先：仍有效活动 (deadline 晚于今天 或 长期有效)。
 已结束活动不要输出。
+无法确认是否仍在进行的活动不要输出 (真实性 > 数量)。
 
 ====================
 输出格式
@@ -150,7 +155,9 @@ async function fetchCampaignsInternal(traceId: string): Promise<VendorCampaign[]
     `OpenAI Anthropic DeepSeek Qwen GLM Llama Mistral ${m.compact} 最新活动 折扣 订阅`,
     `AI 创业公司 免费额度 开发者激励 ${m.year} 注册送 credits 百川 零一万物`,
     `AI hackathon ${m.year} coding contest challenge 报名`,
-    `AI 厂商 官方 订阅计划 free tier ${m.year} 价格 API 美团 LongCat`
+    `AI 厂商 官方 订阅计划 free tier ${m.year} 价格 API 美团 LongCat`,
+    // v1.1.46: 加"正在进行/即将开始"时效 query — 用户反馈 "过期的活动也在"
+    `${m.zh} AI 厂商 正在进行 最新活动 优惠 开发者计划`
   ]
 
   // v1.1.19: 三源搜索 (豆包 + 博查 + Tavily), searchAll 内部失败隔离 + URL 去重

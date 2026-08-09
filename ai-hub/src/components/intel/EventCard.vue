@@ -21,11 +21,13 @@ export interface EventCardProps {
   event: Event
   expanded?: boolean
   showActions?: boolean
+  /** v1.1.46: Daily 列表直接显示 AI 建议 (DecisionCard), 不展开 why_it_matters/sources (用户反馈 "Daily 没有 AI 建议") */
+  showDecision?: boolean
   /** v1.1.14: true → 顶部灰色"低优先级"徽章 + 卡片透明度 75% (Today's Pick score < 6 降级显示) */
   lowPriority?: boolean
 }
 
-const props = withDefaults(defineProps<EventCardProps>(), { expanded: false, showActions: false, lowPriority: false })
+const props = withDefaults(defineProps<EventCardProps>(), { expanded: false, showActions: false, showDecision: false, lowPriority: false })
 
 const emit = defineEmits<{
   (e: 'open-detail', id: string): void
@@ -136,12 +138,15 @@ function formatRelative(iso: string): string {
       </div>
     </div>
 
-    <!-- 展开态: why_it_matters + 决策卡 + sources -->
+    <!-- 展开态: why_it_matters + 决策卡 + sources; v1.1.46: showDecision 只渲染 AI 建议卡 -->
     <div
-      v-if="expanded"
+      v-if="expanded || showDecision"
       class="mt-3 space-y-2 border-t border-gray-200 pt-3 text-sm dark:border-gray-700"
     >
-      <p class="italic text-gray-600 dark:text-gray-400">
+      <p
+        v-if="expanded"
+        class="italic text-gray-600 dark:text-gray-400"
+      >
         {{ event.why_it_matters }}
       </p>
       <!-- v1.1.15: 决策卡 (recommendation/impact_level/action_items/risks/timeframe, 无字段自动不渲染) -->
@@ -153,7 +158,7 @@ function formatRelative(iso: string): string {
         :timeframe="event.timeframe"
       />
       <div
-        v-if="event.sources.length > 0"
+        v-if="expanded && event.sources.length > 0"
         class="space-y-1"
       >
         <p class="text-xs font-medium text-gray-700 dark:text-gray-300">

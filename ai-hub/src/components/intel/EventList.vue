@@ -147,6 +147,7 @@ const showSkeleton = computed(() => props.loading && !hasContent.value)
         :event="e"
         :low-priority="isLowPriority(e)"
         :show-actions="true"
+        :show-decision="true"
         @open-detail="(id: string) => emit('item-click', id)"
       />
     </div>

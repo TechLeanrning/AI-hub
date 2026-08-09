@@ -253,8 +253,8 @@ describe('getLlmCampaigns', () => {
     expect(result[0]!.group).toBe('pricing')
     expect(result[1]!.group).toBe('plan')
     expect(result[2]!.group).toBe('event')
-    // v1.1.5: 5 个 search query (vs 之前 4)
-    expect(mockArkSearch).toHaveBeenCalledTimes(5)
+    // v1.1.5: 5 个 search query (vs 之前 4); v1.1.46: +1 时效 query = 6
+    expect(mockArkSearch).toHaveBeenCalledTimes(6)
   })
 
   // v1.1.23: 白名单取消硬校验 — https 合法 + 置信分级 (搜索内 0.7 / 同域 0.6 / 其他 0.5)
@@ -606,7 +606,8 @@ describe('getLlmPricing', () => {
     const result = await getLlmPricing()
     // 降级后仍有数据 (官方 embedded + 参考价 + FALLBACK)
     expect(result.length).toBeGreaterThan(0)
-    expect(mockDsWebSearch).toHaveBeenCalledTimes(1)
+    // v1.1.46: 2 次 = 1 次旗舰名单识别 (identifyFlagshipModels) + 1 次 DS 价格; 均失败 → 降级
+    expect(mockDsWebSearch).toHaveBeenCalledTimes(2)
   })
 
   it('v1.1.39: ranking DS web_search 合并 (DS 优先, 失败降级)', async () => {
@@ -1081,7 +1082,9 @@ describe('isNonFlagship (v1.1.11)', () => {
     expect(__test.isNonFlagship('llama-light')).toBe(true)
     expect(__test.isNonFlagship('glm-edge')).toBe(true)
     expect(__test.isNonFlagship('qwen-distill')).toBe(true)
-    expect(__test.isNonFlagship('gpt-5.6-preview')).toBe(true)
+    // v1.1.46: preview 不再视为非旗舰 — qwen3.8-max-preview / gpt-5.6-preview 是官方主推预览旗舰
+    expect(__test.isNonFlagship('gpt-5.6-preview')).toBe(false)
+    expect(__test.isNonFlagship('qwen3.8-max-preview')).toBe(false)
     expect(__test.isNonFlagship('claude-beta')).toBe(true)
     // v1.1.12: 加 fast/quick/instant (claude-opus-4.7-fast 不是旗舰)
     expect(__test.isNonFlagship('claude-opus-4.7-fast')).toBe(true)

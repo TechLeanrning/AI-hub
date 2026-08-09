@@ -13,43 +13,48 @@ import { fetchOfficialPricingDeepseek, EMBEDDED_DEEPSEEK_PRICING, EMBEDDED_DOMES
 import {
   searchAll, currentMonthLabels, isOldModel, LLM_VENDOR_NORMALIZE,
   filterFlagshipPerVendor, enforcePricingRatio, extractLatestModelsFromSearch,
+  identifyFlagshipModels,
   chatJSONWithLenientRetry, readCacheStale, writeCache, canCallLLM, log, type LlmPricingResult
 } from './infra-llm-shared'
 
 // v1.1.8: user 模板 - JSON schema (替代 markdown 表格), 加 currency 字段支持双货币
 // v1.1.9: 加 "每 vendor 最多 2 模型 (旗舰+性价比)" 约束
-const PRICING_USER_TEMPLATE = (context: string, latestModels: string[]) => `联网搜索结果:
+// v1.1.46: flagships 参数 — DeepSeek 搜索证实的"当前最新旗舰"名单 (替代硬编码示例 qwen3-max/kimi-k2 等)
+const PRICING_USER_TEMPLATE = (context: string, latestModels: string[], flagships: string[]) => `联网搜索结果:
 ${context}
 
 搜索证实的 ${new Date().getFullYear()} 年最新发布模型 (优先列为该厂商旗舰):
 ${latestModels.length > 0 ? latestModels.map((m) => `- ${m}`).join('\n') : '- (搜索未提取到明确最新模型, 凭搜索结果判断)'}
+
+DeepSeek 联网搜索证实的当前最新旗舰名单 (每个厂商只 1 个, 优先作为价格对象):
+${flagships.length > 0 ? [...flagships].map((m) => `- ${m}`).join('\n') : '- (旗舰名单获取失败, 凭搜索结果判断)'}
 
 请只输出 1 个 JSON 数组, 不要任何其他文字/解释/markdown 包裹:
 
 [
   {
     "vendor": "qwen",
-    "model": "qwen3-max",
+    "model": "<当前最新旗舰模型, 从上方旗舰名单/搜索结果选择>",
     "inputPrice": 0.4,
     "outputPrice": 1.2,
     "currency": "CNY",
     "contextWindow": 128000,
-    "reason": "阿里云官方 2026-07"
+    "reason": "阿里云官方 ${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}"
   },
   {
     "vendor": "openai",
-    "model": "gpt-5.6",
+    "model": "<当前最新旗舰模型, 从上方旗舰名单/搜索结果选择>",
     "inputPrice": 1.11,
     "outputPrice": 3.33,
     "currency": "USD",
     "contextWindow": 256000,
-    "reason": "OpenAI 官网 2026-07 (USD/千tokens)"
+    "reason": "OpenAI 官网 ${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')} (USD/千tokens)"
   }
 ]
 
 约束:
 - vendor 用英文小写
-- **每 vendor 只 1 个旗舰模型 (max/pro/opus/large/ultra/plus 等 OR 最新版本号如 glm-5.2/deepseek-v4/kimi-k2), 不要列性价比 (mini/flash/lite/haiku) 或小版本变体**
+- **每 vendor 只 1 个旗舰模型 (max/pro/opus/large/ultra/plus 等 OR 最新版本号), 不要列性价比 (mini/flash/lite/haiku) 或小版本变体**
 - inputPrice / outputPrice: 数字
 - currency: "CNY" (人民币 元/千tokens) 或 "USD" (美元/千tokens), 必填
   - 国产模型 (DeepSeek/Qwen/GLM/Kimi/Doubao/MiniMax/百度/讯飞/腾讯/华为/百川/零一/美团) 用 CNY
@@ -76,7 +81,7 @@ const PRICING_SYSTEM = `你是一名 AI API 价格分析师。
 ====================
 
 每厂商只 1 个旗舰模型:
-- 旗舰 = max/pro/opus/large/ultra/plus 等 OR 最新版本号 (glm-5.2/deepseek-v4/kimi-k2/minimax-M3 等)
+- 旗舰 = max/pro/opus/large/ultra/plus 等 OR 最新版本号 (以搜索结果为准, 选当前主推的最新版)
 - 不要列性价比 (mini/flash/lite/haiku/fast) 或小版本变体
 - **优先选搜索证实的当年最新发布模型作为该厂商旗舰**
 
@@ -175,11 +180,16 @@ async function fetchPricingInternal(traceId: string): Promise<{ records: Pricing
     `百度文心 讯飞星火 腾讯混元 华为盘古 美团 LongCat 最新模型 API 定价 ${m.compact}`
   ]
 
+  // v1.1.46: 先问 DeepSeek 当前旗舰名单 (缓存 24h), 注入 DS 搜索 + chat 两条通道
+  const flagshipMap = await safeCall('M2c', 'fetchPricingInternal.flagships', () => identifyFlagshipModels(traceId), new Map<string, string>())
+  const flagshipList = [...flagshipMap.values()]
+
   // v1.1.38: DeepSeek flash 联网搜索主路径 (一步出 JSON, 非 thinking) — 失败静默降级
   const dsRecords = await safeCall('M2c-llm-ranking', 'fetchPricingInternal.dsWebSearch', async () => {
     const raw = await deepseekWebSearch(
       DS_WEBSEARCH_PROMPT,
-      `查询以下 AI 大模型的最新旗舰 API 价格: ${queries.join('; ')}`,
+      `查询以下 AI 大模型的最新旗舰 API 价格: ${queries.join('; ')}
+DeepSeek 搜索证实的当前最新旗舰名单 (优先查询这些模型的价格): ${flagshipList.length > 0 ? flagshipList.join(', ') : '(名单获取失败, 按 query 自行搜索)'}`,
       traceId,
       { maxTokens: 8000, timeoutMs: 90000 }
     )
@@ -203,14 +213,16 @@ async function fetchPricingInternal(traceId: string): Promise<{ records: Pricing
   const context = top.map((r) => `- [${r.title}](${r.url}) ${r.snippet}`).join('\n')
   // v1.1.12: 从搜索结果提取 "2026 新发布" 模型名, 注入 prompt + 传给 filterFlagshipPerVendor
   const latestModels = extractLatestModelsFromSearch(allResults, m.year)
-  log.info('pricing: aggregated search results', { fn: 'fetchPricingInternal', meta: { queries: queries.length, dedupedCount: top.length, latestModelCount: latestModels.size } })
+  // v1.1.46: 旗舰名单 = DeepSeek 搜索证实 (优先) + 搜索结果提取的合并集
+  const flagships = [...new Set([...latestModels, ...flagshipList])]
+  log.info('pricing: aggregated search results', { fn: 'fetchPricingInternal', meta: { queries: queries.length, dedupedCount: top.length, latestModelCount: latestModels.size, flagshipCount: flagships.length } })
 
   // v1.1.24: 宽松重试 (第一次空输出 → 追加宽松指令重试, 避免直接兜底) + maxTokens 3000→6000 (防截断, v1.1.21 事件层教训)
   // v1.1.26: maxTokens 6000→60000 (保留 thinking, 上限加一个量级)
   const parsed = await chatJSONWithLenientRetry<LlmPricingResult>(
     'pricing',
     PRICING_SYSTEM,
-    PRICING_USER_TEMPLATE(context, [...latestModels]),
+    PRICING_USER_TEMPLATE(context, [...latestModels], flagships),
     '\n\n【宽松模式】如果搜索结果不足, 请基于你确定了解的公开 API 定价, 输出 5-13 个主流旗舰模型 (国产为主 7+ 个, 海外 3 个), 价格为官方公开的近似值; 严禁编造模型名或价格。',
     traceId,
     { maxTokens: 60000, temperature: 0.2 }

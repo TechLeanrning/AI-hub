@@ -13,6 +13,8 @@ import type { SearchResult } from '@/types/llm'
 import { searchWeb } from './web-search'
 import { chatWithRetry, parseJSON } from './llm-client'
 import type { LLMTask } from './llm-client'
+import { deepseekWebSearch } from './llm-deepseek'
+import { safeCall } from './debug-error-boundary'
 import { createLogger } from './debug-logger'
 import { getMeta, setMeta } from './storage-queue'
 // v1.1.3: VALID_DIMENSIONS / VALID_GROUPS re-export 向后兼容 (旧 import 从 sources-ranking-llm 拿)
@@ -29,6 +31,56 @@ async function searchAll(query: string, maxResults: number, traceId: string): Pr
   const results = await searchWeb(query, maxResults, traceId)
   await incrementDailyCount()
   return results
+}
+
+// === v1.1.46: 先问 DeepSeek 当前旗舰模型名单 (用户 2026-08-09 建议) ===
+// 背景: RANKING/PRICING prompt 硬编码旧旗舰 (qwen3-max/kimi-k2/glm-5.2/gpt-5.6) → 排名/价格总返旧模型。
+// 方案: 一次 DeepSeek 原生联网搜索, 让模型自己找出"当前各厂商最新旗舰", 缓存 24h,
+//   后续 ranking/pricing prompt 注入这份真实名单 (替代硬编码示例), 失败降级为空名单 (走原逻辑)。
+const FLAGSHIP_IDENTIFY_PROMPT = `你是 AI 行业分析师。使用联网搜索查找 ${new Date().getFullYear()} 年${new Date().getMonth() + 1}月当前各主流 AI 厂商的最新旗舰模型。
+
+要求:
+1. 每个厂商只输出 1 个当前最新旗舰模型 (当前主推, 不是旧版本/性价比变体)
+2. 旗舰 = 官方定位最高端的模型 (max/pro/opus/ultra/large 等或最新版本号)
+3. 只列搜索证实真实存在的模型, 搜索不到就不输出该厂商
+4. 覆盖厂商: DeepSeek / Qwen / GLM / Kimi / Doubao / MiniMax / 百度文心 / 讯飞星火 / 腾讯混元 / OpenAI / Anthropic / Google / Meta / Mistral 等主流厂商
+5. 输出 JSON 数组, 每条: {"vendor": "英文小写厂商名", "model": "完整模型名"}
+只输出 JSON, 不要任何其他文字。`
+
+/**
+ * 识别当前各厂商最新旗舰模型 (DeepSeek 联网搜索, 24h 缓存)
+ * @returns Map<vendor, model> (失败/无 key → 空 Map, 调用方降级原逻辑)
+ */
+export async function identifyFlagshipModels(traceId: string): Promise<Map<string, string>> {
+  const cached = await readCache<Array<{ vendor: string; model: string }>>('flagship-models-v1')
+  if (cached && cached.length > 0) {
+    log.info('flagship models (cached)', { fn: 'identifyFlagshipModels', meta: { traceId, count: cached.length } })
+    return new Map(cached.map((x) => [x.vendor, x.model]))
+  }
+  const raw = await safeCall('M2c', 'identifyFlagshipModels.ds', async () => {
+    const text = await deepseekWebSearch(
+      FLAGSHIP_IDENTIFY_PROMPT,
+      `请搜索并列出当前各主流 AI 厂商的最新旗舰模型名单。今天的日期: ${new Date().toISOString().slice(0, 10)}`,
+      traceId,
+      { maxTokens: 4000, timeoutMs: 60000 }
+    )
+    return text
+  }, '')
+  const parsed = parseJSON<Array<Record<string, unknown>>>(raw, [], 'flagship-models')
+  const map = new Map<string, string>()
+  for (const r of parsed) {
+    const vendorRaw = String(r.vendor ?? '').toLowerCase().trim()
+    const model = String(r.model ?? '').trim()
+    const vendor = LLM_VENDOR_NORMALIZE[vendorRaw] ?? vendorRaw
+    if (!vendor || !model) continue
+    if (isOldModel(model)) continue
+    map.set(vendor, model)
+  }
+  if (map.size > 0) {
+    await writeCache('flagship-models-v1', [...map].map(([vendor, model]) => ({ vendor, model })))
+    log.info('flagship models identified', { fn: 'identifyFlagshipModels', meta: { traceId, count: map.size, models: [...map.values()] } })
+  }
+  return map
 }
 
 // === 搜索 query 当月时间标签 (确保搜到当月最新, 不写死月份) ===
@@ -324,7 +376,9 @@ function isFlagship(model: string): boolean {
 const NON_FLAGSHIP_PATTERNS = [
   /\bmini\b/i, /\bflash\b/i, /\blite\b/i, /\bhaiku\b/i, /\bnano\b/i,
   /\bsmall\b/i, /\bair\b/i, /\bswift\b/i, /\blight\b/i,
-  /\bedge\b/i, /\bdistill\b/i, /\bpreview\b/i, /\bbeta\b/i,
+  /\bedge\b/i, /\bdistill\b/i, /\bbeta\b/i,
+  // v1.1.46: 移除 /\bpreview\b/i — qwen3.8-max-preview / glm-5.2-preview 等预览版是官方主推旗舰,
+  //   被当非旗舰砍掉导致 "qwen3.8-max 不出现" (用户 2026-08-09 反馈); preview 不代表非旗舰
   /\bfast\b/i, /\bquick\b/i, /\binstant\b/i,
   // v1.1.36: 小版本变体/专项模型 (用户反馈 2026-08-01 "hunyuan-a13b-instruct /
   //   ernie-4.5-vl-424b-a47b 非旗舰被误选")

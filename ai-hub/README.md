@@ -19,10 +19,11 @@
 - IndexedDB (idb) 本地存储, 7 天窗口
 - 测试: Vitest (885+ cases)
 
-## LLM 链路 (v1.1.38+, v1.1.45 中转站)
+## LLM 链路 (v1.1.38+, v1.1.45 中转站, v1.1.46 旗舰识别)
 
 - **唯一供应商**: DeepSeek V4-Flash — `POST /v1/responses` (浏览器直连, 无 proxy)
 - **v1.1.45**: 默认走**中转站** `https://tokenrhythm.studio/v1` (VITE_DEEPSEEK_BASE_URL 可覆盖), 模型 **deepseek-v4-flash-0731**, key 填 VITE_DEEPSEEK_API_KEY
+- **v1.1.46 旗舰识别**: `identifyFlagshipModels()` 先问 DeepSeek 联网搜索"当前各厂商最新旗舰模型" (缓存 24h), 注入 ranking/pricing prompt — 根治"榜单/价格不是最新模型"
 - **chat**: JSON 任务关 thinking (`reasoning: {effort:'none'}`) + 强制 `text.format json_object`; 周报保留 thinking
 - **联网搜索** (v1.1.45 升级): `searchWeb` = **DeepSeek 原生优先** (`tools:[{type:'web_search'}]` + 时间点指令, 多轮搜索 + open_page 读真实内容, 输出真实 URL JSON) → **博查+Tavily fallback** (防挂起兜底)
 - **搜索+抽取一步** (`deepseekWebSearch`): 价格市场等场景, 非 thinking + json_object, 模型直接输出 JSON

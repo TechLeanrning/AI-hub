@@ -13,6 +13,7 @@ import { fetchOpenRouterPricing } from './sources-pricing-openrouter'
 import {
   searchAll, currentMonthLabels, isOldModel, isDomestic, OVERSEAS_WHITELIST,
   enforceDomesticOverseasRatio, extractLatestModelsFromSearch, LLM_VENDOR_NORMALIZE,
+  identifyFlagshipModels,
   readCacheStale, writeCache, canCallLLM, log, type LlmRankingResult
 } from './infra-llm-shared'
 
@@ -110,9 +111,10 @@ tool: API、MCP、函数调用生态
 
 输出目标：生成一个接近真实 AI 市场竞争格局的榜单。`
 
-// v1.1.9: user 模板 - 严格 7:3 比例 (替代 v1.1.8 "不强制比例")
-// v1.1.10: 加 candidates 参数, 注入 OpenRouter 真实模型候选池 (解决 LLM 凭印象漏 glm-5.2 等真实存在模型)
-const RANKING_USER_TEMPLATE = (context: string, candidates: string[], latestModels: string[]) => `联网搜索结果:
+  // v1.1.9: user 模板 - 严格 7:3 比例 (替代 v1.1.8 "不强制比例")
+  // v1.1.10: 加 candidates 参数, 注入 OpenRouter 真实模型候选池 (解决 LLM 凭印象漏 glm-5.2 等真实存在模型)
+  // v1.1.46: flagships 参数 — DeepSeek 搜索证实的"当前最新旗舰"名单 (替代硬编码示例 qwen3-max/kimi-k2 等)
+  const RANKING_USER_TEMPLATE = (context: string, candidates: string[], latestModels: string[], flagships: string[]) => `联网搜索结果:
 ${context}
 
 OpenRouter 真实模型候选池 (必选优先, ${candidates.length} 个, 来自 OpenRouter API 真实存在模型):
@@ -121,12 +123,15 @@ ${candidates.length > 0 ? candidates.map((c) => `- ${c}`).join('\n') : '- (候�
 搜索证实的 ${new Date().getFullYear()} 年最新发布模型 (核心维度 coding/agent/reasoning 权重更高, 建议不低于 8 分, 但需基于真实能力):
 ${latestModels.length > 0 ? latestModels.map((m) => `- ${m}`).join('\n') : '- (搜索未提取到明确最新模型, 凭搜索结果判断)'}
 
+DeepSeek 联网搜索证实的当前最新旗舰名单 (每个厂商只 1 个, 优先入选榜单):
+${flagships.length > 0 ? [...flagships].map((m) => `- ${m}`).join('\n') : '- (旗舰名单获取失败, 凭搜索结果判断)'}
+
 请只输出 1 个 JSON 数组, 不要任何其他文字/标题/分析/总结/markdown 包裹. 严格按以下 schema, 共 10 个对象:
 
 [
   {
     "vendor": "deepseek",
-    "model": "deepseek-v4",
+    "model": "<当前最新旗舰模型, 从上方旗舰名单/搜索结果选择>",
     "scores": {
       "coding": 9,
       "agent": 8,
@@ -144,7 +149,7 @@ ${latestModels.length > 0 ? latestModels.map((m) => `- ${m}`).join('\n') : '- (�
 
 约束:
 - **严格 10 个对象: 7 个中国模型 + 3 个海外模型** (中国: DeepSeek/Qwen/GLM/Kimi/Doubao/MiniMax/百度/讯飞/腾讯/华为/百川/零一/美团; 海外: OpenAI/Anthropic/Google/Meta/Mistral/Cohere)
-- **优先从 OpenRouter 候选池选模型 (候选池是真实存在模型, 必含 glm-5.2/deepseek-v4/kimi-k2 等); 候选池外模型需搜索结果明确证实 2026 年新发布**
+- **优先从上方旗舰名单选择 (搜索证实的当前最新旗舰); 其次 OpenRouter 候选池; 候选池外模型需搜索结果明确证实 ${new Date().getFullYear()} 年新发布**
 - vendor 用英文小写
 - model 用最新版本号 (V4/V3.1/4.5/4.8/5/5.6/5.2 等), 严禁 V2/V3 等老版本
 - 每一个对象必须包含明确完整模型版本号, model 必须包含：主版本号和产品等级后缀（如果官方存在）
@@ -233,6 +238,9 @@ async function fetchRankingInternal(traceId: string): Promise<ModelRanking[]> {
 
   const [searchResults, openRouterCandidates, dsRanking] = await Promise.all([searchResultsPromise, openRouterCandidatesPromise, dsRankingPromise])
 
+  // v1.1.46: 先问 DeepSeek 当前旗舰名单 (缓存 24h), 注入 prompt 替代硬编码示例
+  const flagshipMap = await safeCall('M2c', 'fetchRankingInternal.flagships', () => identifyFlagshipModels(traceId), new Map<string, string>())
+
   // dedupe by URL (preserve order)
   const seen = new Set<string>()
   const allResults: SearchResult[] = []
@@ -246,11 +254,13 @@ async function fetchRankingInternal(traceId: string): Promise<ModelRanking[]> {
   const context = top.map((r) => `- [${r.title}](${r.url}) ${r.snippet}`).join('\n')
   // v1.1.12: 从搜索结果提取 "2026 新发布" 模型名, 注入 prompt (新模型权重高)
   const latestModels = extractLatestModelsFromSearch(allResults, m.year)
-  log.info('ranking: aggregated search results', { fn: 'fetchRankingInternal', meta: { queries: queries.length, dedupedCount: top.length, candidateCount: openRouterCandidates.length, latestModelCount: latestModels.size } })
+  // v1.1.46: 旗舰名单 = DeepSeek 搜索证实 (优先) + 搜索结果提取的合并集
+  const flagships = [...new Set([...latestModels, ...flagshipMap.values()])]
+  log.info('ranking: aggregated search results', { fn: 'fetchRankingInternal', meta: { queries: queries.length, dedupedCount: top.length, candidateCount: openRouterCandidates.length, latestModelCount: latestModels.size, flagshipCount: flagships.length } })
 
   const res = await chatWithRetry('ranking', {
     system: RANKING_SYSTEM(m),
-    messages: [{ role: 'user', content: RANKING_USER_TEMPLATE(context, openRouterCandidates, [...latestModels]) }],
+    messages: [{ role: 'user', content: RANKING_USER_TEMPLATE(context, openRouterCandidates, [...latestModels], flagships) }],
     // v1.1.8: 改回 jsonMode (glm-5.2 jsonMode 稳定, 不再需要 markdown 兜底)
     jsonMode: true,
     maxTokens: 60000,  // v1.1.26: 6000→60000 (上限加一个量级; 生产实测旧 6000 多次打满)
